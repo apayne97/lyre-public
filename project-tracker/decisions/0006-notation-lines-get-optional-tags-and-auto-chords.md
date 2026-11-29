@@ -1,6 +1,6 @@
 # 0006: Notation lines are tagged ([Notes]/[Chords]/[Rhythm]/[Perc]/[Key]); old forms warn
 
-- **Status:** proposed
+- **Status:** accepted
 - **Date:** 2026-11-28
 - **Supersedes:** (none; extends 0003, the text grammar stays canonical)
 - **Review by:** (optional)
