@@ -605,6 +605,7 @@ function romanNumeral(scaleRootName, chordRootName, quality) {
 // without an AudioContext; playTone() in views.js is the only consumer.
 //   inharm: stiff-string stretch, ratio_n = n*sqrt(1 + inharm*n^2)
 //   pitchDecay: how strongly decay time shrinks as pitch rises (0 = none)
+//   decay: multiplier on decay times for free-decaying (chord/scale) notes
 //   holdScale: decay-time multiplier when the note holds its written length
 //     (notation); Infinity = sustain at full level until the release
 //   release: seconds of fade-out at the end of a note (capped by its length)
@@ -616,7 +617,7 @@ const TIMBRES = {
     partials: [{ ratio: 1, amp: 1, tau: 0 }], // tau 0 = old behaviour: decay to silence across the note
   },
   piano: {
-    label: "Piano", attack: 0.004, release: 0.15, holdScale: 2.5, pitchDecay: 0.6, inharm: 0.0004,
+    label: "Piano", attack: 0.004, release: 0.15, holdScale: 2.5, pitchDecay: 0.6, decay: 0.6, inharm: 0.0004,
     partials: [
       { ratio: 1, amp: 1, tau: 1.6 }, { ratio: 1.0015, amp: 0.35, tau: 1.7 },
       { ratio: 2, amp: 0.7, tau: 1.0 }, { ratio: 3, amp: 0.45, tau: 0.7 },
@@ -626,7 +627,7 @@ const TIMBRES = {
     ],
   },
   epiano: {
-    label: "Electric piano", attack: 0.006, release: 0.2, holdScale: 2.5, pitchDecay: 0.4,
+    label: "Electric piano", attack: 0.006, release: 0.2, holdScale: 2.5, pitchDecay: 0.4, decay: 0.6,
     partials: [
       { ratio: 1, amp: 1, tau: 2.0 }, { ratio: 1.004, amp: 0.5, tau: 2.0 }, // detuned pair = chorus shimmer
       { ratio: 2, amp: 0.35, tau: 1.2 }, { ratio: 3, amp: 0.12, tau: 0.8 },
@@ -634,12 +635,12 @@ const TIMBRES = {
     ],
   },
   pluck: {
-    label: "Plucked string", attack: 0.002, release: 0.12, holdScale: 2, pitchDecay: 0.5, inharm: 0.0001,
+    label: "Plucked string", attack: 0.002, release: 0.12, holdScale: 2, pitchDecay: 0.5, decay: 0.6, inharm: 0.0001,
     noise: { amp: 0.25, dur: 0.02, cutoff: 3000 },
     partials: [1, 2, 3, 4, 5, 6, 7, 8].map(n => ({ ratio: n, amp: 1 / Math.pow(n, 1.1), tau: 0.9 / (1 + 0.7 * (n - 1)) })),
   },
   pluckBass: {
-    label: "Bass pluck", attack: 0.004, release: 0.15, holdScale: 2, pitchDecay: 0.3,
+    label: "Bass pluck", attack: 0.004, release: 0.15, holdScale: 2, pitchDecay: 0.3, decay: 0.6,
     noise: { amp: 0.12, dur: 0.03, cutoff: 1200 },
     partials: [
       { ratio: 1, amp: 1, tau: 1.3 }, { ratio: 2, amp: 0.8, tau: 0.8 }, { ratio: 3, amp: 0.45, tau: 0.5 },
@@ -647,11 +648,11 @@ const TIMBRES = {
     ],
   },
   organ: {
-    label: "Organ", attack: 0.02, release: 0.2, holdScale: Infinity, pitchDecay: 0,
+    label: "Organ", attack: 0.02, release: 0.12, holdScale: Infinity, pitchDecay: 0,
     partials: [
-      { ratio: 1, amp: 1, tau: Infinity }, { ratio: 2, amp: 0.7, tau: Infinity },
-      { ratio: 3, amp: 0.35, tau: Infinity }, { ratio: 4, amp: 0.5, tau: Infinity },
-      { ratio: 6, amp: 0.2, tau: Infinity }, { ratio: 8, amp: 0.12, tau: Infinity },
+      { ratio: 1, amp: 1, tau: 0.6 }, { ratio: 2, amp: 0.7, tau: 0.6 },
+      { ratio: 3, amp: 0.35, tau: 0.6 }, { ratio: 4, amp: 0.5, tau: 0.6 },
+      { ratio: 6, amp: 0.2, tau: 0.6 }, { ratio: 8, amp: 0.12, tau: 0.6 },
     ],
   },
 };
@@ -677,7 +678,7 @@ function timbrePartials(name, freq, duration, hold) {
   for (const p of t.partials) {
     const ratio = t.inharm ? p.ratio * Math.sqrt(1 + t.inharm * p.ratio * p.ratio) : p.ratio;
     if (freq * ratio > TIMBRE_MAX_FREQ) continue;
-    let tau = p.tau === 0 ? (hold ? Infinity : duration / 9.2) : p.tau * pitchScale;
+    let tau = p.tau === 0 ? (hold ? Infinity : duration / 9.2) : p.tau * pitchScale * (hold ? 1 : (t.decay || 1));
     if (hold && p.tau !== 0) tau *= t.holdScale;
     list.push({ freq: freq * ratio, amp: p.amp, tau });
   }

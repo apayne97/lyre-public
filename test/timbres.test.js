@@ -34,8 +34,9 @@ test("higher notes decay faster; upper partials decay faster than the fundamenta
   assert.ok(p[p.length - 1].tau < p[0].tau);
 });
 
-test("organ is steady; classic decays across the note, or holds when held", () => {
-  assert.ok(timbrePartials("organ", 261.63, 2, false).every(p => p.tau === Infinity));
+test("organ fades in chord/scale playback but holds a notation note's length; classic likewise", () => {
+  assert.ok(timbrePartials("organ", 261.63, 2, false).every(p => p.tau < 1));
+  assert.ok(timbrePartials("organ", 261.63, 2, true).every(p => p.tau === Infinity));
   assert.ok(Math.abs(timbrePartials("classic", 261.63, 2, false)[0].tau - 2 / 9.2) < 1e-9);
   assert.equal(timbrePartials("classic", 261.63, 2, true)[0].tau, Infinity);
 });
