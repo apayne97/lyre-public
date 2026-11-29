@@ -98,7 +98,7 @@
           <span class="picker-value-main" id="keyPickerValue">C</span>
           <span class="picker-value-sub" id="keyPickerSub">Original: C</span>
         </span>
-        <span class="picker-edit-icon" title="Choose a key on the circle"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" aria-hidden="true"><circle cx="8" cy="8" r="6.2" stroke-width="2.4" pathLength="8" stroke-dasharray="0.8 0.2"/><circle cx="8" cy="8" r="3.1" stroke-width="1.8" pathLength="8" stroke-dasharray="0.8 0.2" transform="rotate(22.5 8 8)"/></svg></span>
+        <span class="picker-edit-icon picker-wheel" id="keyPickerWheel" title="Choose a key on the circle"></span>
       </button>
     </div>
     <select id="transposeKey" class="hidden"></select>
@@ -1322,6 +1322,7 @@ function canonicalKeyName(name) {
 // for reference (matching untransposed just confirms nothing's shifted).
 function updateKeyPickerDisplay(originalKey, targetKey) {
   document.getElementById("keyPickerValue").textContent = targetKey;
+  document.getElementById("keyPickerWheel").innerHTML = wheelSvg(28, wheelPitchClass(targetKey));
   document.getElementById("keyPickerSub").textContent = `Original: ${originalKey}`;
 }
 
