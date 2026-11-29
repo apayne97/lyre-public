@@ -1479,10 +1479,13 @@ svg .lit { filter: brightness(1.4); stroke: #ff9f1c; stroke-width: 5; }
 
 /* Scales: header/rail restructure */
 .share-icon {
-  position: absolute; top: 16px; right: 64px; width: 40px; height: 40px; border-radius: 50%;
+  position: absolute; top: 16px; right: 64px; height: 40px; border-radius: 999px; padding: 0 14px; gap: 6px;
   border: 2px solid var(--text); background: var(--bg-elevated); color: var(--text);
-  cursor: pointer; z-index: 50; display: inline-flex; align-items: center; justify-content: center; padding: 0;
+  font: inherit; font-size: 0.85rem; font-weight: 600;
+  cursor: pointer; z-index: 50; display: inline-flex; align-items: center; justify-content: center;
 }
+.share-icon span { white-space: nowrap; }
+@media (max-width: 480px) { .share-icon span { display: none; } .share-icon { padding: 0; width: 40px; } }
 .share-icon:hover { background: var(--bg-hover); }
 .name-block { margin: 4px 0 8px; }
 .name-scale { font-size: 1.05rem; font-weight: 800; line-height: 1.2; }
