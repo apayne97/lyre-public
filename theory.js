@@ -193,17 +193,31 @@ function chordPickerActive(s) {
   }
   return active;
 }
-// Pressing a lit middle button (or a lit 7th-column button) below the
-// chord's top size trims the chord back to that size (the way to make a
-// smaller chord); pressing a lit ♯/♭ turns it back to natural.
+// Pressing a lit button deselects it: a lit 5th/9th/11th/13th ♯ or ♭ goes
+// back to natural; a lit middle button on the chord's top size drops that
+// size (the chord shrinks by one rung); a lit middle button on an extension
+// below the top omits that note (C13 without its 11th) and a second press
+// brings it back; a lit 5th middle trims the chord to a triad; a lit 7th
+// button trims to a triad at the top size (a plain 7th has no omit).
 function chordPickerPress(s, col, row) {
   if (!chordPickerEnabled(s, col, row)) return { ...s };
   const n = { ...s };
   const idx = pickerColumnSizeIdx(col), sizeIdx = SIZE_ORDER.indexOf(s.size);
   const lit = chordPickerActive(s).has(col + row);
-  if (lit && sizeIdx > idx && (row === "mid" || col === "7")) { n.size = SIZE_ORDER[idx]; return n; }
+  if (lit) {
+    if (col === "5") {
+      if (row === "mid") { if (sizeIdx > 0) n.size = "triad"; } else n.alt5 = "default";
+    } else if (col === "7") {
+      n.size = sizeIdx === 1 ? "triad" : "7th";
+    } else if (row === "mid") {
+      if (sizeIdx === idx) n.size = SIZE_ORDER[idx - 1]; else n[`alt${col}`] = "omit";
+    } else {
+      n[`alt${col}`] = "nat";
+    }
+    return n;
+  }
   if (col === "5") {
-    n.alt5 = row === "mid" || lit ? "default" : row;
+    n.alt5 = row === "mid" ? "default" : row;
     return n;
   }
   if (sizeIdx < idx) n.size = SIZE_ORDER[idx];

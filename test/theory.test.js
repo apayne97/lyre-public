@@ -261,9 +261,18 @@ test("chord picker grid: presses map to builder fields", () => {
   s = chordPickerPress({ ...base, size: "7th" }, "5", "b");
   assert.deepEqual([s.size, s.alt5], ["7th", "b"]);
   assert.equal(chordPickerPress(s, "5", "b").alt5, "default");
-  // A lit button below the top size trims the chord back to that column.
-  assert.equal(chordPickerPress({ ...base, size: "13th", seventhKey: "dominant7" }, "9", "mid").size, "9th");
+  // Pressing a lit button deselects it.
+  // ...an extension below the top is omitted (C13 without its 9th), and pressing again restores it.
+  s = chordPickerPress({ ...base, size: "13th", seventhKey: "dominant7" }, "9", "mid");
+  assert.deepEqual([s.size, s.alt9], ["13th", "omit"]);
+  assert.equal(chordPickerPress(s, "9", "mid").alt9, "nat");
+  // ...the top size shrinks by one rung.
+  assert.equal(chordPickerPress({ ...base, size: "11th" }, "11", "mid").size, "9th");
+  assert.equal(chordPickerPress({ ...base, size: "9th" }, "9", "mid").size, "7th");
+  // ...a lit 7th button at the 7th size trims to a triad; the 5th middle trims too.
+  assert.equal(chordPickerPress({ ...base, size: "7th" }, "7", "b").size, "triad");
   assert.equal(chordPickerPress({ ...base, size: "9th" }, "5", "mid").size, "triad");
+  assert.equal(chordPickerPress(base, "5", "mid").size, "triad");
   // Lit set: a 13th with a flat 9 and sharp 11.
   const lit = chordPickerActive({ ...base, size: "13th", alt9: "b", alt11: "s" });
   for (const k of ["5mid", "7b", "9b", "11s", "13mid"]) assert.ok(lit.has(k), k);
