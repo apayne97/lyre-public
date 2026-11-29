@@ -32,7 +32,17 @@
 
   <div class="app-shell">
     <aside class="sidebar">
-      <div class="controls">
+      <div class="mode-switch" id="modeSwitch" role="group" aria-label="What to show">
+        <button type="button" data-mode="scale">Scale</button>
+        <button type="button" data-mode="both">Scale + chord</button>
+        <button type="button" data-mode="chord">Chord</button>
+      </div>
+      <select id="viewMode" class="hidden">
+        <option value="scale">Scale</option>
+        <option value="both">Scale + chord</option>
+        <option value="chord">Chord</option>
+      </select>
+      <div class="controls" id="scaleControls">
         <div class="field">
           <span class="field-label">Root</span>
           <select id="root"></select>
@@ -44,9 +54,6 @@
       <div class="enharmonic-row hidden" id="enharmonicRow">
         <label class="pill-toggle"><input type="checkbox" id="showEnharmonic"> List Enharmonic Scales</label>
         <div class="options hidden" id="enharmonicOptions"></div>
-      </div>
-      <div class="enharmonic-row">
-        <label class="pill-toggle"><input type="checkbox" id="overlayChord"> Show chord</label>
       </div>
       <div class="filter-panel">
         <label><input type="checkbox" id="showCircle" checked> Chord Circle</label>
@@ -224,13 +231,19 @@ function render() {
   // Wrap only means something while Stepwise is drawn.
   document.getElementById("cat-wrap").disabled = !enabledGroups.has("stepwise");
 
-  // Set when the chord overlay is on: piano/fretboard/notation then draw
-  // scale + chord notes in the four-state scheme instead of step colors.
-  let overlayView = null;
-  const overlayOn = document.getElementById("overlayChord").checked;
-  document.getElementById("overlayControls").classList.toggle("hidden", !overlayOn);
-  document.getElementById("playChordBtn").classList.toggle("hidden", !overlayOn);
-  if (overlayOn) {
+  // Mode: "scale" (scale only), "both" (chord overlaid on the scale: the
+  // piano/fretboard/notation then draw the three-state markers) or "chord"
+  // (the chord by itself: no scale context, the scale controls step aside).
+  let overlayView = null, chordView = null;
+  const mode = document.getElementById("viewMode").value;
+  const flags = viewModeFlags(mode);
+  document.querySelectorAll("#modeSwitch button").forEach(b => b.classList.toggle("on", b.dataset.mode === mode));
+  document.getElementById("overlayControls").classList.toggle("hidden", !flags.chord);
+  document.getElementById("playChordBtn").classList.toggle("hidden", !flags.chord);
+  document.getElementById("playBtn").classList.toggle("hidden", !flags.scale);
+  document.getElementById("scaleControls").classList.toggle("hidden", !flags.scale);
+  if (!flags.scale) enharmonicRow.classList.add("hidden");
+  if (flags.chord) {
     const chordRootName = document.getElementById("chordRoot").value;
     const chordRootInfo = noteInfoFromName(chordRootName);
     const chordRootIdx = pitchClassOf(chordRootInfo.letter, chordRootInfo.acc);
@@ -244,11 +257,19 @@ function render() {
       alt13: document.getElementById("chordAlt13").value,
     });
     const chordToneIdx = chord.tones.map(t => (chordRootIdx + t.interval) % 12);
-    // Chord drives the arcs + bold dots; the scale stays visible underneath
-    // as hollow rings, so you can see where the chord sits within it.
-    renderCircle(chordToneIdx, enabledGroups, wrap, toneIdx, tones, undefined, chord.tones);
-    overlayView = buildOverlayView(rootName, tones, chordRootName, chord.tones);
-    document.getElementById("scaleName").textContent += ` \u00B7 ${chordRootName}${chord.symbol}`;
+    if (flags.overlay) {
+      // Chord drives the arcs + bold dots; the scale stays visible underneath
+      // as hollow rings, so you can see where the chord sits within it.
+      renderCircle(chordToneIdx, enabledGroups, wrap, toneIdx, tones, undefined, chord.tones);
+      overlayView = buildOverlayView(rootName, tones, chordRootName, chord.tones);
+      document.getElementById("scaleName").textContent += ` \u00B7 ${chordRootName}${chord.symbol}`;
+    } else {
+      // An empty background set puts the circle in marker mode with every
+      // chord tone "chord only" (pink), matching the other views below.
+      renderCircle(chordToneIdx, enabledGroups, wrap, [], [], undefined, chord.tones);
+      chordView = { rootName: chordRootName, tones: chord.tones, toneIdx: chordToneIdx, styles: chord.tones.map(() => OVERLAY_STYLES.chord) };
+      document.getElementById("scaleName").textContent = `${chordRootName}${chord.symbol}`;
+    }
     currentChordRootName = chordRootName;
     currentChordTones = chord.tones;
     renderChordHelpers(chordRootIdx, chordToneIdx);
@@ -262,14 +283,15 @@ function render() {
     instrument === "piano" ? "Piano" : INSTRUMENTS[instrument].label;
   document.getElementById("piano").classList.toggle("hidden", instrument !== "piano");
   document.getElementById("fret").classList.toggle("hidden", instrument === "piano");
-  const view = overlayView || { tones, toneIdx, styles: undefined };
+  const view = chordView || overlayView || { tones, toneIdx, styles: undefined };
+  const viewRoot = chordView ? chordView.rootName : rootName;
   if (instrument === "piano") {
-    renderPiano(rootName, view.tones, view.toneIdx, undefined, view.styles);
+    renderPiano(viewRoot, view.tones, view.toneIdx, undefined, view.styles);
   } else {
-    renderFretboard(rootName, view.tones, view.toneIdx, undefined, view.styles);
+    renderFretboard(viewRoot, view.tones, view.toneIdx, undefined, view.styles);
   }
 
-  renderNotation(rootName, view.tones, view.toneIdx, undefined, view.styles);
+  renderNotation(viewRoot, view.tones, view.toneIdx, undefined, view.styles);
 
   document.getElementById("circleBlock").classList.toggle("hidden", !document.getElementById("showCircle").checked);
   document.getElementById("instrumentBlock").classList.toggle("hidden", !document.getElementById("showInstrument").checked);
@@ -357,19 +379,22 @@ function init() {
   mountRootPicker(document.getElementById("chordRoot"), { title: "Chord root" });
   refreshChordButtons = mountChordButtons(document.getElementById("chordButtons"), "chord");
 
-  // The overlay on/off toggle persists too, otherwise a restored chord
-  // would sit hidden until you re-checked the box.
-  const overlayToggle = document.getElementById("overlayChord");
-  try { overlayToggle.checked = localStorage.getItem("lyre-scale-overlay-on") === "1"; } catch (e) {}
-  document.getElementById("overlayControls").classList.toggle("hidden", !overlayToggle.checked);
-  overlayToggle.addEventListener("change", (e) => {
-    try { localStorage.setItem("lyre-scale-overlay-on", e.target.checked ? "1" : "0"); } catch (err) {}
-    document.getElementById("overlayControls").classList.toggle("hidden", !e.target.checked);
-    render();
-  });
+  // The mode persists too, otherwise a restored chord would sit hidden.
+  // Older visits stored only an on/off flag ("lyre-scale-overlay-on"), so
+  // that is read as a fallback: on = Scale + chord, off = Scale.
+  const modeSel = document.getElementById("viewMode");
+  try {
+    const savedMode = localStorage.getItem("lyre-scale-mode");
+    modeSel.value = VIEW_MODES.includes(savedMode) ? savedMode : legacyViewMode(localStorage.getItem("lyre-scale-overlay-on") === "1");
+  } catch (e) {}
+  modeSel.addEventListener("change", () => { try { localStorage.setItem("lyre-scale-mode", modeSel.value); } catch (err) {} });
+  document.querySelectorAll("#modeSwitch button").forEach(b => b.addEventListener("click", () => {
+    modeSel.value = b.dataset.mode;
+    modeSel.dispatchEvent(new Event("change"));
+  }));
 
   [
-    "root", "scale", "instrument", "showCircle", "showInstrument", "showNotation", "showEnharmonic",
+    "viewMode", "root", "scale", "instrument", "showCircle", "showInstrument", "showNotation", "showEnharmonic",
     "cat-stepwise", "cat-fromRoot", "cat-internal", "cat-wrap",
   ].forEach(id => {
     document.getElementById(id).addEventListener("change", render);
@@ -411,13 +436,22 @@ function init() {
     "root", "scale", "showEnharmonic",
     "cat-stepwise", "cat-fromRoot", "cat-internal", "cat-wrap",
     "showCircle", "showInstrument", "showNotation",
-    "overlayChord", "chordRoot", "chordQuality", "chordSize", "chordSeventh",
+    "viewMode", "chordRoot", "chordQuality", "chordSize", "chordSeventh",
     "chordAlt5", "chordAlt9", "chordAlt11", "chordAlt13",
   ];
   wireShareButton(document.getElementById("shareBtn"), shareIds);
+  // Share links made before the mode switch carry overlayChord=1/0.
+  const legacyHash = () => {
+    const legacy = new URLSearchParams(location.hash.slice(1)).get("overlayChord");
+    if (legacy !== null && !new URLSearchParams(location.hash.slice(1)).has("viewMode")) {
+      modeSel.value = legacyViewMode(legacy === "1");
+      modeSel.dispatchEvent(new Event("change"));
+    }
+  };
+  legacyHash();
   applyShareHash(shareIds);
   // Pasting a share link into a tab already on this page only changes the hash (no reload).
-  window.addEventListener("hashchange", () => applyShareHash(shareIds));
+  window.addEventListener("hashchange", () => { legacyHash(); applyShareHash(shareIds); });
 
   render();
 }

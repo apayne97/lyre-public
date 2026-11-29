@@ -24,7 +24,7 @@ test("scales.html only looks up ids that exist in the page", () => {
   for (const m of script.matchAll(/getElementById\(\s*"([^"]+)"/g)) wanted.add(m[1]);
   // ids listed in the arrays (share ids, change listeners)
   for (const m of script.matchAll(/"([A-Za-z][\w-]*)"/g)) {
-    if (/^(root|scale|instrument|show[A-Z]\w*|overlayChord|chord[A-Z]\w*|cat-\w+)$/.test(m[1])) wanted.add(m[1]);
+    if (/^(root|scale|instrument|show[A-Z]\w*|viewMode|chord[A-Z]\w*|cat-\w+)$/.test(m[1])) wanted.add(m[1]);
   }
   // The chord builder derives ids from its "chord" prefix.
   for (const n of ["Root", "Quality", "Size", "Seventh", "Alt5", "Alt9", "Alt11", "Alt13", "SeventhWrap", "Alt9Wrap", "Alt11Wrap", "Alt13Wrap"]) wanted.add("chord" + n);
@@ -34,7 +34,7 @@ test("scales.html only looks up ids that exist in the page", () => {
 
 test("scales.html offers the chord controls the old Chords page had", () => {
   const html = read("scales.html");
-  for (const id of ["overlayChord", "chordRoot", "subWheels", "playChordBtn"]) {
+  for (const id of ["viewMode", "chordRoot", "subWheels", "playChordBtn"]) {
     assert.ok(html.includes(`id="${id}"`), id);
   }
 });
