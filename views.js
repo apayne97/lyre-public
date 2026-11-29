@@ -132,11 +132,18 @@ function closePickerPopup() {
 // Positioning + outside-click/Escape dismissal for any popup — appends
 // `popup` to <body>, anchors it under `anchorEl`, and registers it with
 // the openPopupEl/closePickerPopup bookkeeping above.
-function mountPopup(anchorEl, popup) {
+function mountPopup(anchorEl, popup, { above = false } = {}) {
   document.body.appendChild(popup);
   const rect = anchorEl.getBoundingClientRect();
   popup.style.top = `${window.scrollY + rect.bottom + 8}px`;
   popup.style.left = `${window.scrollX + rect.left}px`;
+  // Opens above the anchor when asked, or when it would run off the bottom
+  // of the window and there is more room above.
+  const h = popup.offsetHeight;
+  const roomBelow = window.innerHeight - rect.bottom, roomAbove = rect.top;
+  if (above || (h + 16 > roomBelow && roomAbove > roomBelow)) {
+    popup.style.top = `${window.scrollY + Math.max(8, rect.top - h - 8)}px`;
+  }
   // Keep it on-screen if the anchor is near the right edge.
   const overflowRight = rect.left + popup.offsetWidth - window.innerWidth + 16;
   if (overflowRight > 0) popup.style.left = `${window.scrollX + rect.left - overflowRight}px`;
@@ -217,7 +224,7 @@ function buildKeyCircleSvg(selectedKey, onSelect, { dual = false, allowed = null
   return svg;
 }
 
-function openKeyCirclePopup({ anchorEl, selectedKey, onSelect, title = "Transpose to", dual = false, allowed = null, footer = null }) {
+function openKeyCirclePopup({ anchorEl, selectedKey, onSelect, title = "Transpose to", dual = false, allowed = null, footer = null, above = false }) {
   closePickerPopup();
   const popup = document.createElement("div");
   popup.className = "picker-popup picker-popup-circle";
@@ -227,7 +234,7 @@ function openKeyCirclePopup({ anchorEl, selectedKey, onSelect, title = "Transpos
   popup.appendChild(titleEl);
   popup.appendChild(buildKeyCircleSvg(selectedKey, (note) => { onSelect(note); closePickerPopup(); }, { dual, allowed }));
   if (footer) popup.appendChild(footer);
-  mountPopup(anchorEl, popup);
+  mountPopup(anchorEl, popup, { above });
 }
 
 // Turns a root <select> (already populated with ROOT_OPTIONS) into the
@@ -421,7 +428,7 @@ function makeTargetPicker({ symbol, title, caption, targets, currentName, size =
     foot.append(list);
     if (footer) foot.append(footer());
     openKeyCirclePopup({
-      anchorEl: btn, title, dual: true, selectedKey: currentName, allowed, footer: foot,
+      anchorEl: btn, title, dual: true, selectedKey: currentName, allowed, footer: foot, above: true,
       onSelect: (note) => { const t = targets.find(x => x.pc === wheelPitchClass(note)); if (t) t.onPick(); },
     });
   });
