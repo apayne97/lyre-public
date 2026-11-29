@@ -155,6 +155,129 @@ function buildChord({ quality, size, seventhKey, alt5, alt9, alt11, alt13, addTo
   return { label, symbol, tones };
 }
 
+// ---- Chord picker buttons (the ♯ / middle / ♭ grid) ----
+// The picker shows five columns (5th, 7th, 9th, 11th, 13th), each with a
+// ♯ button above, a plain button in the middle and a ♭ button below. The
+// grid is only a front for the builder's own fields (size, alt5, alt9-13,
+// seventhKey), so these two pure functions turn a press into the next
+// field values, and the field values into which buttons are lit.
+// Columns: "5" | "7" | "9" | "11" | "13"; rows: "s" (♯), "mid", "b" (♭).
+// The 7th column's ♭ is the ♭7 (interval 10: dominant / minor / half-dim
+// / aug), its middle is the natural 7 (interval 11: major / minor-major /
+// aug-major); there is no ♯7, so that button is disabled. Other 7th types
+// (the fully-diminished 6th-degree 7th) stay reachable from the 7th-type row.
+const PICKER_COLUMNS = ["5", "7", "9", "11", "13"];
+const PICKER_ALT = { s: "s", mid: "nat", b: "b" };
+function pickerColumnSizeIdx(col) { return col === "5" ? 0 : SIZE_ORDER.indexOf(`${col}th`); }
+function pickerSeventhFor(quality, row) {
+  const want = row === "mid" ? 11 : 10;
+  const opt = (SEVENTH_OPTIONS[quality] || []).find(o => o.interval === want);
+  return opt ? opt.key : null;
+}
+function chordPickerEnabled(s, col, row) {
+  if (col === "7") return row !== "s" && pickerSeventhFor(s.quality, row) !== null;
+  return true;
+}
+function chordPickerActive(s) {
+  const active = new Set();
+  const sizeIdx = SIZE_ORDER.indexOf(s.size);
+  if (s.alt5 === "b") active.add("5b"); else if (s.alt5 === "s") active.add("5s"); else active.add("5mid");
+  if (sizeIdx >= 1) {
+    const iv = (SEVENTH_OPTIONS[s.quality] || []).find(o => o.key === s.seventhKey)?.interval;
+    if (iv === 10) active.add("7b"); else if (iv === 11) active.add("7mid");
+  }
+  for (const col of ["9", "11", "13"]) {
+    if (sizeIdx < pickerColumnSizeIdx(col)) continue;
+    const alt = s[`alt${col}`];
+    if (alt === "b") active.add(`${col}b`); else if (alt === "s") active.add(`${col}s`); else if (alt === "nat") active.add(`${col}mid`);
+  }
+  return active;
+}
+// Pressing a lit button deselects it: a lit 5th/9th/11th/13th ♯ or ♭ goes
+// back to natural; a lit middle button on the chord's top size drops that
+// size (the chord shrinks by one rung); a lit middle button on an extension
+// below the top omits that note (C13 without its 11th) and a second press
+// brings it back; a lit 5th middle trims the chord to a triad; a lit 7th
+// button trims to a triad at the top size (a plain 7th has no omit).
+function chordPickerPress(s, col, row) {
+  if (!chordPickerEnabled(s, col, row)) return { ...s };
+  const n = { ...s };
+  const idx = pickerColumnSizeIdx(col), sizeIdx = SIZE_ORDER.indexOf(s.size);
+  const lit = chordPickerActive(s).has(col + row);
+  if (lit) {
+    if (col === "5") {
+      if (row === "mid") { if (sizeIdx > 0) n.size = "triad"; } else n.alt5 = "default";
+    } else if (col === "7") {
+      n.size = sizeIdx === 1 ? "triad" : "7th";
+    } else if (row === "mid") {
+      if (sizeIdx === idx) n.size = SIZE_ORDER[idx - 1]; else n[`alt${col}`] = "omit";
+    } else {
+      n[`alt${col}`] = "nat";
+    }
+    return n;
+  }
+  if (col === "5") {
+    n.alt5 = row === "mid" ? "default" : row;
+    return n;
+  }
+  if (sizeIdx < idx) n.size = SIZE_ORDER[idx];
+  if (col === "7") { n.seventhKey = pickerSeventhFor(s.quality, row); return n; }
+  n[`alt${col}`] = lit ? "nat" : PICKER_ALT[row];
+  return n;
+}
+
+// The Scales page's three modes: the scale alone, the chord overlaid on the
+// scale, or the chord by itself (no scale context).
+const VIEW_MODES = ["scale", "both", "chord"];
+function viewModeFlags(mode) {
+  return { scale: mode !== "chord", chord: mode !== "scale", overlay: mode === "both" };
+}
+// Before the mode switch the page only remembered "chord overlay on/off".
+function legacyViewMode(overlayOn) { return overlayOn ? "both" : "scale"; }
+
+// A bounded "back" stack for jumps (substitutions, enharmonic picks): adds a
+// snapshot, dropping the oldest past `max`. Returns the stack.
+function pushHistory(stack, snapshot, max = 30) {
+  stack.push(snapshot);
+  while (stack.length > max) stack.shift();
+  return stack;
+}
+
+// What lights up while a chord or scale plays: a list of steps
+// {at, len, pcs} (seconds from the start, how long it rings, which pitch
+// classes), mirroring the audio in views.js (playTones / playScale): a chord
+// is an arpeggio, one note at a time, then all its notes together; a scale
+// runs up and back down. The numbers must match those two functions.
+function chordLightSteps(rootPC, tones, rate) {
+  const pcs = tones.map(t => (rootPC + t.interval) % 12);
+  const arpGap = 0.5 / rate, arpLen = 0.85 / rate;
+  const steps = pcs.map((pc, i) => ({ at: i * arpGap, len: arpLen, pcs: [pc] }));
+  steps.push({ at: tones.length * arpGap + 0.2, len: 2.2 / rate, pcs });
+  return steps;
+}
+function scaleLightSteps(rootPC, tones, rate) {
+  const up = tones.map(t => (rootPC + t.interval) % 12);
+  const seq = up.concat(up.slice(0, -1).reverse());
+  const gap = 0.28 / rate, len = 0.5 / rate;
+  return seq.map((pc, i) => ({ at: i * gap, len, pcs: [pc] }));
+}
+
+// Which of the overlay's three marked states a pitch class is in: in both
+// the scale and the chord, the chord only, or the scale only (null = neither).
+function overlayState(inScale, inChord) {
+  if (inScale && inChord) return "both";
+  if (inChord) return "chord";
+  if (inScale) return "scale";
+  return null;
+}
+
+// Semitones from one pitch class to another by the shortest way round,
+// -5..+6 (a tritone is +6): C to G is -5, C to E is +4.
+function shortestSemitoneShift(fromPc, toPc) {
+  const d = (((toPc - fromPc) % 12) + 12) % 12;
+  return d > 6 ? d - 12 : d;
+}
+
 // ---- Ad hoc interval sets (Chords page's "Intervals" size option) ----
 // Unlike buildChord's stacked-3rds model, this isn't a chord at all — it's
 // a direct "show me the note that's exactly this interval above the root"
@@ -411,6 +534,33 @@ function enharmonicChordsOf(rootIdx, quality, size, seventhKey) {
   return ENHARMONIC_PARTNERS[shape].map(p => ({ ...p, pc: (rootIdx + p.offset) % 12 }));
 }
 
+// Everything the three substitution wheels show for the chord being viewed.
+// tritone: dominant 7th and diminished 7th stand-ins (not the chord itself);
+// resolution: pitch classes a dominant implicated here resolves to (a fifth
+// down; the wheel's major/minor toggle picks the chord quality there);
+// enharmonic: same-notes chords the builder can actually make (a "6th" size
+// has no builder setting, so Cm7 = Eb6 is left out).
+function chordSubstitutions({ rootIdx, toneIdx, quality, size, seventhKey }) {
+  const tritone = [], resolution = [];
+  const seen = new Set();
+  const isSelf = (pc, q, sk) => pc === rootIdx && q === quality && size === "7th" && sk === seventhKey;
+  for (const domPc of tritoneDominantRoots(toneIdx)) {
+    if (!resolution.includes(dominantResolutionRoot(domPc))) resolution.push(dominantResolutionRoot(domPc));
+    const dimPc = diminishedSubRoot(domPc);
+    for (const c of [
+      { pc: domPc, quality: "major", seventhKey: "dominant7", symbol: DOMINANT7_SYMBOL },
+      { pc: dimPc, quality: "diminished", seventhKey: "dim7", symbol: DIM7_SYMBOL },
+    ]) {
+      const key = `${c.quality}|${c.pc}`;
+      if (seen.has(key) || isSelf(c.pc, c.quality, c.seventhKey)) continue;
+      seen.add(key);
+      tritone.push({ ...c, size: "7th" });
+    }
+  }
+  const enharmonic = enharmonicChordsOf(rootIdx, quality, size, seventhKey).filter(c => SIZE_ORDER.includes(c.size));
+  return { tritone, resolution, enharmonic };
+}
+
 // One octave (like buildChord's tones, {interval, letterStep} pairs), plus
 // the root repeated an octave up so the run actually closes (e.g. C D E F G
 // A B C, not stopping dangling on B) — that closing tone also matters for
@@ -437,6 +587,24 @@ function buildScale(key) {
 // land on the same two pitch classes are likewise merged. Returns
 // [{ from, to, fromIdx, toIdx, groups }] (pitch classes + degree indices,
 // fromIdx < toIdx; the wrap edge is fromIdx 0 / toIdx n-1, groups incl. stepwise).
+// The pitch classes the circle joins with arcs. A scale's closing octave
+// tone (exactly 12 semitones, the root again) is not a separate degree, so
+// it is dropped. A chord's 9th/11th/13th (13+ semitones) are real tones and
+// must stay: they once got dropped with it, leaving no arcs to the top note.
+function arcPitchClasses(idx, tones) {
+  const last = tones[tones.length - 1];
+  return tones.length > 1 && last.interval === 12 ? idx.slice(0, -1) : idx;
+}
+
+// An augmented triad is three notes a major 3rd apart (C E G#), so no single
+// interval marks it: a major-3rd pair counts as tension only when the third
+// note of its triad (C-E needs G#) is present too.
+function completesAugmentedTriad(pcs, pc) {
+  const base = ((pc % 4) + 4) % 4;
+  return [base, base + 4, base + 8].every(n => pcs.includes(n));
+}
+// Interval classes (semitones, folded) the optional "tension" group joins.
+const TENSION_INTERVALS = [1, 6];
 const CIRCLE_EDGE_GROUPS = ["stepwise", "fromRoot", "internal"];
 
 function circleEdges(pcs, enabled, { wrap = false } = {}) {
@@ -451,6 +619,11 @@ function circleEdges(pcs, enabled, { wrap = false } = {}) {
       if (j === i + 1 || (wrap && i === 0 && j === n - 1)) groups.push("stepwise");
       if (i === 0) groups.push("fromRoot");
       if (!groups.length) groups.push("internal");
+      // "tension" cuts across the positional groups: any pair a half step
+      // (or its inversion, a 7th) or a tritone apart, wherever it sits.
+      const gap = ((pcs[j] - pcs[i]) % 12 + 12) % 12;
+      const cls = Math.min(gap, 12 - gap);
+      if (TENSION_INTERVALS.includes(cls) || (cls === 4 && completesAugmentedTriad(pcs, pcs[i]))) groups.push("tension");
       const shown = groups.filter(g => on.has(g));
       if (!shown.length) continue;
       const key = Math.min(pcs[i], pcs[j]) + "-" + Math.max(pcs[i], pcs[j]);

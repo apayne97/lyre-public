@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Scales</title>
 <link rel="icon" type="image/svg+xml" href="favicon.svg">
-<script>try{document.documentElement.dataset.theme=localStorage.getItem("lyre-theme")||"light";}catch(e){}</script>
+<script>document.documentElement.dataset.theme="dark";try{document.documentElement.dataset.theme=localStorage.getItem("lyre-theme")||"dark";}catch(e){}</script>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Onest:wght@700&display=swap">
 <link rel="stylesheet" href="style.css">
 </head>
@@ -22,6 +22,8 @@
   </svg>
   <span class="brand-text">Lyre</span>
 </a>
+<button type="button" class="back-btn" id="backBtn" disabled title="Back to where you were before the last jump">&#8592; Back</button>
+<button type="button" class="share-icon" id="shareBtn" title="Copy a link to this view" aria-label="Share"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3M7.5 7.5 12 3l4.5 4.5"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg><span>Shareable link</span></button>
 <button type="button" class="theme-toggle" id="themeToggle" title="Toggle light/dark"></button>
 <div class="wrap">
   <h1>Scales</h1>
@@ -32,105 +34,42 @@
 
   <div class="app-shell">
     <aside class="sidebar">
-      <div class="controls">
-        <div class="field">
-          <span class="field-label">Root</span>
-          <select id="root"></select>
-        </div>
-        <label>Scale
-          <select id="scale"></select>
-        </label>
+      <div class="split-toggle" id="modeSwitch" role="group" aria-label="What to show: scale, chord, or both">
+        <button type="button" class="split-label" data-side="scale">Scale</button>
+        <svg viewBox="0 0 100 100" width="64" height="64" aria-hidden="false">
+          <path class="split-half split-scale" data-side="scale" d="M50 6 A44 44 0 0 0 50 94 Z"><title>Show the scale</title></path>
+          <path class="split-half split-chord" data-side="chord" d="M50 6 A44 44 0 0 1 50 94 Z"><title>Show the chord</title></path>
+          <circle cx="50" cy="50" r="44" class="split-ring"/>
+          <line x1="50" y1="6" x2="50" y2="94" class="split-ring"/>
+        </svg>
+        <button type="button" class="split-label" data-side="chord">Chord</button>
       </div>
-      <div class="enharmonic-row hidden" id="enharmonicRow">
-        <label class="pill-toggle"><input type="checkbox" id="showEnharmonic"> List Enharmonic Scales</label>
-        <div class="options hidden" id="enharmonicOptions"></div>
-      </div>
-      <div class="enharmonic-row">
-        <label class="pill-toggle"><input type="checkbox" id="overlayChord"> Show chord</label>
-      </div>
-      <div class="filter-panel">
-        <label><input type="checkbox" id="showCircle" checked> Chord Circle</label>
-        <label><input type="checkbox" id="showInstrument" checked> Instrument</label>
-        <label><input type="checkbox" id="showNotation" checked> Notation</label>
-      </div>
-      <div class="legend">
-        <span><span class="swatch" style="background:var(--major)"></span>Major 3rd / ♭6th</span>
-        <span><span class="swatch" style="background:var(--minor)"></span>Minor 3rd / 6th</span>
-        <span><span class="swatch" style="background:var(--fifth)"></span>4th / 5th</span>
-        <span><span class="swatch" style="background:var(--half)"></span>Half Step / 7th</span>
-        <span><span class="swatch" style="background:var(--whole)"></span>Whole Step / ♭7th</span>
-        <span><span class="swatch" style="background:var(--tritone)"></span>Tritone</span>
-      </div>
-      <div class="legend hidden" id="overlayLegend">
-        <span><span class="swatch swatch-dot" style="background:var(--ink)"></span>In scale and chord</span>
-        <span><span class="swatch swatch-dot" style="background:var(--ink-muted);border:2px solid var(--ink)"></span>In chord only</span>
-        <span><span class="swatch swatch-dot" style="background:var(--scale-accent)"></span>In scale only</span>
-      </div>
-    </aside>
-
-    <main>
-      <div class="chord-name">
-        <span id="scaleName"></span>
+      <select id="viewMode" class="hidden">
+        <option value="scale">Scale</option>
+        <option value="both">Scale + chord</option>
+        <option value="chord">Chord</option>
+      </select>
+      <div class="play-row">
         <button id="playBtn" class="play-btn" type="button">&#9654; Play</button>
         <button id="playChordBtn" class="play-btn hidden" type="button">&#9654; Play chord</button>
-        <button id="shareBtn" class="play-btn" type="button">Share</button>
         <span class="tempo"><label for="tempo">Speed</label><input type="range" id="tempo" min="0.5" max="2" step="0.25" value="1"></span>
       </div>
-
-      <nav class="mobile-tabs">
-        <div class="tab active" data-tab="circle">Chord Circle</div>
-        <div class="tab" data-tab="instrument">Instrument</div>
-        <div class="tab" data-tab="notation">Notation</div>
-      </nav>
-
-      <div class="views" id="views" data-tab="circle">
-        <section class="view-block" id="circleBlock">
-          <h2>Chord Circle</h2>
-          <div class="circle-layout">
-            <div class="circle-options">
-              <div class="interval-toggles">
-                <label title="Each degree to the next: 1-2, 2-3, 3-4…"><input type="checkbox" id="cat-stepwise" checked> Stepwise</label>
-                <label title="The root to every other degree: 1-2, 1-3, 1-4…"><input type="checkbox" id="cat-fromRoot" checked> From root</label>
-                <label title="All remaining pairs: 2-4, 2-5, 3-5…"><input type="checkbox" id="cat-internal"> Internal</label>
-                <label title="Stepwise: also join the last degree back to the root, an octave up (7-1)"><input type="checkbox" id="cat-wrap"> Wrap-around</label>
-              </div>
-            </div>
-            <svg id="wheel" viewBox="0 0 600 600" xmlns="http://www.w3.org/2000/svg"></svg>
-          </div>
-        </section>
-
-        <section class="view-block" id="instrumentBlock">
-          <h2 id="instrumentTitle">Piano</h2>
-          <div class="interval-toggles">
-            <label>Instrument
-              <select id="instrument">
-                <option value="piano">Piano</option>
-                <option value="guitar">Guitar</option>
-                <option value="bass">Bass</option>
-              </select>
-            </label>
-            <label>Sound
-              <select id="sound"></select>
-            </label>
-          </div>
-          <svg id="piano" viewBox="0 0 588 170" xmlns="http://www.w3.org/2000/svg"></svg>
-          <svg id="fret" viewBox="0 0 400 320" xmlns="http://www.w3.org/2000/svg" class="hidden"></svg>
-        </section>
-
-        <section class="view-block" id="notationBlock">
-          <h2>Notation</h2>
-          <svg id="staff" viewBox="0 0 600 280" xmlns="http://www.w3.org/2000/svg"></svg>
-        </section>
+      <div class="name-block">
+        <div class="name-scale" id="scaleName"></div>
       </div>
-    </main>
-
-    <aside class="sidebar chord-panel hidden" id="overlayControls">
-      <div class="controls">
-        <div class="field">
-          <span class="field-label">Chord Root</span>
-          <select id="chordRoot"></select>
-        </div>
+      <div class="rail-row" id="scaleControls">
+        <select id="root"></select>
+        <select id="scale" aria-label="Scale"></select>
+        <span id="enharmonicPicker"></span>
       </div>
+      <div class="chord-panel hidden" id="overlayControls">
+        <h3 class="rail-title">Chord</h3>
+      <div class="rail-row chord-head">
+        <select id="chordRoot"></select>
+        <div class="name-chord" id="chordName"></div>
+      </div>
+      <div id="chordButtons"></div>
+      <div class="hidden" id="chordSelects">
       <div class="controls">
         <label>Quality
           <select id="chordQuality">
@@ -169,15 +108,86 @@
           <select id="chordAlt13"></select>
         </label>
       </div>
-      <div class="enharmonic-row">
-        <label class="pill-toggle"><input type="checkbox" id="showTritoneSub"> Show Tritone Sub</label>
-        <div class="options hidden" id="tritoneSubOptions"></div>
-        <label class="pill-toggle"><input type="checkbox" id="showResolution"> Show Resolution</label>
-        <div class="options hidden" id="resolutionOptions"></div>
-        <label class="pill-toggle"><input type="checkbox" id="showChordEnharmonic"> Show Enharmonic Chords</label>
-        <div class="options hidden" id="chordEnharmonicOptions"></div>
+      </div>
+      <div class="sub-wheels" id="subWheels"></div>
       </div>
     </aside>
+
+    <main>
+
+      <div class="view-toolbar">
+        <label class="view-select">View
+          <select id="viewSelect">
+            <option value="circle">Chord Circle</option>
+            <option value="instrument">Instrument</option>
+            <option value="notation">Notation</option>
+          </select>
+        </label>
+        <div class="legend hidden" id="intervalLegendBar">
+          <span><span class="swatch" style="background:var(--major)"></span>Major 3rd / ♭6th</span>
+          <span><span class="swatch" style="background:var(--minor)"></span>Minor 3rd / 6th</span>
+          <span><span class="swatch" style="background:var(--fifth)"></span>4th / 5th</span>
+          <span><span class="swatch" style="background:var(--half)"></span>Half Step / 7th</span>
+          <span><span class="swatch" style="background:var(--whole)"></span>Whole Step / ♭7th</span>
+          <span><span class="swatch" style="background:var(--tritone)"></span>Tritone</span>
+        </div>
+        <div class="hidden">
+          <input type="checkbox" id="showCircle" checked>
+          <input type="checkbox" id="showInstrument" checked>
+          <input type="checkbox" id="showNotation" checked>
+        </div>
+      </div>
+
+      <div class="views" id="views" data-tab="circle">
+        <section class="view-block" id="circleBlock">
+          <h2>Chord Circle</h2>
+          <div class="circle-layout">
+            <div class="circle-options">
+              <div class="interval-toggles">
+                <label title="Each degree to the next: 1-2, 2-3, 3-4…"><input type="checkbox" id="cat-stepwise" checked> Stepwise</label>
+                <label title="The root to every other degree: 1-2, 1-3, 1-4…"><input type="checkbox" id="cat-fromRoot" checked> From root</label>
+                <label title="All remaining pairs: 2-4, 2-5, 3-5…"><input type="checkbox" id="cat-internal"> Internal</label>
+                <label title="Tension: every half step (or 7th) and tritone, plus the three major 3rds of an augmented triad"><input type="checkbox" id="cat-tension"> Tension</label>
+                <label title="Stepwise: also join the last degree back to the root, an octave up (7-1)"><input type="checkbox" id="cat-wrap"> Wrap-around</label>
+              </div>
+              <div class="legend circle-legend">
+                <span><span class="swatch" style="background:var(--major)"></span>Major 3rd / ♭6th</span>
+                <span><span class="swatch" style="background:var(--minor)"></span>Minor 3rd / 6th</span>
+                <span><span class="swatch" style="background:var(--fifth)"></span>4th / 5th</span>
+                <span><span class="swatch" style="background:var(--half)"></span>Half Step / 7th</span>
+                <span><span class="swatch" style="background:var(--whole)"></span>Whole Step / ♭7th</span>
+                <span><span class="swatch" style="background:var(--tritone)"></span>Tritone</span>
+              </div>
+            </div>
+            <svg id="wheel" viewBox="0 0 600 600" xmlns="http://www.w3.org/2000/svg"></svg>
+          </div>
+        </section>
+
+        <section class="view-block" id="instrumentBlock">
+          <h2 id="instrumentTitle">Piano</h2>
+          <div class="interval-toggles">
+            <label>Instrument
+              <select id="instrument">
+                <option value="piano">Piano</option>
+                <option value="guitar">Guitar</option>
+                <option value="bass">Bass</option>
+              </select>
+            </label>
+            <label>Sound
+              <select id="sound"></select>
+            </label>
+          </div>
+          <svg id="piano" viewBox="0 0 588 170" xmlns="http://www.w3.org/2000/svg"></svg>
+          <svg id="fret" viewBox="0 0 400 320" xmlns="http://www.w3.org/2000/svg" class="hidden"></svg>
+        </section>
+
+        <section class="view-block" id="notationBlock">
+          <h2>Notation</h2>
+          <svg id="staff" viewBox="0 0 600 280" xmlns="http://www.w3.org/2000/svg"></svg>
+        </section>
+      </div>
+    </main>
+
   </div>
 </div>
 
@@ -187,6 +197,27 @@
 <script>
 let currentRootName = "C", currentTones = [];
 let currentChordRootName = "C", currentChordTones = [];
+let refreshChordButtons = () => {};
+
+// "Back": a jump (a substitution, resolution, enharmonic chord or scale)
+// saves where you were first; Back restores it, several steps deep.
+const HISTORY_FIELDS = ["root", "scale", "chordRoot", "chordQuality", "chordSize", "chordSeventh", "chordAlt5", "chordAlt9", "chordAlt11", "chordAlt13"];
+const jumpHistory = [];
+function rememberForBack() {
+  pushHistory(jumpHistory, Object.fromEntries(HISTORY_FIELDS.map(id => [id, document.getElementById(id).value])));
+  document.getElementById("backBtn").disabled = false;
+}
+function goBack() {
+  const snap = jumpHistory.pop();
+  if (!snap) return;
+  for (const id of HISTORY_FIELDS) {
+    const el = document.getElementById(id);
+    el.value = snap[id];
+    el.dispatchEvent(new Event("change"));
+  }
+  document.getElementById("backBtn").disabled = jumpHistory.length === 0;
+  render();
+}
 
 function render() {
   const rootName = document.getElementById("root").value;
@@ -198,42 +229,54 @@ function render() {
   const toneIdx = tones.map(t => (rootIdx + t.interval) % 12);
 
   document.getElementById("scaleName").textContent = `${rootName} ${scale.label}`;
+  const chordNameEl = document.getElementById("chordName");
+  chordNameEl.classList.add("hidden");
 
+  // Enharmonic scales (same notes, other root + name): a wheel picker next to
+  // the scale select, with the valid roots lit.
   const matches = ENHARMONIC_MATCHES[document.getElementById("scale").value] || [];
-  const enharmonicRow = document.getElementById("enharmonicRow");
-  const enharmonicOptions = document.getElementById("enharmonicOptions");
-  enharmonicOptions.innerHTML = "";
-  // The toggle itself now lives inside enharmonicRow (replacing what used
-  // to be a plain "Same notes as" label), so only the row's own list of
-  // pills hides when it's off — hiding the whole row would take the
-  // toggle down with it, with no way to turn it back on.
-  enharmonicRow.classList.toggle("hidden", matches.length === 0);
-  enharmonicOptions.classList.toggle("hidden", !document.getElementById("showEnharmonic").checked);
-  matches.forEach(({ key, offset }) => {
-    const pc = (rootIdx + offset) % 12;
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.textContent = `${NOTE_LABELS[pc].join("/")} ${SCALES[key].label}`;
-    btn.addEventListener("click", () => {
-      document.getElementById("root").value = NOTE_LABELS[pc][0];
-      document.getElementById("scale").value = key;
-      render();
-    });
-    enharmonicOptions.appendChild(btn);
-  });
+  const enhBox = document.getElementById("enharmonicPicker");
+  enhBox.innerHTML = "";
+  enhBox.appendChild(makeTargetPicker({
+    symbol: "=", title: "Enharmonic scales", caption: "", size: 36, currentName: rootName,
+    targets: matches.map(({ key, offset }) => {
+      const pc = (rootIdx + offset) % 12;
+      return {
+        pc, label: `${NOTE_LABELS[pc].join("/")} ${SCALES[key].label}`,
+        onPick: () => {
+          rememberForBack();
+          document.getElementById("root").value = NOTE_LABELS[pc][0];
+          document.getElementById("scale").value = key;
+          document.getElementById("scale").dispatchEvent(new Event("change"));
+          document.getElementById("root").dispatchEvent(new Event("change"));
+          render();
+        },
+      };
+    }),
+  }));
 
   const enabledGroups = new Set(CIRCLE_EDGE_GROUPS.filter(g => document.getElementById(`cat-${g}`).checked));
+  if (document.getElementById("cat-tension").checked) enabledGroups.add("tension");
   const wrap = document.getElementById("cat-wrap").checked;
   // Wrap only means something while Stepwise is drawn.
   document.getElementById("cat-wrap").disabled = !enabledGroups.has("stepwise");
 
-  // Set when the chord overlay is on: piano/fretboard/notation then draw
-  // scale + chord notes in the four-state scheme instead of step colors.
-  let overlayView = null;
-  const overlayOn = document.getElementById("overlayChord").checked;
-  document.getElementById("overlayControls").classList.toggle("hidden", !overlayOn);
-  document.getElementById("playChordBtn").classList.toggle("hidden", !overlayOn);
-  if (overlayOn) {
+  // Mode: "scale" (scale only), "both" (chord overlaid on the scale: the
+  // piano/fretboard/notation then draw the three-state markers) or "chord"
+  // (the chord by itself: no scale context, the scale controls step aside).
+  let overlayView = null, chordView = null;
+  const mode = document.getElementById("viewMode").value;
+  const flags = viewModeFlags(mode);
+  document.querySelectorAll("#modeSwitch [data-side]").forEach(el => el.classList.toggle("on", el.dataset.side === "scale" ? flags.scale : flags.chord));
+  document.getElementById("overlayControls").classList.toggle("hidden", !flags.chord);
+  document.getElementById("playChordBtn").classList.toggle("hidden", !flags.chord);
+  document.getElementById("playBtn").classList.toggle("hidden", !flags.scale);
+  document.getElementById("scaleControls").classList.toggle("hidden", !flags.scale);
+  document.getElementById("scaleName").classList.toggle("hidden", !flags.scale);
+  // Chord mode colours the instrument / notation marks by interval, so the
+  // interval legend follows them there (the circle always has its own).
+  document.getElementById("intervalLegendBar").classList.toggle("hidden", !(mode === "chord" && document.getElementById("viewSelect").value !== "circle"));
+  if (flags.chord) {
     const chordRootName = document.getElementById("chordRoot").value;
     const chordRootInfo = noteInfoFromName(chordRootName);
     const chordRootIdx = pitchClassOf(chordRootInfo.letter, chordRootInfo.acc);
@@ -247,32 +290,46 @@ function render() {
       alt13: document.getElementById("chordAlt13").value,
     });
     const chordToneIdx = chord.tones.map(t => (chordRootIdx + t.interval) % 12);
-    // Chord drives the arcs + bold dots; the scale stays visible underneath
-    // as hollow rings, so you can see where the chord sits within it.
-    renderCircle(chordToneIdx, enabledGroups, wrap, toneIdx, tones, undefined, chord.tones);
-    overlayView = buildOverlayView(rootName, tones, chordRootName, chord.tones);
-    document.getElementById("scaleName").textContent += ` \u00B7 ${chordRootName}${chord.symbol}`;
+    if (flags.overlay) {
+      // Chord drives the arcs + bold dots; the scale stays visible underneath
+      // as hollow rings, so you can see where the chord sits within it.
+      renderCircle(chordToneIdx, enabledGroups, wrap, toneIdx, tones, undefined, chord.tones);
+      overlayView = buildOverlayView(rootName, tones, chordRootName, chord.tones);
+      chordNameEl.textContent = `${chordRootName}${chord.symbol}`;
+    } else {
+      // Chord by itself: the circle is the plain chord circle (dark dots with
+      // degree numbers), and the instrument / notation marks are coloured by
+      // interval (each tone by its step from the previous one, root dark),
+      // the same colours as the circle's lines and the interval legend.
+      renderCircle(chordToneIdx, enabledGroups, wrap, undefined, undefined, undefined, chord.tones);
+      chordView = {
+        rootName: chordRootName, tones: chord.tones, toneIdx: chordToneIdx,
+        styles: chord.tones.map((t, i) => ({ ...OVERLAY_STYLES.chord, fill: toneColor(chordToneIdx, i) })),
+      };
+      chordNameEl.textContent = `${chordRootName}${chord.symbol}`;
+    }
+    chordNameEl.classList.remove("hidden");
     currentChordRootName = chordRootName;
     currentChordTones = chord.tones;
     renderChordHelpers(chordRootIdx, chordToneIdx);
   } else {
     renderCircle(toneIdx, enabledGroups, wrap, undefined, undefined, undefined, tones);
   }
-  document.getElementById("overlayLegend").classList.toggle("hidden", !overlayView);
 
   const instrument = document.getElementById("instrument").value;
   document.getElementById("instrumentTitle").textContent =
     instrument === "piano" ? "Piano" : INSTRUMENTS[instrument].label;
   document.getElementById("piano").classList.toggle("hidden", instrument !== "piano");
   document.getElementById("fret").classList.toggle("hidden", instrument === "piano");
-  const view = overlayView || { tones, toneIdx, styles: undefined };
+  const view = chordView || overlayView || { tones, toneIdx, styles: undefined };
+  const viewRoot = chordView ? chordView.rootName : rootName;
   if (instrument === "piano") {
-    renderPiano(rootName, view.tones, view.toneIdx, undefined, view.styles);
+    renderPiano(viewRoot, view.tones, view.toneIdx, undefined, view.styles);
   } else {
-    renderFretboard(rootName, view.tones, view.toneIdx, undefined, view.styles);
+    renderFretboard(viewRoot, view.tones, view.toneIdx, undefined, view.styles);
   }
 
-  renderNotation(rootName, view.tones, view.toneIdx, undefined, view.styles);
+  renderNotation(viewRoot, view.tones, view.toneIdx, undefined, view.styles);
 
   document.getElementById("circleBlock").classList.toggle("hidden", !document.getElementById("showCircle").checked);
   document.getElementById("instrumentBlock").classList.toggle("hidden", !document.getElementById("showInstrument").checked);
@@ -280,62 +337,30 @@ function render() {
 
   currentRootName = rootName;
   currentTones = tones;
+  refreshChordButtons();
 }
 
-// The Tritone Sub / Resolution / Enharmonic Chords
-// pills (moved over from the old Chords page). Every pill "jumps" the chord
-// builder: it sets the real <select>s and dispatches "change" so the
-// builder's own listeners (7th-type options, row visibility, persistence)
-// run, then renders once.
+// The substitution wheels (Tritone sub / Resolves to / Same notes). Tapping
+// a target "jumps" the chord builder: it sets the real <select>s and
+// dispatches "change" so the builder's own listeners (7th-type options, row
+// visibility, persistence) run, then renders once.
+let resolutionQuality = "major";
 function renderChordHelpers(chordRootIdx, chordToneIdx) {
   const sel = (id) => document.getElementById(id);
   const setSelect = (id, value) => { sel(id).value = value; sel(id).dispatchEvent(new Event("change")); };
-  const jumpTo = ({ pc, quality, size, seventhKey }) => {
+  const jump = ({ pc, quality, size, seventhKey }) => {
+    rememberForBack();
     setSelect("chordRoot", NOTE_LABELS[pc][0]);
     setSelect("chordQuality", quality);
     setSelect("chordSize", size);
     if (seventhKey) setSelect("chordSeventh", seventhKey);
     render();
   };
-  const addPill = (container, text, onClick) => {
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.textContent = text;
-    btn.addEventListener("click", onClick);
-    container.appendChild(btn);
-  };
-
-  const tritoneBox = sel("tritoneSubOptions"), resBox = sel("resolutionOptions"), enhBox = sel("chordEnharmonicOptions");
-  for (const box of [tritoneBox, resBox, enhBox]) box.innerHTML = "";
-  tritoneBox.classList.toggle("hidden", !sel("showTritoneSub").checked);
-  resBox.classList.toggle("hidden", !sel("showResolution").checked);
-  enhBox.classList.toggle("hidden", !sel("showChordEnharmonic").checked);
-
-  const quality = sel("chordQuality").value, size = sel("chordSize").value, seventh = sel("chordSeventh").value;
-  const isSelf = (pc, q, s) => pc === chordRootIdx && q === quality && s === seventh;
-  const subPills = new Map();
-  const resolutionRoots = new Set();
-  for (const domPc of tritoneDominantRoots(chordToneIdx)) {
-    resolutionRoots.add(domPc);
-    if (!isSelf(domPc, "major", "dominant7")) {
-      subPills.set(`major|${domPc}`, { pc: domPc, quality: "major", seventhKey: "dominant7", symbol: DOMINANT7_SYMBOL });
-    }
-    const dimPc = diminishedSubRoot(domPc);
-    if (!isSelf(dimPc, "diminished", "dim7")) {
-      subPills.set(`diminished|${dimPc}`, { pc: dimPc, quality: "diminished", seventhKey: "dim7", symbol: DIM7_SYMBOL });
-    }
-  }
-  for (const { pc, quality: q, seventhKey, symbol } of subPills.values()) {
-    addPill(tritoneBox, `Tritone Sub: ${NOTE_LABELS[pc].join("/")}${symbol}`, () => jumpTo({ pc, quality: q, size: "7th", seventhKey }));
-  }
-  for (const pc of resolutionRoots) {
-    const resIdx = dominantResolutionRoot(pc);
-    addPill(resBox, `Resolves to ${NOTE_LABELS[resIdx].join("/")} Major`, () => jumpTo({ pc: resIdx, quality: "major", size: "triad" }));
-    addPill(resBox, `Resolves to ${NOTE_LABELS[resIdx].join("/")} Minor`, () => jumpTo({ pc: resIdx, quality: "minor", size: "triad" }));
-  }
-  for (const { pc, quality: q, size: sz, seventhKey, symbol } of enharmonicChordsOf(chordRootIdx, quality, size, seventh)) {
-    addPill(enhBox, `Enharmonic: ${NOTE_LABELS[pc].join("/")}${symbol}`, () => jumpTo({ pc, quality: q, size: sz, seventhKey }));
-  }
+  const subs = chordSubstitutions({
+    rootIdx: chordRootIdx, toneIdx: chordToneIdx,
+    quality: sel("chordQuality").value, size: sel("chordSize").value, seventhKey: sel("chordSeventh").value,
+  });
+  renderSubPickers(sel("subWheels"), sel("chordRoot").value, subs, jump, () => resolutionQuality, (q) => { resolutionQuality = q; });
 }
 
 function init() {
@@ -389,24 +414,35 @@ function init() {
 
   // Both root selects become the circular key picker (the selects stay as
   // hidden state — see mountRootPicker in views.js).
-  mountRootPicker(rootSel, { title: "Scale root" });
-  mountRootPicker(document.getElementById("chordRoot"), { title: "Chord root" });
+  mountRootPicker(rootSel, { title: "Scale root", size: 36 });
+  mountRootPicker(document.getElementById("chordRoot"), { title: "Chord root", size: 36 });
+  refreshChordButtons = mountChordButtons(document.getElementById("chordButtons"), "chord");
 
-  // The overlay on/off toggle persists too, otherwise a restored chord
-  // would sit hidden until you re-checked the box.
-  const overlayToggle = document.getElementById("overlayChord");
-  try { overlayToggle.checked = localStorage.getItem("lyre-scale-overlay-on") === "1"; } catch (e) {}
-  document.getElementById("overlayControls").classList.toggle("hidden", !overlayToggle.checked);
-  overlayToggle.addEventListener("change", (e) => {
-    try { localStorage.setItem("lyre-scale-overlay-on", e.target.checked ? "1" : "0"); } catch (err) {}
-    document.getElementById("overlayControls").classList.toggle("hidden", !e.target.checked);
-    render();
-  });
+  // The mode persists too, otherwise a restored chord would sit hidden.
+  // Older visits stored only an on/off flag ("lyre-scale-overlay-on"), so
+  // that is read as a fallback: on = Scale + chord, off = Scale; with nothing stored, both.
+  const modeSel = document.getElementById("viewMode");
+  try {
+    const savedMode = localStorage.getItem("lyre-scale-mode");
+    const legacyFlag = localStorage.getItem("lyre-scale-overlay-on");
+    // New visitors start on both (scale + chord); an old on/off flag is honoured.
+    modeSel.value = VIEW_MODES.includes(savedMode) ? savedMode : legacyFlag === null ? "both" : legacyViewMode(legacyFlag === "1");
+  } catch (e) {}
+  modeSel.addEventListener("change", () => { try { localStorage.setItem("lyre-scale-mode", modeSel.value); } catch (err) {} });
+  // Split circle: click the scale half (or label) and/or the chord half to
+  // show or hide that side; at least one stays on.
+  document.querySelectorAll("#modeSwitch [data-side]").forEach(el => el.addEventListener("click", () => {
+    const f = viewModeFlags(modeSel.value);
+    const next = { scale: f.scale, chord: f.chord };
+    next[el.dataset.side] = !next[el.dataset.side];
+    if (!next.scale && !next.chord) return;
+    modeSel.value = next.scale && next.chord ? "both" : next.scale ? "scale" : "chord";
+    modeSel.dispatchEvent(new Event("change"));
+  }));
 
   [
-    "root", "scale", "instrument", "showCircle", "showInstrument", "showNotation", "showEnharmonic",
-    "showTritoneSub", "showResolution", "showChordEnharmonic",
-    "cat-stepwise", "cat-fromRoot", "cat-internal", "cat-wrap",
+    "viewMode", "root", "scale", "instrument",
+    "cat-stepwise", "cat-fromRoot", "cat-internal", "cat-tension", "cat-wrap",
   ].forEach(id => {
     document.getElementById(id).addEventListener("change", render);
   });
@@ -432,30 +468,45 @@ function init() {
   wirePlay(playBtn, scaleLoop, chordLoop, playChordBtn, "▶ Play", () => [currentRootName, currentTones, tempo()]);
   wirePlay(playChordBtn, chordLoop, scaleLoop, playBtn, "▶ Play chord", () => [currentChordRootName, currentChordTones, tempo()]);
 
-  // Mobile tab bar: purely presentational (a data-tab attribute + CSS,
-  // see style.css) — independent of the desktop show/hide checkboxes.
-  const viewsEl = document.getElementById("views");
-  document.querySelectorAll(".mobile-tabs .tab").forEach(tab => {
-    tab.addEventListener("click", () => {
-      viewsEl.dataset.tab = tab.dataset.tab;
-      document.querySelectorAll(".mobile-tabs .tab").forEach(t => t.classList.toggle("active", t === tab));
-    });
-  });
+  // One view at a time: the dropdown ticks exactly one of the three
+  // (hidden) show checkboxes, which render() already reads, and sets the
+  // data-tab the phone layout's CSS uses.
+  const viewSel = document.getElementById("viewSelect");
+  const applyView = () => {
+    document.getElementById("showCircle").checked = viewSel.value === "circle";
+    document.getElementById("showInstrument").checked = viewSel.value === "instrument";
+    document.getElementById("showNotation").checked = viewSel.value === "notation";
+    document.getElementById("views").dataset.tab = viewSel.value;
+    try { localStorage.setItem("lyre-scale-view", viewSel.value); } catch (e) {}
+    render();
+  };
+  try { const saved = localStorage.getItem("lyre-scale-view"); if (saved && [...viewSel.options].some(o => o.value === saved)) viewSel.value = saved; } catch (e) {}
+  viewSel.addEventListener("change", applyView);
 
   // Order matters: chordQuality/chordSize before chordSeventh (see buildShareUrl).
   const shareIds = [
-    "root", "scale", "showEnharmonic",
-    "cat-stepwise", "cat-fromRoot", "cat-internal", "cat-wrap",
-    "showCircle", "showInstrument", "showNotation",
-    "overlayChord", "showTritoneSub", "showResolution", "showChordEnharmonic", "chordRoot", "chordQuality", "chordSize", "chordSeventh",
+    "root", "scale",
+    "cat-stepwise", "cat-fromRoot", "cat-internal", "cat-tension", "cat-wrap",
+    "viewSelect",
+    "viewMode", "chordRoot", "chordQuality", "chordSize", "chordSeventh",
     "chordAlt5", "chordAlt9", "chordAlt11", "chordAlt13",
   ];
   wireShareButton(document.getElementById("shareBtn"), shareIds);
+  // Share links made before the mode switch carry overlayChord=1/0.
+  const legacyHash = () => {
+    const legacy = new URLSearchParams(location.hash.slice(1)).get("overlayChord");
+    if (legacy !== null && !new URLSearchParams(location.hash.slice(1)).has("viewMode")) {
+      modeSel.value = legacyViewMode(legacy === "1");
+      modeSel.dispatchEvent(new Event("change"));
+    }
+  };
+  legacyHash();
   applyShareHash(shareIds);
   // Pasting a share link into a tab already on this page only changes the hash (no reload).
-  window.addEventListener("hashchange", () => applyShareHash(shareIds));
+  window.addEventListener("hashchange", () => { legacyHash(); applyShareHash(shareIds); });
 
-  render();
+  document.getElementById("backBtn").addEventListener("click", goBack);
+  applyView();
 }
 init();
 </script>

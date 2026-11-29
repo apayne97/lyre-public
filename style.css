@@ -9,7 +9,10 @@
   --tritone: #f74598;
   --half: #f590bf;
   --whole: #853993;
-  --dot: #333;
+  --dot: #0a3552;
+  /* Scale+chord overlay marks: same in light and dark. */
+  --state-chord: #f74598;
+  --state-scale: #2694ab;
   /* Ocean/coral accent palette — used on Progressions' toolbar, pickers
      and controls (scoped under .wrap-wide, the class only that page's
      <body> wrapper has) rather than app-wide, so Chords/Scales keep
@@ -26,15 +29,15 @@
      black/white, so dark mode (see [data-theme="dark"] below) only has to
      override them in one place. */
   --bg: #fff;
-  --bg-elevated: #fafafa;
-  --bg-hover: #f0f0f0;
-  --text: #111;
-  --border: #ddd;
-  --ink: #000;
-  --ink-muted: #bbb;
-  --ink-faint: #666;
+  --bg-elevated: #eef6fa;
+  --bg-hover: #dcecf4;
+  --text: #0a3552;
+  --border: #b4d0de;
+  --ink: #0a3552;
+  --ink-muted: #9fc3d6;
+  --ink-faint: #3d6a85;
   --paper: #fff;
-  --paper-key-off: #222;
+  --paper-key-off: #0a3552;
   --scale-accent: #8fa6b8;
 }
 /* Dark mode — toggled via the sun/moon button in the top nav (see
@@ -501,15 +504,13 @@ select optgroup {
   gap: 28px;
   align-items: start;
 }
-/* Scales page: with "Show chord" on, the chord builder is a third column to
-   the right of the views (a second .sidebar), so the left column keeps its
-   length. Stacks below the views on narrow screens (block layout below). */
-.app-shell:has(.chord-panel:not(.hidden)) {
-  grid-template-columns: 260px 1fr 260px;
-}
+/* Scales page: one left rail (mode switch, scale controls, chord builder);
+   the view pills and colour legends sit in a toolbar above the views. */
 .sidebar {
   position: sticky;
   top: 20px;
+  max-height: calc(100vh - 40px);
+  overflow-y: auto;
   background: var(--bg-elevated);
   border: 1px solid var(--border);
   border-radius: 10px;
@@ -870,6 +871,8 @@ select optgroup {
   .app-shell { display: block; }
   .sidebar {
     position: static;
+    max-height: none;
+    overflow-y: visible;
     margin-bottom: 20px;
   }
   .sidebar .controls {
@@ -878,7 +881,7 @@ select optgroup {
     align-items: flex-start;
   }
   .sidebar .controls select { width: auto; }
-  .sidebar .filter-panel { display: none; }
+  .sidebar .filter-panel, .view-toolbar .filter-panel { display: none; }
   .mobile-tabs { display: flex; }
   .views { display: block; }
   .circle-layout { display: block; }
@@ -1374,10 +1377,13 @@ svg {
 .scale-tab.active { background: var(--ink); color: var(--bg); border-color: var(--ink); }
 .scale-empty { text-align: center; color: var(--ink-faint); }
 
-/* Scales page: the chord panel sits under the Scale controls. */
-.chord-panel .controls:first-child { margin-top: 0; }
+/* Scales page: the chord builder sits under the Scale controls in the rail. */
+.chord-panel { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--border); }
 .chord-panel .controls { margin-top: 14px; }
-.chord-panel .enharmonic-row:first-child { margin-top: 0; padding-top: 0; border-top: 0; }
+.rail-title { margin: 0 0 8px; font-size: 0.8rem; font-weight: 700; text-transform: uppercase; color: var(--ink-faint); }
+.view-toolbar { margin-bottom: 14px; }
+.view-toolbar .filter-panel { margin-bottom: 8px; }
+.view-toolbar .legend { margin-top: 6px; justify-content: center; gap: 6px 16px; }
 
 /* Progressions: ✎ Edit button by the song title, and the Exp chip that tops
    the structure nav. */
@@ -1401,8 +1407,131 @@ svg {
 }
 
 /* Key/fret currently sounding during the Instrument panel's Play. */
-svg .lit { filter: brightness(1.4); stroke: #ff9f1c; stroke-width: 5; }
+svg .lit { filter: brightness(1.4) drop-shadow(0 0 5px var(--ink)); stroke: var(--ink); stroke-width: 6; }
 
 /* Sound picker (next to the instrument): quiet, one small select. */
 .sound-row { margin: 4px 0 8px; font-size: 0.85rem; color: var(--muted, inherit); text-align: center; }
 .sound-row select { font: inherit; margin-left: 4px; }
+
+/* Chord picker buttons (mountChordButtons in views.js) */
+.cb-row { margin-bottom: 10px; }
+.cb-row > .field-label { display: block; margin-bottom: 4px; }
+.cb-btn {
+  font: inherit; font-size: 0.85rem; font-weight: 600; padding: 3px 8px;
+  border: 1.5px solid var(--text); border-radius: 999px;
+  background: var(--bg-elevated); color: var(--text); cursor: pointer;
+}
+.cb-btn.on { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.cb-btn:disabled { opacity: 0.35; cursor: default; }
+.cb-quality { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+.cb-quality .cb-btn { border-radius: 8px; }
+.cb-sizes { display: grid; grid-template-columns: repeat(5, 1fr); gap: 3px; }
+.cb-col { display: flex; flex-direction: column; gap: 2px; }
+.cb-col .cb-btn { border-radius: 6px; padding: 2px 0; font-size: 0.78rem; text-align: center; }
+.cb-col .cb-alt { border-color: var(--border); color: var(--ink-faint); }
+.cb-col .cb-alt.on { color: var(--bg); border-color: var(--ink); }
+.cb-seventh { display: flex; flex-wrap: wrap; gap: 4px; }
+
+/* Substitution wheels (renderSubWheels in views.js) */
+.sub-wheels { display: flex; gap: 6px; justify-content: space-between; margin-top: 6px; }
+.sub-fig { margin: 0; flex: 1; text-align: center; min-width: 0; }
+.sub-fig figcaption { font-size: 0.68rem; font-weight: 700; text-transform: uppercase; color: var(--ink-faint); }
+.sub-caption { font-size: 0.66rem; color: var(--ink-faint); line-height: 1.2; min-height: 1.6em; }
+.sub-empty { opacity: 0.4; }
+.sub-wheel { width: 100%; max-width: 110px; height: auto; }
+.sw-ring { fill: none; stroke: var(--border); stroke-width: 1.5; }
+.sw-dot { fill: var(--ink-muted); }
+.sw-root { fill: var(--ink); }
+.sw-root-text, .sw-target-text { font-size: 7px; font-weight: 700; }
+.sw-root-text { fill: var(--bg); }
+.sw-target { cursor: pointer; }
+.sw-target-dot { fill: var(--fifth); stroke: var(--ink); stroke-width: 1.5; }
+.sw-target-text { fill: #fff; pointer-events: none; }
+.sw-target:hover .sw-target-dot, .sw-target:focus .sw-target-dot { stroke-width: 2.5; }
+.sub-seg { display: flex; gap: 2px; justify-content: center; margin-top: 2px; }
+.sub-seg .cb-btn { font-size: 0.68rem; padding: 0 6px; }
+/* Wheel pickers: the button is the wheel, the note name sits in its centre. */
+.root-picker-btn { padding: 0; border: none; margin-top: 2px; border-radius: 50%; color: var(--ink); }
+.root-picker-btn svg { display: block; }
+.picker-edit-icon.picker-wheel { width: 28px; height: 28px; border: none; color: var(--ink); }
+
+/* Progressions key picker: wheel with the key inside + a tag showing the original key / the change. */
+.key-picker-btn { padding: 0; gap: 8px; border-radius: 999px; color: var(--ink); }
+.key-picker-btn:hover { background: none; }
+.key-picker-btn .picker-wheel { display: inline-flex; }
+.key-tag {
+  border: 1.5px solid var(--border); border-radius: 999px; padding: 2px 10px;
+  font-size: 0.78rem; font-weight: 600; color: var(--ink-faint); background: var(--bg);
+}
+.key-tag.moved { border-color: var(--ink); color: var(--ink); }
+.key-arrow { display: inline-flex; flex-direction: column; align-items: center; line-height: 1; vertical-align: middle; margin: 0 2px; }
+.key-shift { font-size: 0.6rem; font-weight: 700; }
+.swatch.swatch-split { background: linear-gradient(90deg, var(--state-scale) 50%, var(--state-chord) 50%); border: 2px solid var(--ink); }
+
+/* Scales: Scale | Scale + chord | Chord mode switch */
+.mode-switch { display: flex; flex-direction: column; gap: 4px; margin-bottom: 8px; }
+.mode-switch button {
+  font: inherit; font-size: 0.85rem; font-weight: 600; padding: 4px 10px;
+  border: 1.5px solid var(--text); border-radius: 999px;
+  background: var(--bg-elevated); color: var(--text); cursor: pointer;
+}
+.mode-switch button.on { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+
+/* Scales: header/rail restructure */
+.share-icon {
+  position: absolute; top: 16px; right: 64px; height: 40px; border-radius: 999px; padding: 0 14px; gap: 6px;
+  border: 2px solid var(--text); background: var(--bg-elevated); color: var(--text);
+  font: inherit; font-size: 0.85rem; font-weight: 600;
+  cursor: pointer; z-index: 50; display: inline-flex; align-items: center; justify-content: center;
+}
+.share-icon span { white-space: nowrap; }
+@media (max-width: 480px) { .share-icon span { display: none; } .share-icon { padding: 0; width: 40px; } }
+.share-icon:hover { background: var(--bg-hover); }
+.name-block { margin: 4px 0 8px; }
+.name-scale { font-size: 1.05rem; font-weight: 800; line-height: 1.2; }
+.name-chord { font-size: 1.05rem; font-weight: 800; color: var(--state-chord); line-height: 1.2; }
+.rail-row { display: flex; align-items: center; gap: 8px; }
+.rail-row select { flex: 1; min-width: 0; font: inherit; font-size: 0.9rem; }
+.view-select { display: inline-flex; align-items: center; gap: 8px; font-size: 0.85rem; font-weight: 700; }
+.view-select select {
+  font: inherit; font-weight: 600; padding: 4px 10px; border: 1.5px solid var(--ink); border-radius: 999px;
+  background: var(--bg-elevated); color: var(--text);
+}
+.circle-legend { flex-direction: column; align-items: flex-start; gap: 6px; margin-top: 12px; }
+.sidebar { padding: 12px; }
+
+/* Target wheel pickers (substitutions, enharmonic scales) */
+.sub-wheels { align-items: flex-start; }
+.tp { flex: 1; text-align: center; min-width: 0; }
+.tp-title { font-size: 0.68rem; font-weight: 700; text-transform: uppercase; color: var(--ink-faint); margin-bottom: 2px; }
+.tp .root-picker-btn { margin: 0 auto; align-self: center; }
+.tp-empty { opacity: 0.4; }
+.tp-list { font-size: 0.75rem; color: var(--ink-faint); margin-top: 6px; max-width: 220px; }
+.key-circle-slice.target { fill: var(--fifth); }
+.key-circle-slice.target:hover { fill: var(--coral-light); }
+.key-circle-slice.disabled { opacity: 0.3; cursor: default; }
+.key-circle-slice.disabled:hover { fill: var(--bg-hover); }
+.key-circle-label.disabled { opacity: 0.4; }
+#enharmonicPicker .tp-empty { display: none; }
+.back-btn {
+  position: absolute; top: 16px; left: 120px; height: 40px; padding: 0 18px;
+  font: inherit; font-size: 1rem; font-weight: 700; z-index: 50;
+  border: 2px solid var(--text); border-radius: 999px; background: var(--bg-elevated); color: var(--text); cursor: pointer;
+}
+.back-btn:disabled { opacity: 0.35; cursor: default; }
+
+/* Scales: split-circle scale/chord toggle, play row, chord head */
+.split-toggle { display: flex; align-items: center; justify-content: center; gap: 8px; margin-bottom: 10px; }
+.split-toggle svg { flex: none; width: 64px; height: 64px; max-width: none; }
+.split-half { cursor: pointer; fill: none; stroke: none; opacity: 0.3; transition: opacity 0.12s; }
+.split-scale { fill: var(--state-scale); }
+.split-chord { fill: var(--state-chord); }
+.split-half.on { opacity: 1; }
+.split-ring { fill: none; stroke: var(--ink); stroke-width: 4; pointer-events: none; }
+.split-label { font: inherit; font-size: 1.15rem; font-weight: 700; background: none; border: none; cursor: pointer; color: var(--ink-faint); padding: 4px; }
+.split-label.on[data-side="scale"] { color: var(--state-scale); }
+.split-label.on[data-side="chord"] { color: var(--state-chord); }
+.play-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin-bottom: 10px; }
+.play-row .tempo { display: inline-flex; align-items: center; gap: 6px; font-size: 0.8rem; }
+.play-row .tempo input { width: 90px; }
+.chord-head .name-chord { font-size: 1.3rem; }

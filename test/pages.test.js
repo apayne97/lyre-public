@@ -24,7 +24,7 @@ test("scales.html only looks up ids that exist in the page", () => {
   for (const m of script.matchAll(/getElementById\(\s*"([^"]+)"/g)) wanted.add(m[1]);
   // ids listed in the arrays (share ids, change listeners)
   for (const m of script.matchAll(/"([A-Za-z][\w-]*)"/g)) {
-    if (/^(root|scale|instrument|show[A-Z]\w*|overlayChord|chord[A-Z]\w*|cat-\w+)$/.test(m[1])) wanted.add(m[1]);
+    if (/^(root|scale|instrument|show[A-Z]\w*|viewMode|chord[A-Z]\w*|cat-\w+)$/.test(m[1])) wanted.add(m[1]);
   }
   // The chord builder derives ids from its "chord" prefix.
   for (const n of ["Root", "Quality", "Size", "Seventh", "Alt5", "Alt9", "Alt11", "Alt13", "SeventhWrap", "Alt9Wrap", "Alt11Wrap", "Alt13Wrap"]) wanted.add("chord" + n);
@@ -34,7 +34,7 @@ test("scales.html only looks up ids that exist in the page", () => {
 
 test("scales.html offers the chord controls the old Chords page had", () => {
   const html = read("scales.html");
-  for (const id of ["overlayChord", "chordRoot", "showTritoneSub", "showResolution", "showChordEnharmonic", "playChordBtn"]) {
+  for (const id of ["viewMode", "chordRoot", "subWheels", "playChordBtn"]) {
     assert.ok(html.includes(`id="${id}"`), id);
   }
 });
@@ -100,4 +100,13 @@ test("scale and chord roots use the shared circle picker; progressions reuses th
     assert.ok(!prog.includes(`function ${fn}(`), `progressions.html no longer redefines ${fn}`);
   }
   assert.ok(prog.includes("openKeyCirclePopup({"));
+});
+
+test("wheel pickers share one wheel icon; the pencil stays for Edit", () => {
+  const prog = read("progressions.html"), views = read("views.js");
+  const key = prog.slice(prog.indexOf('id="keyPickerBtn"'), prog.indexOf('id="transposeKey"'));
+  assert.ok(!key.includes("&#9998;"), "key picker does not use the pencil");
+  assert.ok(key.includes("keyPickerWheel"), "key picker shows the wheel");
+  assert.ok(views.includes("function wheelSvg(") && !/icon\.innerHTML = "&#9998;"/.test(views), "root pickers use the wheel glyph");
+  assert.ok(prog.includes('id="editSongBtn"') && prog.slice(prog.indexOf('id="editSongBtn"')).includes("&#9998; Edit"));
 });

@@ -2,7 +2,7 @@ const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const { loadLyre, plain } = require("./helpers/load-lyre.js");
 
-const { buildChord, buildScale, SCALES, buildIntervalSet, INTERVAL_ORDER, INTERVAL_DEFS } = loadLyre();
+const { chordLightSteps, scaleLightSteps, pushHistory, arcPitchClasses, viewModeFlags, legacyViewMode, VIEW_MODES, overlayState, shortestSemitoneShift, chordSubstitutions, chordPickerPress, chordPickerActive, chordPickerEnabled, buildChord, buildScale, SCALES, buildIntervalSet, INTERVAL_ORDER, INTERVAL_DEFS } = loadLyre();
 
 test("chord extension naming: altered top extension falls back to the last natural rung", () => {
   // The exact bug fixed 2026-09-23 — a flatted/sharped extension must never
@@ -232,4 +232,150 @@ test("playback: scale ascends one note at a time and closes on the octave", () =
   assert.equal(rootMidi, 62);
   assert.deepEqual(steps.map(s => s.midis[0] - rootMidi), [0, 2, 4, 5, 7, 9, 11, 12]);
   assert.ok(steps.every(s => s.midis.length === 1));
+});
+
+test("chord picker grid: presses map to builder fields", () => {
+  const base = { quality: "major", size: "triad", alt5: "default", seventhKey: "dominant7", alt9: "nat", alt11: "nat", alt13: "nat" };
+  // One tap for a 7♭9: size 9th plus a flat 9, dominant 7th untouched.
+  let s = chordPickerPress({ ...base, size: "7th" }, "9", "b");
+  assert.deepEqual([s.size, s.alt9], ["9th", "b"]);
+  assert.equal(buildChord(s).symbol, "7\u266D9");
+  // A sharp 11 on a plain triad jumps to size 11th.
+  s = chordPickerPress(base, "11", "s");
+  assert.deepEqual([s.size, s.alt11], ["11th", "s"]);
+  // Pressing a lit flat/sharp at the top size turns it back to natural.
+  assert.equal(chordPickerPress(s, "11", "s").alt11, "nat");
+  // 7th column: flat = dominant, middle = major 7th; sharp is disabled.
+  assert.equal(chordPickerPress(base, "7", "b").seventhKey, "dominant7");
+  assert.equal(chordPickerPress(base, "7", "mid").seventhKey, "major7");
+  assert.equal(chordPickerPress(base, "7", "mid").size, "7th");
+  assert.equal(chordPickerEnabled(base, "7", "s"), false);
+  assert.deepEqual(plain(chordPickerPress(base, "7", "s")), base);
+  // ...and follows the quality (minor: flat = m7, middle = minor-major 7).
+  assert.equal(chordPickerPress({ ...base, quality: "minor" }, "7", "b").seventhKey, "minor7");
+  assert.equal(chordPickerPress({ ...base, quality: "minor" }, "7", "mid").seventhKey, "minMaj7");
+  // Raising the size keeps the chosen 7th type (Cmaj9, not C9).
+  s = chordPickerPress({ ...base, size: "7th", seventhKey: "major7" }, "9", "mid");
+  assert.deepEqual([s.size, s.seventhKey], ["9th", "major7"]);
+  // 5th column changes only the 5th, never the size.
+  s = chordPickerPress({ ...base, size: "7th" }, "5", "b");
+  assert.deepEqual([s.size, s.alt5], ["7th", "b"]);
+  assert.equal(chordPickerPress(s, "5", "b").alt5, "default");
+  // Pressing a lit button deselects it.
+  // ...an extension below the top is omitted (C13 without its 9th), and pressing again restores it.
+  s = chordPickerPress({ ...base, size: "13th", seventhKey: "dominant7" }, "9", "mid");
+  assert.deepEqual([s.size, s.alt9], ["13th", "omit"]);
+  assert.equal(chordPickerPress(s, "9", "mid").alt9, "nat");
+  // ...the top size shrinks by one rung.
+  assert.equal(chordPickerPress({ ...base, size: "11th" }, "11", "mid").size, "9th");
+  assert.equal(chordPickerPress({ ...base, size: "9th" }, "9", "mid").size, "7th");
+  // ...a lit 7th button at the 7th size trims to a triad; the 5th middle trims too.
+  assert.equal(chordPickerPress({ ...base, size: "7th" }, "7", "b").size, "triad");
+  assert.equal(chordPickerPress({ ...base, size: "9th" }, "5", "mid").size, "triad");
+  assert.equal(chordPickerPress(base, "5", "mid").size, "triad");
+  // Lit set: a 13th with a flat 9 and sharp 11.
+  const lit = chordPickerActive({ ...base, size: "13th", alt9: "b", alt11: "s" });
+  for (const k of ["5mid", "7b", "9b", "11s", "13mid"]) assert.ok(lit.has(k), k);
+  assert.ok(!lit.has("9mid"));
+});
+
+test("substitution wheel targets", () => {
+  const C7 = { rootIdx: 0, toneIdx: [0, 4, 7, 10], quality: "major", size: "7th", seventhKey: "dominant7" };
+  const s = plain(chordSubstitutions(C7));
+  // C7's tritone (E-Bb) is shared with F#7; each dominant also offers its dim7 stand-in a half step above (Db and G).
+  const has = (list, pc, q) => list.some(c => c.pc === pc && c.quality === q);
+  assert.ok(has(s.tritone, 6, "major") && has(s.tritone, 1, "diminished") && has(s.tritone, 7, "diminished"));
+  assert.ok(!has(s.tritone, 0, "major"), "the chord itself is not offered");
+  assert.deepEqual(s.resolution.slice().sort((a, b) => a - b), [5, 11]);
+  assert.deepEqual(s.enharmonic, []);
+  // The chord itself is never offered as its own substitute: F#7 sees C7 and Db-dim7... not F#7.
+  const f = plain(chordSubstitutions({ ...C7, rootIdx: 6, toneIdx: [6, 10, 1, 4] }));
+  assert.ok(f.tritone.some(c => c.pc === 0 && c.quality === "major"));
+  assert.ok(!f.tritone.some(c => c.pc === 6 && c.quality === "major"));
+  // Diminished 7th: three enharmonic roots, and up to four implied dominants.
+  const d = plain(chordSubstitutions({ rootIdx: 0, toneIdx: [0, 3, 6, 9], quality: "diminished", size: "7th", seventhKey: "dim7" }));
+  assert.deepEqual(d.enharmonic.map(c => c.pc).sort((a, b) => a - b), [3, 6, 9]);
+  assert.equal(d.resolution.length, 4);
+  // Cm7 = Eb6 needs a 6th the builder cannot make, so it is not offered.
+  const m = plain(chordSubstitutions({ rootIdx: 0, toneIdx: [0, 3, 7, 10], quality: "minor", size: "7th", seventhKey: "minor7" }));
+  assert.deepEqual(m.enharmonic, []);
+});
+
+test("transpose shift is the shortest way round", () => {
+  assert.equal(shortestSemitoneShift(0, 4), 4);
+  assert.equal(shortestSemitoneShift(0, 7), -5);
+  assert.equal(shortestSemitoneShift(0, 6), 6);
+  assert.equal(shortestSemitoneShift(0, 0), 0);
+  assert.equal(shortestSemitoneShift(11, 1), 2);
+  assert.equal(shortestSemitoneShift(2, 0), -2);
+});
+
+test("overlay marker states", () => {
+  assert.equal(overlayState(true, true), "both");
+  assert.equal(overlayState(false, true), "chord");
+  assert.equal(overlayState(true, false), "scale");
+  assert.equal(overlayState(false, false), null);
+});
+
+test("view modes: scale, scale + chord, chord only", () => {
+  assert.deepEqual(plain(viewModeFlags("scale")), { scale: true, chord: false, overlay: false });
+  assert.deepEqual(plain(viewModeFlags("both")), { scale: true, chord: true, overlay: true });
+  assert.deepEqual(plain(viewModeFlags("chord")), { scale: false, chord: true, overlay: false });
+  assert.deepEqual(plain(VIEW_MODES), ["scale", "both", "chord"]);
+  // The old on/off flag maps onto the new modes.
+  assert.equal(legacyViewMode(true), "both");
+  assert.equal(legacyViewMode(false), "scale");
+});
+
+test("circle arcs keep a chord's top extension and drop only a scale's closing octave", () => {
+  const e9 = buildChord({ quality: "major", size: "9th", seventhKey: "dominant7", alt9: "nat" });
+  const pcs = e9.tones.map(t => (4 + t.interval) % 12);
+  assert.deepEqual(plain(arcPitchClasses(pcs, e9.tones)), plain(pcs), "9th stays");
+  const major = buildScale("major");
+  const scalePcs = major.tones.map(t => t.interval % 12);
+  assert.equal(arcPitchClasses(scalePcs, major.tones).length, scalePcs.length - 1, "closing octave dropped");
+});
+
+test("back history is a bounded stack", () => {
+  const s = [];
+  pushHistory(s, "a", 2); pushHistory(s, "b", 2); pushHistory(s, "c", 2);
+  assert.deepEqual(plain(s), ["b", "c"]);
+  assert.equal(s.pop(), "c");
+});
+
+test("circleEdges: Tension joins every half-step and tritone pair, alone or with other groups", () => {
+  const { circleEdges } = loadLyre();
+  // G7 = G B D F: B-F is a tritone, and nothing else is a half step.
+  const g7 = [7, 11, 2, 5];
+  assert.deepEqual(plain(circleEdges(g7, ["tension"])).map(e => [e.fromIdx + 1, e.toIdx + 1]), [[2, 4]]);
+  // Cmaj7 = C E G B: B-C (7th, a half step) is the only one.
+  assert.deepEqual(plain(circleEdges([0, 4, 7, 11], ["tension"])).map(e => [e.fromIdx + 1, e.toIdx + 1]), [[1, 4]]);
+  // With From root on, the C-B pair is one edge carrying both groups.
+  const both = plain(circleEdges([0, 4, 7, 11], ["fromRoot", "tension"]));
+  assert.equal(both.length, 3);
+  assert.ok(both.find(e => e.toIdx === 3).groups.includes("tension"));
+});
+
+test("circleEdges: Tension also joins the three major 3rds of an augmented triad", () => {
+  const { circleEdges } = loadLyre();
+  // C E G# : no half step or tritone, but an augmented triad.
+  const aug = plain(circleEdges([0, 4, 8], ["tension"])).map(e => [e.fromIdx + 1, e.toIdx + 1]);
+  assert.deepEqual(aug, [[1, 2], [1, 3], [2, 3]]);
+  // A major 3rd without its third note is not tension (C major triad).
+  assert.equal(circleEdges([0, 4, 7], ["tension"]).length, 0);
+  // Any spelling of the cycle works (E G# C order, pitch classes 4 8 0).
+  assert.equal(circleEdges([4, 8, 0], ["tension"]).length, 3);
+});
+
+test("playback steps: chord arpeggio then all together; scale up and down", () => {
+  const C7 = buildChord({ quality: "major", size: "7th", seventhKey: "dominant7" });
+  const steps = plain(chordLightSteps(0, C7.tones, 1));
+  assert.deepEqual(steps.slice(0, 4).map(s => s.pcs), [[0], [4], [7], [10]]);
+  assert.deepEqual(steps[4].pcs, [0, 4, 7, 10]);
+  assert.ok(Math.abs(steps[1].at - 0.5) < 1e-9 && Math.abs(steps[4].at - 2.2) < 1e-9);
+  // Faster rate shortens every time.
+  assert.ok(plain(chordLightSteps(0, C7.tones, 2))[1].at < steps[1].at);
+  // A scale: up through the closing octave, then back down without repeating it.
+  const sc = plain(scaleLightSteps(0, buildScale("major").tones, 1));
+  assert.deepEqual(sc.map(s => s.pcs[0]), [0, 2, 4, 5, 7, 9, 11, 0, 11, 9, 7, 5, 4, 2, 0]);
 });

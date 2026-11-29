@@ -132,11 +132,18 @@ function closePickerPopup() {
 // Positioning + outside-click/Escape dismissal for any popup — appends
 // `popup` to <body>, anchors it under `anchorEl`, and registers it with
 // the openPopupEl/closePickerPopup bookkeeping above.
-function mountPopup(anchorEl, popup) {
+function mountPopup(anchorEl, popup, { above = false } = {}) {
   document.body.appendChild(popup);
   const rect = anchorEl.getBoundingClientRect();
   popup.style.top = `${window.scrollY + rect.bottom + 8}px`;
   popup.style.left = `${window.scrollX + rect.left}px`;
+  // Opens above the anchor when asked, or when it would run off the bottom
+  // of the window and there is more room above.
+  const h = popup.offsetHeight;
+  const roomBelow = window.innerHeight - rect.bottom, roomAbove = rect.top;
+  if (above || (h + 16 > roomBelow && roomAbove > roomBelow)) {
+    popup.style.top = `${window.scrollY + Math.max(8, rect.top - h - 8)}px`;
+  }
   // Keep it on-screen if the anchor is near the right edge.
   const overflowRight = rect.left + popup.offsetWidth - window.innerWidth + 16;
   if (overflowRight > 0) popup.style.left = `${window.scrollX + rect.left - overflowRight}px`;
@@ -169,7 +176,7 @@ const KEY_CIRCLE_SPELLINGS = [["C"], ["C#", "Db"], ["D"], ["D#", "Eb"], ["E"], [
 // split radially into an outer sharp half and an inner flat half (so
 // every ROOT_OPTIONS spelling is pickable); selectedKey then matches
 // either spelling.
-function buildKeyCircleSvg(selectedKey, onSelect, { dual = false } = {}) {
+function buildKeyCircleSvg(selectedKey, onSelect, { dual = false, allowed = null } = {}) {
   const size = 220, cx = size / 2, cy = size / 2, rOuter = 100, rInner = 38;
   const svgNS = "http://www.w3.org/2000/svg";
   const svg = document.createElementNS(svgNS, "svg");
@@ -188,15 +195,18 @@ function buildKeyCircleSvg(selectedKey, onSelect, { dual = false } = {}) {
 
     const path = document.createElementNS(svgNS, "path");
     path.setAttribute("d", `M ${x0i} ${y0i} L ${x0o} ${y0o} A ${r1} ${r1} 0 0 1 ${x1o} ${y1o} L ${x1i} ${y1i} A ${r0} ${r0} 0 0 0 ${x0i} ${y0i} Z`);
-    path.setAttribute("class", "key-circle-slice" + (selected ? " selected" : ""));
-    path.addEventListener("click", () => onSelect(note));
+    // `allowed` (a set of pitch classes) lights only valid targets and
+    // freezes the rest, for pickers that offer a handful of options.
+    const ok = !allowed || allowed.has(wheelPitchClass(note));
+    path.setAttribute("class", "key-circle-slice" + (selected ? " selected" : "") + (allowed ? (ok ? " target" : " disabled") : ""));
+    if (ok) path.addEventListener("click", () => onSelect(note));
     svg.appendChild(path);
 
     const [lx, ly] = pt((r0 + r1) / 2, (i * 30 - 90) * Math.PI / 180);
     const text = document.createElementNS(svgNS, "text");
     text.setAttribute("x", lx);
     text.setAttribute("y", ly);
-    text.setAttribute("class", "key-circle-label" + (selected ? " selected" : "") + (small ? " small" : ""));
+    text.setAttribute("class", "key-circle-label" + (selected ? " selected" : "") + (small ? " small" : "") + (ok ? "" : " disabled"));
     text.textContent = note;
     svg.appendChild(text);
   };
@@ -214,7 +224,7 @@ function buildKeyCircleSvg(selectedKey, onSelect, { dual = false } = {}) {
   return svg;
 }
 
-function openKeyCirclePopup({ anchorEl, selectedKey, onSelect, title = "Transpose to", dual = false }) {
+function openKeyCirclePopup({ anchorEl, selectedKey, onSelect, title = "Transpose to", dual = false, allowed = null, footer = null, above = false }) {
   closePickerPopup();
   const popup = document.createElement("div");
   popup.className = "picker-popup picker-popup-circle";
@@ -222,8 +232,9 @@ function openKeyCirclePopup({ anchorEl, selectedKey, onSelect, title = "Transpos
   titleEl.className = "picker-popup-title";
   titleEl.textContent = title;
   popup.appendChild(titleEl);
-  popup.appendChild(buildKeyCircleSvg(selectedKey, (note) => { onSelect(note); closePickerPopup(); }, { dual }));
-  mountPopup(anchorEl, popup);
+  popup.appendChild(buildKeyCircleSvg(selectedKey, (note) => { onSelect(note); closePickerPopup(); }, { dual, allowed }));
+  if (footer) popup.appendChild(footer);
+  mountPopup(anchorEl, popup, { above });
 }
 
 // Turns a root <select> (already populated with ROOT_OPTIONS) into the
@@ -234,23 +245,21 @@ function openKeyCirclePopup({ anchorEl, selectedKey, onSelect, title = "Transpos
 // button's text is kept in sync even when code assigns `select.value`
 // directly (which fires no event), by wrapping the element's own `value`
 // setter.
-function mountRootPicker(selectEl, { title = "Root" } = {}) {
+function mountRootPicker(selectEl, { title = "Root", size = 44 } = {}) {
   const btn = document.createElement("button");
   btn.type = "button";
   btn.className = "picker-value root-picker-btn";
   btn.id = `${selectEl.id}Picker`;
   btn.setAttribute("aria-label", title);
   btn.setAttribute("aria-haspopup", "dialog");
-  const main = document.createElement("span");
-  main.className = "picker-value-main";
-  const icon = document.createElement("span");
-  icon.className = "picker-edit-icon";
-  icon.innerHTML = "&#9998;";
-  btn.append(main, icon);
   selectEl.after(btn);
   selectEl.classList.add("hidden");
 
-  const refresh = () => { main.textContent = selectEl.value; };
+  const refresh = () => {
+    const name = selectEl.value;
+    btn.innerHTML = wheelSvg(size, wheelPitchClass(name), name.replace("#", "\u266F").replace(/^([A-G])b$/, "$1\u266D"));
+    btn.title = `${title}: ${name}`;
+  };
   const proto = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value");
   Object.defineProperty(selectEl, "value", {
     configurable: true,
@@ -272,6 +281,193 @@ function mountRootPicker(selectEl, { title = "Root" } = {}) {
   });
   refresh();
   return btn;
+}
+
+// ---------- Chord picker buttons ----------
+// One small glyph for every picker that opens a circle (root pickers here,
+// the transpose key on Progressions); the pencil is kept for Edit only.
+// Shape of every wheel picker: a ring of 12 wedges (one per note, C at the
+// top) with the current note's wedge pulled outward; `text` (the note name)
+// sits in the middle. Takes the pitch class and an optional label.
+function wheelSvg(px, pc, text = "") {
+  const sector = (r0, r1, a0, a1) => {
+    const p = (r, a) => { const t = (a - 90) * Math.PI / 180; return `${(r * Math.cos(t)).toFixed(2)} ${(r * Math.sin(t)).toFixed(2)}`; };
+    return `M${p(r1, a0)}A${r1} ${r1} 0 0 1 ${p(r1, a1)}L${p(r0, a1)}A${r0} ${r0} 0 0 0 ${p(r0, a0)}Z`;
+  };
+  let paths = "";
+  for (let i = 0; i < 12; i++) {
+    // Wedge i is centred on i * 30 degrees, so C (i = 0) points straight up.
+    const a0 = i * 30 - 12, a1 = i * 30 + 12;
+    let tr = "";
+    if (i === pc) { const m = (a0 + a1) / 2 * Math.PI / 180; tr = ` transform="translate(${(7 * Math.sin(m)).toFixed(2)} ${(-7 * Math.cos(m)).toFixed(2)})"`; }
+    paths += `<path d="${sector(22, 38, a0, a1)}"${tr}/>`;
+  }
+  const size = text.length > 2 ? 15 : text.length > 1 ? 19 : 24;
+  const label = text ? `<text x="0" y="${text.length > 2 ? 4.5 : 5.5}" text-anchor="middle" font-size="${size}" font-weight="800" style="font-family:inherit">${text}</text>` : "";
+  return `<svg viewBox="-50 -50 100 100" width="${px}" height="${px}" style="width:${px}px;height:${px}px" fill="currentColor" aria-hidden="true">${paths}${label}</svg>`;
+}
+function wheelPitchClass(name) { const i = noteInfoFromName(name); return pitchClassOf(i.letter, i.acc); }
+
+// Replaces the chord builder's dropdowns with buttons (quality 2x2, a
+// size x sharp/flat grid, a 7th-type row). The original <select>s stay in
+// the DOM as the single source of truth, exactly like mountRootPicker:
+// a press sets them and dispatches "change", so wireChordBuilder's
+// listeners, persistence and share links work unchanged. Returns refresh(),
+// to call after code sets the selects directly.
+function mountChordButtons(container, prefix) {
+  const sel = (n) => document.getElementById(prefix + n);
+  const state = () => ({
+    quality: sel("Quality").value, size: sel("Size").value, alt5: sel("Alt5").value,
+    seventhKey: sel("Seventh").value, alt9: sel("Alt9").value, alt11: sel("Alt11").value, alt13: sel("Alt13").value,
+  });
+  const make = (cls, text, onClick, title) => {
+    const b = document.createElement("button");
+    b.type = "button"; b.className = cls; b.textContent = text;
+    if (title) b.title = title;
+    b.addEventListener("click", onClick);
+    return b;
+  };
+  const section = (label, body) => {
+    const row = document.createElement("div");
+    row.className = "cb-row";
+    const l = document.createElement("span");
+    l.className = "field-label"; l.textContent = label;
+    row.append(l, body);
+    container.appendChild(row);
+    return row;
+  };
+  const setSel = (name, value) => {
+    const el = sel(name);
+    if (el.value === value) return;
+    el.value = value;
+    el.dispatchEvent(new Event("change"));
+  };
+
+  const qualityGrid = document.createElement("div");
+  qualityGrid.className = "cb-quality";
+  const qualityBtns = [["major", "major"], ["minor", "minor"], ["augmented", "aug"], ["diminished", "dim"]].map(([q, text]) => {
+    const b = make("cb-btn", text, () => setSel("Quality", q));
+    b.dataset.value = q;
+    qualityGrid.appendChild(b);
+    return b;
+  });
+  section("Quality", qualityGrid);
+
+  const sizeGrid = document.createElement("div");
+  sizeGrid.className = "cb-sizes";
+  const sizeBtns = [];
+  for (const col of PICKER_COLUMNS) {
+    const colEl = document.createElement("div");
+    colEl.className = "cb-col";
+    for (const [row, text] of [["s", "\u266F"], ["mid", col === "5" ? "5th" : `${col}th`], ["b", "\u266D"]]) {
+      const b = make("cb-btn" + (row === "mid" ? " cb-size" : " cb-alt"), text, () => {
+        const next = chordPickerPress(state(), col, row);
+        // Size first (it rebuilds the 7th-type options), then the rest.
+        for (const [name, key] of [["Size", "size"], ["Seventh", "seventhKey"], ["Alt5", "alt5"], ["Alt9", "alt9"], ["Alt11", "alt11"], ["Alt13", "alt13"]]) {
+          if (next[key]) setSel(name, next[key]);
+        }
+      });
+      b.dataset.key = col + row;
+      colEl.appendChild(b);
+      sizeBtns.push(b);
+    }
+    sizeGrid.appendChild(colEl);
+  }
+  section("Size", sizeGrid);
+
+  const seventhRow = document.createElement("div");
+  seventhRow.className = "cb-seventh";
+  const seventhWrap = section("7th type", seventhRow);
+
+  function refresh() {
+    const s = state();
+    qualityBtns.forEach(b => b.classList.toggle("on", b.dataset.value === s.quality));
+    const lit = chordPickerActive(s);
+    sizeBtns.forEach(b => {
+      const col = b.dataset.key.replace(/mid|s|b$/, ""), row = b.dataset.key.slice(col.length);
+      b.classList.toggle("on", lit.has(b.dataset.key));
+      b.disabled = !chordPickerEnabled(s, col, row);
+    });
+    seventhRow.innerHTML = "";
+    for (const o of SEVENTH_OPTIONS[s.quality]) {
+      const b = make("cb-btn" + (o.key === s.seventhKey ? " on" : ""), o.qualityWord, () => setSel("Seventh", o.key));
+      seventhRow.appendChild(b);
+    }
+    seventhWrap.classList.toggle("hidden", SIZE_ORDER.indexOf(s.size) < 1);
+  }
+  ["Quality", "Size", "Alt5", "Seventh", "Alt9", "Alt11", "Alt13"].forEach(n => sel(n).addEventListener("change", refresh));
+  refresh();
+  return refresh;
+}
+
+// ---------- Target wheel pickers ----------
+// A wheel button (the same shape as the root pickers) that opens the circle
+// with only the valid targets lit: `targets` is [{pc, label, onPick}]. Used
+// for the three chord substitutions and for enharmonic scales. `symbol` is
+// the glyph in the wheel's centre; `footer` is an optional element (the
+// Resolves-to maj/min toggle) shown under the circle.
+function makeTargetPicker({ symbol, title, caption, targets, currentName, size = 40, footer = null }) {
+  const wrap = document.createElement("div");
+  wrap.className = "tp" + (targets.length ? "" : " tp-empty");
+  const cap = document.createElement("div");
+  cap.className = "tp-title";
+  cap.textContent = caption;
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = "picker-value root-picker-btn";
+  btn.disabled = !targets.length;
+  btn.setAttribute("aria-label", `${title}: ${targets.length ? targets.map(t => t.label).join(", ") : "none"}`);
+  btn.title = targets.length ? targets.map(t => t.label).join(" · ") : `${title}: none`;
+  btn.innerHTML = wheelSvg(size, -1, symbol);
+  btn.addEventListener("click", () => {
+    const allowed = new Set(targets.map(t => t.pc));
+    const list = document.createElement("div");
+    list.className = "tp-list";
+    list.textContent = targets.map(t => t.label).join(" · ");
+    const foot = document.createElement("div");
+    foot.append(list);
+    if (footer) foot.append(footer());
+    openKeyCirclePopup({
+      anchorEl: btn, title, dual: true, selectedKey: currentName, allowed, footer: foot, above: true,
+      onSelect: (note) => { const t = targets.find(x => x.pc === wheelPitchClass(note)); if (t) t.onPick(); },
+    });
+  });
+  wrap.append(cap, btn);
+  return wrap;
+}
+
+// Fills `container` with the three substitution pickers. `subs` is
+// chordSubstitutions()'s result; jump({pc, quality, size, seventhKey})
+// moves the chord builder. `getResQuality` / `setResQuality` hold the
+// Resolves-to major/minor choice, toggled inside that picker's popup.
+function renderSubPickers(container, rootName, subs, jump, getResQuality, setResQuality) {
+  container.innerHTML = "";
+  const spell = (pc) => NOTE_LABELS[pc].join("/");
+  const tri = subs.tritone.map(c => ({ pc: c.pc, label: spell(c.pc) + c.symbol, onPick: () => jump(c) }));
+  container.appendChild(makeTargetPicker({ symbol: "↔", title: "Tritone sub", caption: "Tritone sub", targets: tri, currentName: rootName }));
+  const res = subs.resolution.map(pc => ({
+    pc, label: spell(pc),
+    onPick: () => jump({ pc, quality: getResQuality(), size: "triad" }),
+  }));
+  const resFooter = () => {
+    const seg = document.createElement("div");
+    seg.className = "sub-seg";
+    for (const [q, text] of [["major", "maj"], ["minor", "min"]]) {
+      const b = document.createElement("button");
+      b.type = "button"; b.textContent = text;
+      b.className = "cb-btn" + (q === getResQuality() ? " on" : "");
+      b.addEventListener("click", (e) => {
+        e.stopPropagation();
+        setResQuality(q);
+        seg.querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b));
+      });
+      seg.appendChild(b);
+    }
+    return seg;
+  };
+  container.appendChild(makeTargetPicker({ symbol: "→", title: "Resolves to (choose maj or min below)", caption: "Resolves to", targets: res, currentName: rootName, footer: resFooter }));
+  const enh = subs.enharmonic.map(c => ({ pc: c.pc, label: spell(c.pc) + c.symbol, onPick: () => jump(c) }));
+  container.appendChild(makeTargetPicker({ symbol: "=", title: "Same notes", caption: "Same notes", targets: enh, currentName: rootName }));
 }
 
 // ---------- Share links ----------
@@ -309,9 +505,9 @@ function wireShareButton(btn, ids) {
   btn.addEventListener("click", async () => {
     const url = buildShareUrl(ids);
     const flash = (text) => {
-      const prev = btn.textContent;
+      const prev = btn.innerHTML;
       btn.textContent = text;
-      setTimeout(() => { btn.textContent = prev; }, 1500);
+      setTimeout(() => { btn.innerHTML = prev; }, 1500);
     };
     // Native share sheet on phones; a plain clipboard copy elsewhere.
     if (navigator.share && matchMedia("(pointer: coarse)").matches) {
@@ -508,6 +704,31 @@ function freqsFor(rootName, tones) {
 // multiplier from the tempo slider (1 = normal, <1 slower, >1 faster).
 // Returns the total duration scheduled (seconds), so a caller looping this
 // knows when to fire the next pass.
+// Lights the circle / piano / fretboard / notation marks (their data-pc) for
+// each playback step (see chordLightSteps in theory.js). Everything rides
+// on scheduleTimeout, so Stop (clearAllTimeouts) cancels it, and clearLit()
+// takes the glow off. A later step takes over before an earlier one's
+// off-timer fires, so each off-timer only clears its own step.
+const PLAYBACK_SVGS = ["wheel", "piano", "fret", "staff"];
+let litToken = 0;
+function lightPitchClasses(pcs) {
+  for (const id of PLAYBACK_SVGS) if (document.getElementById(id)) setLit(id, "data-pc", pcs);
+}
+function clearLit() { litToken++; lightPitchClasses([]); }
+function schedulePlaybackLights(steps) {
+  steps.forEach(s => {
+    scheduleTimeout(() => {
+      const mine = ++litToken;
+      lightPitchClasses(s.pcs);
+      scheduleTimeout(() => { if (litToken === mine) lightPitchClasses([]); }, s.len * 1000);
+    }, s.at * 1000);
+  });
+}
+function pitchClassOfName(rootName) {
+  const info = noteInfoFromName(rootName);
+  return pitchClassOf(info.letter, info.acc);
+}
+
 function playTones(rootName, tones, rate) {
   const ctx = getAudioCtx();
   const freqs = freqsFor(rootName, tones);
@@ -515,6 +736,7 @@ function playTones(rootName, tones, rate) {
   const arpGap = 0.5 / rate, arpLen = 0.85 / rate;
   const chordStart = ctx.currentTime + tones.length * arpGap + 0.2;
   const chordLen = 2.2 / rate;
+  schedulePlaybackLights(chordLightSteps(pitchClassOfName(rootName), tones, rate));
 
   freqs.forEach((freq, i) => {
     playNote(ctx, freq, ctx.currentTime + i * arpGap, arpLen, 0.18);
@@ -534,6 +756,7 @@ function playScale(rootName, tones, rate) {
   const sequence = up.concat(down);
 
   const gap = 0.28 / rate, len = 0.5 / rate;
+  schedulePlaybackLights(scaleLightSteps(pitchClassOfName(rootName), tones, rate));
   sequence.forEach((freq, i) => {
     playNote(ctx, freq, ctx.currentTime + i * gap, len, 0.15);
   });
@@ -567,6 +790,7 @@ function makeLoopController(playFn) {
       timeoutId = null;
       stopAllNotes();
       clearAllTimeouts();
+      clearLit();
     },
   };
 }
@@ -635,18 +859,33 @@ function toneColor(toneIdx, i, overrideColors) {
 }
 
 // ---------- Scale + chord overlay (Scales page) ----------
-// With a chord overlaid on a scale, every pitch class is in one of four
-// states (in/out of scale x in/out of chord; "neither" just isn't drawn).
-// The circle already encodes these; this gives the piano, fretboard and
-// notation the same scheme: both = solid ink, chord-only (chromatic to
-// the scale) = muted fill + ink outline, scale-only = the muted blue.
-// `ring` is an outline in a contrasting color so an ink-filled key is
-// still distinguishable from an unmarked black piano key.
+// With a chord overlaid on a scale, every pitch class is in one of three
+// marked states (in the scale only, the chord only, or both; "neither"
+// just isn't drawn). Same colours in light and dark mode: pink = chord,
+// teal = scale, and a circle split half teal / half pink = both. Only the
+// outline changes with the surface it sits on (the page's ink colour, or
+// dark/light on the white/black piano keys).
 const OVERLAY_STYLES = {
-  both:  { fill: "var(--ink)",       ring: "var(--bg)", ringWidth: 2, text: "var(--bg)", mark: "var(--ink)" },
-  chord: { fill: "var(--ink-muted)", ring: "var(--ink)", ringWidth: 3, text: "var(--ink)", mark: "var(--ink)" },
-  scale: { fill: "var(--scale-accent)", ring: null, ringWidth: 0, text: "var(--ink)", mark: "var(--scale-accent)" },
+  both:  { fill: "split",               ring: "var(--ink)", ringWidth: 2, text: "#fff", mark: "var(--ink)" },
+  chord: { fill: "var(--state-chord)",  ring: "var(--ink)", ringWidth: 2, text: "#fff", mark: "var(--ink)" },
+  scale: { fill: "var(--state-scale)",  ring: "var(--ink)", ringWidth: 2, text: "#fff", mark: "var(--ink)" },
 };
+const STATE_LABEL_EDGE = { stroke: "#04223a", "stroke-width": 0.8, "paint-order": "stroke" };
+// A fill of "split" becomes a hard-edged teal|pink gradient, defined once
+// per <svg> (gradients are looked up by id, so each drawing carries its own).
+function stateFill(svg, fill) {
+  if (fill !== "split") return fill;
+  const id = `split-${svg.id || "svg"}`;
+  if (!svg.querySelector(`#${id}`)) {
+    let defs = svg.querySelector("defs");
+    if (!defs) { defs = el("defs", {}); svg.prepend(defs); }
+    const g = el("linearGradient", { id, x1: 0, x2: 1, y1: 0, y2: 0 });
+    g.appendChild(el("stop", { offset: "50%", style: "stop-color:var(--state-scale)" }));
+    g.appendChild(el("stop", { offset: "50%", style: "stop-color:var(--state-chord)" }));
+    defs.appendChild(g);
+  }
+  return `url(#${id})`;
+}
 
 // Merges the scale's tones with any chord tones that fall outside it, so
 // the instrument/notation renderers (which draw one entry per tone) show
@@ -724,9 +963,7 @@ function arcPath(p1, p2, bulge) {
 // get a line comes from circleEdges (theory.js); each line is colored by
 // the size of its interval.
 function drawArcs(svg, idx, tones, enabledGroups, wrap, weight) {
-  // A scale's closing octave tone repeats the root's pitch class; it is not
-  // a separate degree, so it's dropped here.
-  const pcs = tones.length > 1 && tones[tones.length - 1].interval >= 12 ? idx.slice(0, -1) : idx;
+  const pcs = arcPitchClasses(idx, tones);
   for (const e of circleEdges(pcs, enabledGroups, { wrap })) {
     const semis = ((e.to - e.from) % 12 + 12) % 12;
     const style = intervalStyle(semis);
@@ -809,37 +1046,33 @@ function renderCircle(toneIdx, enabledGroups, wrap, backgroundToneIdx, backgroun
     const inEither = inChord || inScale;
     let solidBlack = false;
 
-    const attrs = { cx: p.x, cy: p.y };
-    if (inChord && inScale) {
-      // In both — the strongest signal, solid black, same as an ordinary
-      // chord tone with no scale context.
+    const attrs = { cx: p.x, cy: p.y, "data-pc": i };
+    const state = backgroundToneIdx ? overlayState(inScale, inChord) : null;
+    if (state) {
+      // Scale + chord overlay: the shared three-state markers.
+      const st = OVERLAY_STYLES[state];
       attrs.r = NODE_R + 3;
-      attrs.fill = "var(--ink)";
-      solidBlack = true;
-    } else if (inChord && backgroundToneIdx) {
-      // In the chord but chromatic to the scale — outlined, not filled
-      // black, so it reads as "flagged" rather than fully affirmed.
-      attrs.r = NODE_R + 3;
-      attrs.fill = "var(--ink-muted)";
-      attrs.stroke = "var(--ink)";
-      attrs["stroke-width"] = 3;
+      attrs.fill = stateFill(svg, st.fill);
+      attrs.stroke = st.ring;
+      attrs["stroke-width"] = st.ringWidth;
     } else if (inChord) {
       attrs.r = NODE_R + 3;
       attrs.fill = "var(--ink)";
       solidBlack = true;
     } else if (inScale) {
       attrs.r = NODE_R + 3;
-      attrs.fill = "var(--scale-accent)";
+      attrs.fill = "var(--state-scale)";
     } else {
       attrs.r = NODE_R - 3;
       attrs.fill = "var(--ink-muted)";
     }
     svg.appendChild(el("circle", attrs));
 
-    if (solidBlack && degreeByPc.has(i)) {
+    if ((solidBlack || state === "both") && degreeByPc.has(i)) {
       svg.appendChild(el("text", {
         x: p.x, y: p.y, "text-anchor": "middle", "dominant-baseline": "central",
-        "font-size": 11, "font-weight": 700, fill: "var(--bg)",
+        "font-size": 11, "font-weight": 700, fill: state ? "#fff" : "var(--bg)",
+        ...(state ? STATE_LABEL_EDGE : {}),
       })).textContent = String(degreeByPc.get(i));
     }
 
@@ -849,7 +1082,8 @@ function renderCircle(toneIdx, enabledGroups, wrap, backgroundToneIdx, backgroun
       x: lx, y: ly, "text-anchor": "middle", "dominant-baseline": "middle",
       "font-size": inEither ? 24 : 20, "font-weight": inEither ? "800" : "600",
       // Scale-only notes (overlay on) share the muted blue of their dot.
-      fill: !inEither ? "var(--ink-faint)" : (inScale && !inChord ? "var(--scale-accent)" : "var(--ink)"),
+      fill: !inEither ? "var(--ink-faint)"
+        : state === "scale" ? "var(--state-scale)" : state === "chord" ? "var(--state-chord)" : "var(--ink)",
     });
     text.textContent = NOTE_LABELS[i].join("/");
     svg.appendChild(text);
@@ -922,14 +1156,14 @@ function renderFretboard(rootName, tones, toneIdx, toneColors, styles) {
       if (idx === -1) continue;
       const y = fbDotY(f);
       const st = styles && styles[idx];
-      const dot = { cx: x, cy: y, r: FB_DOT_R, "data-pc": pc, fill: st ? st.fill : toneColor(toneIdx, idx, toneColors) };
+      const dot = { cx: x, cy: y, r: FB_DOT_R, "data-pc": pc, fill: st ? stateFill(svg, st.fill) : toneColor(toneIdx, idx, toneColors) };
       if (st && st.ring) { dot.stroke = st.ring; dot["stroke-width"] = st.ringWidth; }
       svg.appendChild(el("circle", dot));
       const spelled = spellings[idx];
       const label = spelled.letter + accidentalSymbolFor(spelled.acc);
       svg.appendChild(el("text", {
         x, y: y + 5, "text-anchor": "middle", "font-size": label.length > 1 ? 12 : 14,
-        "font-weight": 700, fill: st ? st.text : "#fff",
+        "font-weight": 700, fill: st ? st.text : "#fff", ...(st ? STATE_LABEL_EDGE : {}),
       })).textContent = label;
     }
   }
@@ -984,29 +1218,37 @@ function renderPiano(rootName, tones, toneIdx, toneColors, styles, svgId = "pian
     const st = styles && styles[idx];
     return {
       text: spelled.letter + accidentalSymbolFor(spelled.acc),
-      color: st ? st.fill : toneColor(toneIdx, idx, toneColors),
+      color: st ? "var(--paper)" : toneColor(toneIdx, idx, toneColors),
       textFill: st ? st.text : "#fff",
-      ring: st && st.ring, ringWidth: st && st.ringWidth,
+      st,
     };
   };
-  // Inset outline for overlay states that need one (see OVERLAY_STYLES).
-  const addRing = (label, x, w, h) => {
-    if (!label || !label.ring) return;
-    svg.appendChild(el("rect", {
-      x: x + 3, y: 3, width: w - 6, height: h - 6, fill: "none",
-      stroke: label.ring, "stroke-width": label.ringWidth,
+  // Overlay states leave the key as it is and sit a marker disc on it,
+  // outlined dark on a white key and light on a black one.
+  // An invisible ring where a plain (colour-filled) key's letter sits; it
+  // only shows while playback lights it, so the glow marks the note, not the key.
+  const addPlayMarker = (cx, cy, r, pc, offset) => svg.appendChild(el("circle", { cx, cy, r, fill: "none", stroke: "none", "data-pc": pc, "data-note-offset": offset }));
+  const addDisc = (label, cx, cy, r, ring, textSize, pc, offset) => {
+    svg.appendChild(el("circle", {
+      "data-pc": pc, "data-note-offset": offset, cx, cy, r, fill: stateFill(svg, label.st.fill), stroke: ring, "stroke-width": label.st.ringWidth,
     }));
+    svg.appendChild(el("text", {
+      x: cx, y: cy + textSize * 0.36, "text-anchor": "middle", "font-size": textSize,
+      "font-weight": 700, fill: label.st.text, ...STATE_LABEL_EDGE,
+    })).textContent = label.text;
   };
 
   for (const { offset, xi } of whites) {
     const x = xi * PIANO_WW + MARGIN;
     const label = labelFor(offset);
     svg.appendChild(el("rect", {
-      x, y: 0, width: PIANO_WW, height: PIANO_WH, fill: label ? label.color : "var(--paper)",
+      x, y: 0, width: PIANO_WW, height: PIANO_WH, fill: label && !label.st ? label.color : "var(--paper)",
       stroke: "#000", "stroke-width": 2, "data-offset": offset,
     }));
-    addRing(label, x, PIANO_WW, PIANO_WH);
-    if (label) {
+    if (label && label.st) {
+      addDisc(label, x + PIANO_WW / 2, PIANO_WH - 28, 14, "#04223a", 14, (rootPC + offset) % 12, offset);
+    } else if (label) {
+      addPlayMarker(x + PIANO_WW / 2, PIANO_WH - 25, 14, (rootPC + offset) % 12, offset);
       svg.appendChild(el("text", {
         x: x + PIANO_WW / 2, y: PIANO_WH - 20, "text-anchor": "middle", "font-size": 14,
         "font-weight": 700, fill: label.textFill,
@@ -1018,11 +1260,13 @@ function renderPiano(rootName, tones, toneIdx, toneColors, styles, svgId = "pian
     const x = (afterXi + 1) * PIANO_WW - PIANO_BW / 2 + MARGIN;
     const label = labelFor(offset);
     svg.appendChild(el("rect", {
-      x, y: 0, width: PIANO_BW, height: PIANO_BH, fill: label ? label.color : "var(--paper-key-off)",
+      x, y: 0, width: PIANO_BW, height: PIANO_BH, fill: label && !label.st ? label.color : "var(--paper-key-off)",
       stroke: "#000", "stroke-width": 2, "data-offset": offset,
     }));
-    addRing(label, x, PIANO_BW, PIANO_BH);
-    if (label) {
+    if (label && label.st) {
+      addDisc(label, x + PIANO_BW / 2, PIANO_BH - 20, 11, "#eaf4f8", 10, (rootPC + offset) % 12, offset);
+    } else if (label) {
+      addPlayMarker(x + PIANO_BW / 2, PIANO_BH - 18, 11, (rootPC + offset) % 12, offset);
       svg.appendChild(el("text", {
         x: x + PIANO_BW / 2, y: PIANO_BH - 14, "text-anchor": "middle", "font-size": 11,
         "font-weight": 700, fill: label.textFill,
@@ -1122,35 +1366,36 @@ function drawPianoAbs(minMidi, maxMidi, midiByIndex, spellings, toneIdx) {
     const spelled = spellings[i];
     return { text: spelled.letter + accidentalSymbolFor(spelled.acc), color: toneColor(toneIdx, i) };
   };
+  // Keys stay plain; each sounding note is a marker disc in its interval
+  // colour (the same look as the Scales page's chord mode), outlined dark on
+  // a white key and light on a black one. The disc carries data-note-midi,
+  // which is what playback lights, so the glow marks the note, not the key.
+  const addNote = (label, midi, cx, cy, r, ring, textSize) => {
+    svg.appendChild(el("circle", { cx, cy, r, fill: label.color, stroke: ring, "stroke-width": 2, "data-note-midi": midi }));
+    svg.appendChild(el("text", {
+      x: cx, y: cy + textSize * 0.36, "text-anchor": "middle", "font-size": textSize,
+      "font-weight": 700, fill: "#fff", ...STATE_LABEL_EDGE,
+    })).textContent = label.text;
+  };
 
   for (const { midi, xi } of whites) {
     const x = xi * PIANO_WW + MARGIN;
     const label = labelFor(midi);
     svg.appendChild(el("rect", {
-      x, y: 0, width: PIANO_WW, height: PIANO_WH, fill: label ? label.color : "var(--paper)",
+      x, y: 0, width: PIANO_WW, height: PIANO_WH, fill: "var(--paper)",
       stroke: "#000", "stroke-width": 2, "data-midi": midi,
     }));
-    if (label) {
-      svg.appendChild(el("text", {
-        x: x + PIANO_WW / 2, y: PIANO_WH - 20, "text-anchor": "middle", "font-size": 14,
-        "font-weight": 700, fill: "#fff",
-      })).textContent = label.text;
-    }
+    if (label) addNote(label, midi, x + PIANO_WW / 2, PIANO_WH - 28, 14, "#04223a", 14);
   }
 
   for (const { midi, afterXi } of blacks) {
     const x = (afterXi + 1) * PIANO_WW - PIANO_BW / 2 + MARGIN;
     const label = labelFor(midi);
     svg.appendChild(el("rect", {
-      x, y: 0, width: PIANO_BW, height: PIANO_BH, fill: label ? label.color : "var(--paper-key-off)",
+      x, y: 0, width: PIANO_BW, height: PIANO_BH, fill: "var(--paper-key-off)",
       stroke: "#000", "stroke-width": 2, "data-midi": midi,
     }));
-    if (label) {
-      svg.appendChild(el("text", {
-        x: x + PIANO_BW / 2, y: PIANO_BH - 14, "text-anchor": "middle", "font-size": 11,
-        "font-weight": 700, fill: "#fff",
-      })).textContent = label.text;
-    }
+    if (label) addNote(label, midi, x + PIANO_BW / 2, PIANO_BH - 20, 11, "#eaf4f8", 10);
   }
 }
 
@@ -1242,14 +1487,14 @@ function renderNotation(rootName, tones, toneIdx, toneColors, styles) {
       })).textContent = symbol;
     }
 
-    const head = { cx: x, cy: y, rx: 13, ry: 10, fill: color };
+    const head = { cx: x, cy: y, rx: 13, ry: 10, fill: st ? stateFill(svg, st.fill) : color, "data-pc": toneIdx[i] };
     if (st && st.ring) { head.stroke = st.ring; head["stroke-width"] = st.ringWidth; }
     svg.appendChild(el("ellipse", head));
     // Bare letter only — the accidental is already conveyed by the symbol
     // to the left, same as real notation; showing it twice was redundant.
     svg.appendChild(el("text", {
       x, y: y + 4, "text-anchor": "middle", "font-size": 12,
-      "font-weight": 700, fill: st ? st.text : "#fff",
+      "font-weight": 700, fill: st ? st.text : "#fff", ...(st ? STATE_LABEL_EDGE : {}),
     })).textContent = spelled.letter;
   });
 }

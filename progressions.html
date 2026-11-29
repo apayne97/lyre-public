@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Progressions</title>
 <link rel="icon" type="image/svg+xml" href="favicon.svg">
-<script>try{document.documentElement.dataset.theme=localStorage.getItem("lyre-theme")||"light";}catch(e){}</script>
+<script>document.documentElement.dataset.theme="dark";try{document.documentElement.dataset.theme=localStorage.getItem("lyre-theme")||"dark";}catch(e){}</script>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Onest:wght@700&display=swap">
 <link rel="stylesheet" href="style.css">
 </head>
@@ -93,12 +93,9 @@
       </div>
     </div>
     <div class="picker">
-      <button type="button" class="picker-value" id="keyPickerBtn">
-        <span class="picker-value-text">
-          <span class="picker-value-main" id="keyPickerValue">C</span>
-          <span class="picker-value-sub" id="keyPickerSub">Original: C</span>
-        </span>
-        <span class="picker-edit-icon">&#9998;</span>
+      <button type="button" class="picker-value key-picker-btn" id="keyPickerBtn" title="Choose a key on the circle">
+        <span class="picker-wheel" id="keyPickerWheel"></span>
+        <span class="key-tag" id="keyPickerSub">Original: C</span>
       </button>
     </div>
     <select id="transposeKey" class="hidden"></select>
@@ -1317,12 +1314,21 @@ function canonicalKeyName(name) {
   return KEY_CIRCLE_NOTES[pitchClassOf(info.letter, info.acc)];
 }
 
-// The key picker's own display — main value is the key you're currently
-// hearing (the transpose target), sub is always the song's original key
-// for reference (matching untransposed just confirms nothing's shifted).
+// The key picker's own display: the wheel shows the key you're currently
+// hearing (the transpose target); the tag beside it is the song's original
+// key, or "C → G" once transposed.
 function updateKeyPickerDisplay(originalKey, targetKey) {
-  document.getElementById("keyPickerValue").textContent = targetKey;
-  document.getElementById("keyPickerSub").textContent = `Original: ${originalKey}`;
+  const pretty = (n) => n.replace("#", "\u266F").replace(/^([A-G])b$/, "$1\u266D");
+  document.getElementById("keyPickerWheel").innerHTML = wheelSvg(44, wheelPitchClass(targetKey), pretty(targetKey));
+  const tag = document.getElementById("keyPickerSub");
+  const moved = originalKey !== targetKey;
+  if (moved) {
+    const n = shortestSemitoneShift(wheelPitchClass(originalKey), wheelPitchClass(targetKey));
+    tag.innerHTML = `${pretty(originalKey)} <span class="key-arrow"><span class="key-shift">${n > 0 ? "+" : ""}${n}</span>\u2192</span> ${pretty(targetKey)}`;
+  } else {
+    tag.textContent = `Original: ${pretty(originalKey)}`;
+  }
+  tag.classList.toggle("moved", moved);
 }
 
 // A small "current value + change button" popup picker, reused for both
@@ -1623,12 +1629,12 @@ function startPanelPlay() {
   if (scalesMode) {
     if (!shownScale) return;
     plan = scalePlaybackSteps(shownScale.root, shownScale.tones);
-    light = midis => setLit("scalePiano", "data-offset", midis && midis.map(m => m - plan.rootMidi));
+    light = midis => setLit("scalePiano", "data-note-offset", midis && midis.map(m => m - plan.rootMidi));
   } else {
     if (!currentChord) return;
     plan = chordPlaybackSteps(currentChord.root, buildChord(currentChord.chord).tones);
     light = document.getElementById("instrument").value === "piano"
-      ? midis => setLit("piano", "data-midi", midis)
+      ? midis => setLit("piano", "data-note-midi", midis)
       : midis => setLit("fret", "data-pc", midis && midis.map(m => m % 12));
   }
   if (loop && loop.isPlaying()) document.getElementById("playBtn").click(); // one sound at a time

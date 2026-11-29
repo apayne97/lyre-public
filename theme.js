@@ -1,10 +1,10 @@
 // Dark mode toggle, shared by all three pages. The actual theme
 // (document.documentElement.dataset.theme) is set as early as possible by
 // a tiny inline <script> in each page's <head> (before the stylesheet
-// loads) so there's no light-mode flash on load — this file only wires up
+// loads) so there's no wrong-theme flash on load — this file only wires up
 // the visible toggle button and keeps localStorage in sync with clicks.
 function currentTheme() {
-  return document.documentElement.dataset.theme === "dark" ? "dark" : "light";
+  return document.documentElement.dataset.theme === "light" ? "light" : "dark";
 }
 
 function setTheme(theme) {
