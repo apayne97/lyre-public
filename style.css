@@ -1527,7 +1527,7 @@ svg .lit { filter: brightness(1.4); stroke: #ff9f1c; stroke-width: 5; }
 .split-chord { fill: var(--state-chord); }
 .split-half.on { opacity: 1; }
 .split-ring { fill: none; stroke: var(--ink); stroke-width: 4; pointer-events: none; }
-.split-label { font: inherit; font-size: 0.85rem; font-weight: 700; background: none; border: none; cursor: pointer; color: var(--ink-faint); padding: 4px; }
+.split-label { font: inherit; font-size: 1.15rem; font-weight: 700; background: none; border: none; cursor: pointer; color: var(--ink-faint); padding: 4px; }
 .split-label.on[data-side="scale"] { color: var(--state-scale); }
 .split-label.on[data-side="chord"] { color: var(--state-chord); }
 .play-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin-bottom: 10px; }

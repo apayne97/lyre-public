@@ -563,6 +563,13 @@ function arcPitchClasses(idx, tones) {
   return tones.length > 1 && last.interval === 12 ? idx.slice(0, -1) : idx;
 }
 
+// An augmented triad is three notes a major 3rd apart (C E G#), so no single
+// interval marks it: a major-3rd pair counts as tension only when the third
+// note of its triad (C-E needs G#) is present too.
+function completesAugmentedTriad(pcs, pc) {
+  const base = ((pc % 4) + 4) % 4;
+  return [base, base + 4, base + 8].every(n => pcs.includes(n));
+}
 // Interval classes (semitones, folded) the optional "tension" group joins.
 const TENSION_INTERVALS = [1, 6];
 const CIRCLE_EDGE_GROUPS = ["stepwise", "fromRoot", "internal"];
@@ -582,7 +589,8 @@ function circleEdges(pcs, enabled, { wrap = false } = {}) {
       // "tension" cuts across the positional groups: any pair a half step
       // (or its inversion, a 7th) or a tritone apart, wherever it sits.
       const gap = ((pcs[j] - pcs[i]) % 12 + 12) % 12;
-      if (TENSION_INTERVALS.includes(Math.min(gap, 12 - gap))) groups.push("tension");
+      const cls = Math.min(gap, 12 - gap);
+      if (TENSION_INTERVALS.includes(cls) || (cls === 4 && completesAugmentedTriad(pcs, pcs[i]))) groups.push("tension");
       const shown = groups.filter(g => on.has(g));
       if (!shown.length) continue;
       const key = Math.min(pcs[i], pcs[j]) + "-" + Math.max(pcs[i], pcs[j]);

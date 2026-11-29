@@ -346,3 +346,14 @@ test("circleEdges: Tension joins every half-step and tritone pair, alone or with
   assert.equal(both.length, 3);
   assert.ok(both.find(e => e.toIdx === 3).groups.includes("tension"));
 });
+
+test("circleEdges: Tension also joins the three major 3rds of an augmented triad", () => {
+  const { circleEdges } = loadLyre();
+  // C E G# : no half step or tritone, but an augmented triad.
+  const aug = plain(circleEdges([0, 4, 8], ["tension"])).map(e => [e.fromIdx + 1, e.toIdx + 1]);
+  assert.deepEqual(aug, [[1, 2], [1, 3], [2, 3]]);
+  // A major 3rd without its third note is not tension (C major triad).
+  assert.equal(circleEdges([0, 4, 7], ["tension"]).length, 0);
+  // Any spelling of the cycle works (E G# C order, pitch classes 4 8 0).
+  assert.equal(circleEdges([4, 8, 0], ["tension"]).length, 3);
+});
