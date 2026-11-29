@@ -2,7 +2,7 @@ const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const { loadLyre, plain } = require("./helpers/load-lyre.js");
 
-const { shortestSemitoneShift, chordSubstitutions, chordPickerPress, chordPickerActive, chordPickerEnabled, buildChord, buildScale, SCALES, buildIntervalSet, INTERVAL_ORDER, INTERVAL_DEFS } = loadLyre();
+const { overlayState, shortestSemitoneShift, chordSubstitutions, chordPickerPress, chordPickerActive, chordPickerEnabled, buildChord, buildScale, SCALES, buildIntervalSet, INTERVAL_ORDER, INTERVAL_DEFS } = loadLyre();
 
 test("chord extension naming: altered top extension falls back to the last natural rung", () => {
   // The exact bug fixed 2026-09-23 — a flatted/sharped extension must never
@@ -299,4 +299,11 @@ test("transpose shift is the shortest way round", () => {
   assert.equal(shortestSemitoneShift(0, 0), 0);
   assert.equal(shortestSemitoneShift(11, 1), 2);
   assert.equal(shortestSemitoneShift(2, 0), -2);
+});
+
+test("overlay marker states", () => {
+  assert.equal(overlayState(true, true), "both");
+  assert.equal(overlayState(false, true), "chord");
+  assert.equal(overlayState(true, false), "scale");
+  assert.equal(overlayState(false, false), null);
 });

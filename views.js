@@ -831,18 +831,33 @@ function toneColor(toneIdx, i, overrideColors) {
 }
 
 // ---------- Scale + chord overlay (Scales page) ----------
-// With a chord overlaid on a scale, every pitch class is in one of four
-// states (in/out of scale x in/out of chord; "neither" just isn't drawn).
-// The circle already encodes these; this gives the piano, fretboard and
-// notation the same scheme: both = solid ink, chord-only (chromatic to
-// the scale) = muted fill + ink outline, scale-only = the muted blue.
-// `ring` is an outline in a contrasting color so an ink-filled key is
-// still distinguishable from an unmarked black piano key.
+// With a chord overlaid on a scale, every pitch class is in one of three
+// marked states (in the scale only, the chord only, or both; "neither"
+// just isn't drawn). Same colours in light and dark mode: pink = chord,
+// teal = scale, and a circle split half teal / half pink = both. Only the
+// outline changes with the surface it sits on (the page's ink colour, or
+// dark/light on the white/black piano keys).
 const OVERLAY_STYLES = {
-  both:  { fill: "var(--ink)",       ring: "var(--bg)", ringWidth: 2, text: "var(--bg)", mark: "var(--ink)" },
-  chord: { fill: "var(--ink-muted)", ring: "var(--ink)", ringWidth: 3, text: "var(--ink)", mark: "var(--ink)" },
-  scale: { fill: "var(--scale-accent)", ring: null, ringWidth: 0, text: "var(--ink)", mark: "var(--scale-accent)" },
+  both:  { fill: "split",               ring: "var(--ink)", ringWidth: 2, text: "#fff", mark: "var(--ink)" },
+  chord: { fill: "var(--state-chord)",  ring: "var(--ink)", ringWidth: 2, text: "#fff", mark: "var(--ink)" },
+  scale: { fill: "var(--state-scale)",  ring: "var(--ink)", ringWidth: 2, text: "#fff", mark: "var(--ink)" },
 };
+const STATE_LABEL_EDGE = { stroke: "#04223a", "stroke-width": 0.8, "paint-order": "stroke" };
+// A fill of "split" becomes a hard-edged teal|pink gradient, defined once
+// per <svg> (gradients are looked up by id, so each drawing carries its own).
+function stateFill(svg, fill) {
+  if (fill !== "split") return fill;
+  const id = `split-${svg.id || "svg"}`;
+  if (!svg.querySelector(`#${id}`)) {
+    let defs = svg.querySelector("defs");
+    if (!defs) { defs = el("defs", {}); svg.prepend(defs); }
+    const g = el("linearGradient", { id, x1: 0, x2: 1, y1: 0, y2: 0 });
+    g.appendChild(el("stop", { offset: "50%", style: "stop-color:var(--state-scale)" }));
+    g.appendChild(el("stop", { offset: "50%", style: "stop-color:var(--state-chord)" }));
+    defs.appendChild(g);
+  }
+  return `url(#${id})`;
+}
 
 // Merges the scale's tones with any chord tones that fall outside it, so
 // the instrument/notation renderers (which draw one entry per tone) show
@@ -1006,36 +1021,32 @@ function renderCircle(toneIdx, enabledGroups, wrap, backgroundToneIdx, backgroun
     let solidBlack = false;
 
     const attrs = { cx: p.x, cy: p.y };
-    if (inChord && inScale) {
-      // In both — the strongest signal, solid black, same as an ordinary
-      // chord tone with no scale context.
+    const state = backgroundToneIdx ? overlayState(inScale, inChord) : null;
+    if (state) {
+      // Scale + chord overlay: the shared three-state markers.
+      const st = OVERLAY_STYLES[state];
       attrs.r = NODE_R + 3;
-      attrs.fill = "var(--ink)";
-      solidBlack = true;
-    } else if (inChord && backgroundToneIdx) {
-      // In the chord but chromatic to the scale — outlined, not filled
-      // black, so it reads as "flagged" rather than fully affirmed.
-      attrs.r = NODE_R + 3;
-      attrs.fill = "var(--ink-muted)";
-      attrs.stroke = "var(--ink)";
-      attrs["stroke-width"] = 3;
+      attrs.fill = stateFill(svg, st.fill);
+      attrs.stroke = st.ring;
+      attrs["stroke-width"] = st.ringWidth;
     } else if (inChord) {
       attrs.r = NODE_R + 3;
       attrs.fill = "var(--ink)";
       solidBlack = true;
     } else if (inScale) {
       attrs.r = NODE_R + 3;
-      attrs.fill = "var(--scale-accent)";
+      attrs.fill = "var(--state-scale)";
     } else {
       attrs.r = NODE_R - 3;
       attrs.fill = "var(--ink-muted)";
     }
     svg.appendChild(el("circle", attrs));
 
-    if (solidBlack && degreeByPc.has(i)) {
+    if ((solidBlack || state === "both") && degreeByPc.has(i)) {
       svg.appendChild(el("text", {
         x: p.x, y: p.y, "text-anchor": "middle", "dominant-baseline": "central",
-        "font-size": 11, "font-weight": 700, fill: "var(--bg)",
+        "font-size": 11, "font-weight": 700, fill: state ? "#fff" : "var(--bg)",
+        ...(state ? STATE_LABEL_EDGE : {}),
       })).textContent = String(degreeByPc.get(i));
     }
 
@@ -1045,7 +1056,8 @@ function renderCircle(toneIdx, enabledGroups, wrap, backgroundToneIdx, backgroun
       x: lx, y: ly, "text-anchor": "middle", "dominant-baseline": "middle",
       "font-size": inEither ? 24 : 20, "font-weight": inEither ? "800" : "600",
       // Scale-only notes (overlay on) share the muted blue of their dot.
-      fill: !inEither ? "var(--ink-faint)" : (inScale && !inChord ? "var(--scale-accent)" : "var(--ink)"),
+      fill: !inEither ? "var(--ink-faint)"
+        : state === "scale" ? "var(--state-scale)" : state === "chord" ? "var(--state-chord)" : "var(--ink)",
     });
     text.textContent = NOTE_LABELS[i].join("/");
     svg.appendChild(text);
@@ -1118,14 +1130,14 @@ function renderFretboard(rootName, tones, toneIdx, toneColors, styles) {
       if (idx === -1) continue;
       const y = fbDotY(f);
       const st = styles && styles[idx];
-      const dot = { cx: x, cy: y, r: FB_DOT_R, "data-pc": pc, fill: st ? st.fill : toneColor(toneIdx, idx, toneColors) };
+      const dot = { cx: x, cy: y, r: FB_DOT_R, "data-pc": pc, fill: st ? stateFill(svg, st.fill) : toneColor(toneIdx, idx, toneColors) };
       if (st && st.ring) { dot.stroke = st.ring; dot["stroke-width"] = st.ringWidth; }
       svg.appendChild(el("circle", dot));
       const spelled = spellings[idx];
       const label = spelled.letter + accidentalSymbolFor(spelled.acc);
       svg.appendChild(el("text", {
         x, y: y + 5, "text-anchor": "middle", "font-size": label.length > 1 ? 12 : 14,
-        "font-weight": 700, fill: st ? st.text : "#fff",
+        "font-weight": 700, fill: st ? st.text : "#fff", ...(st ? STATE_LABEL_EDGE : {}),
       })).textContent = label;
     }
   }
@@ -1180,29 +1192,33 @@ function renderPiano(rootName, tones, toneIdx, toneColors, styles, svgId = "pian
     const st = styles && styles[idx];
     return {
       text: spelled.letter + accidentalSymbolFor(spelled.acc),
-      color: st ? st.fill : toneColor(toneIdx, idx, toneColors),
+      color: st ? "var(--paper)" : toneColor(toneIdx, idx, toneColors),
       textFill: st ? st.text : "#fff",
-      ring: st && st.ring, ringWidth: st && st.ringWidth,
+      st,
     };
   };
-  // Inset outline for overlay states that need one (see OVERLAY_STYLES).
-  const addRing = (label, x, w, h) => {
-    if (!label || !label.ring) return;
-    svg.appendChild(el("rect", {
-      x: x + 3, y: 3, width: w - 6, height: h - 6, fill: "none",
-      stroke: label.ring, "stroke-width": label.ringWidth,
+  // Overlay states leave the key as it is and sit a marker disc on it,
+  // outlined dark on a white key and light on a black one.
+  const addDisc = (label, cx, cy, r, ring, textSize) => {
+    svg.appendChild(el("circle", {
+      cx, cy, r, fill: stateFill(svg, label.st.fill), stroke: ring, "stroke-width": label.st.ringWidth,
     }));
+    svg.appendChild(el("text", {
+      x: cx, y: cy + textSize * 0.36, "text-anchor": "middle", "font-size": textSize,
+      "font-weight": 700, fill: label.st.text, ...STATE_LABEL_EDGE,
+    })).textContent = label.text;
   };
 
   for (const { offset, xi } of whites) {
     const x = xi * PIANO_WW + MARGIN;
     const label = labelFor(offset);
     svg.appendChild(el("rect", {
-      x, y: 0, width: PIANO_WW, height: PIANO_WH, fill: label ? label.color : "var(--paper)",
+      x, y: 0, width: PIANO_WW, height: PIANO_WH, fill: label && !label.st ? label.color : "var(--paper)",
       stroke: "#000", "stroke-width": 2, "data-offset": offset,
     }));
-    addRing(label, x, PIANO_WW, PIANO_WH);
-    if (label) {
+    if (label && label.st) {
+      addDisc(label, x + PIANO_WW / 2, PIANO_WH - 28, 14, "#04223a", 14);
+    } else if (label) {
       svg.appendChild(el("text", {
         x: x + PIANO_WW / 2, y: PIANO_WH - 20, "text-anchor": "middle", "font-size": 14,
         "font-weight": 700, fill: label.textFill,
@@ -1214,11 +1230,12 @@ function renderPiano(rootName, tones, toneIdx, toneColors, styles, svgId = "pian
     const x = (afterXi + 1) * PIANO_WW - PIANO_BW / 2 + MARGIN;
     const label = labelFor(offset);
     svg.appendChild(el("rect", {
-      x, y: 0, width: PIANO_BW, height: PIANO_BH, fill: label ? label.color : "var(--paper-key-off)",
+      x, y: 0, width: PIANO_BW, height: PIANO_BH, fill: label && !label.st ? label.color : "var(--paper-key-off)",
       stroke: "#000", "stroke-width": 2, "data-offset": offset,
     }));
-    addRing(label, x, PIANO_BW, PIANO_BH);
-    if (label) {
+    if (label && label.st) {
+      addDisc(label, x + PIANO_BW / 2, PIANO_BH - 20, 11, "#eaf4f8", 10);
+    } else if (label) {
       svg.appendChild(el("text", {
         x: x + PIANO_BW / 2, y: PIANO_BH - 14, "text-anchor": "middle", "font-size": 11,
         "font-weight": 700, fill: label.textFill,
@@ -1438,14 +1455,14 @@ function renderNotation(rootName, tones, toneIdx, toneColors, styles) {
       })).textContent = symbol;
     }
 
-    const head = { cx: x, cy: y, rx: 13, ry: 10, fill: color };
+    const head = { cx: x, cy: y, rx: 13, ry: 10, fill: st ? stateFill(svg, st.fill) : color };
     if (st && st.ring) { head.stroke = st.ring; head["stroke-width"] = st.ringWidth; }
     svg.appendChild(el("ellipse", head));
     // Bare letter only — the accidental is already conveyed by the symbol
     // to the left, same as real notation; showing it twice was redundant.
     svg.appendChild(el("text", {
       x, y: y + 4, "text-anchor": "middle", "font-size": 12,
-      "font-weight": 700, fill: st ? st.text : "#fff",
+      "font-weight": 700, fill: st ? st.text : "#fff", ...(st ? STATE_LABEL_EDGE : {}),
     })).textContent = spelled.letter;
   });
 }

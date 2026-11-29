@@ -10,6 +10,9 @@
   --half: #f590bf;
   --whole: #853993;
   --dot: #333;
+  /* Scale+chord overlay marks: same in light and dark. */
+  --state-chord: #f74598;
+  --state-scale: #2694ab;
   /* Ocean/coral accent palette — used on Progressions' toolbar, pickers
      and controls (scoped under .wrap-wide, the class only that page's
      <body> wrapper has) rather than app-wide, so Chords/Scales keep
@@ -1460,3 +1463,4 @@ svg .lit { filter: brightness(1.4); stroke: #ff9f1c; stroke-width: 5; }
 .key-tag.moved { border-color: var(--ink); color: var(--ink); }
 .key-arrow { display: inline-flex; flex-direction: column; align-items: center; line-height: 1; vertical-align: middle; margin: 0 2px; }
 .key-shift { font-size: 0.6rem; font-weight: 700; }
+.swatch.swatch-split { background: linear-gradient(90deg, var(--state-scale) 50%, var(--state-chord) 50%); border: 2px solid var(--ink); }

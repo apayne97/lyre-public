@@ -212,6 +212,15 @@ function chordPickerPress(s, col, row) {
   return n;
 }
 
+// Which of the overlay's three marked states a pitch class is in: in both
+// the scale and the chord, the chord only, or the scale only (null = neither).
+function overlayState(inScale, inChord) {
+  if (inScale && inChord) return "both";
+  if (inChord) return "chord";
+  if (inScale) return "scale";
+  return null;
+}
+
 // Semitones from one pitch class to another by the shortest way round,
 // -5..+6 (a tritone is +6): C to G is -5, C to E is +4.
 function shortestSemitoneShift(fromPc, toPc) {
