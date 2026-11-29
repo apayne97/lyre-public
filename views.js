@@ -1634,10 +1634,34 @@ function buildNotationBlockEl(block, beatsPerMeasure, getBpm) {
   const playBtn = document.createElement("button");
   playBtn.type = "button";
   playBtn.className = "notation-block-play";
-  playBtn.textContent = "▶";
-  playBtn.title = `Play ${block.name || "this"}`;
-  playBtn.addEventListener("click", () => playNotationBlock(block, beatsPerMeasure, getBpm()));
+  setNotationPlayBtn(playBtn, block, false);
+  // A block with chord symbols gets a notes-only / notes+chords toggle
+  // (default notes+chords — how playback always worked). Remembered per
+  // block name so a transpose re-render doesn't reset it.
+  const hasChords = block.voices.some(events => events.some(ev => ev.chordSymbol));
+  const blockKey = block.name || "";
+  const chordsBtn = hasChords ? document.createElement("button") : null;
+  if (chordsBtn) {
+    chordsBtn.type = "button";
+    chordsBtn.className = "notation-block-chords";
+    const paint = () => {
+      const on = !notationChordsOff.has(blockKey);
+      chordsBtn.textContent = on ? "♪ + chords" : "♪ only";
+      chordsBtn.setAttribute("aria-pressed", String(on));
+      chordsBtn.title = on ? "Playing notes and chords — click for notes only" : "Playing notes only — click to add the chords";
+    };
+    paint();
+    chordsBtn.addEventListener("click", () => {
+      if (notationChordsOff.has(blockKey)) notationChordsOff.delete(blockKey); else notationChordsOff.add(blockKey);
+      paint();
+    });
+  }
+  playBtn.addEventListener("click", () => {
+    if (notationPlayback && notationPlayback.btn === playBtn) { stopNotationPlayback(); return; }
+    playNotationBlock(block, beatsPerMeasure, getBpm(), !notationChordsOff.has(blockKey), playBtn);
+  });
   header.append(title, playBtn);
+  if (chordsBtn) header.appendChild(chordsBtn);
   wrap.appendChild(header);
 
   const svg = el("svg", {});
@@ -1702,15 +1726,45 @@ function playClaveHit(ctx, startTime, peakGain) {
   registerOscillator(osc);
 }
 
+// Block names whose "play chords too" toggle is off (see buildNotationBlockEl).
+const notationChordsOff = new Set();
+// The one notation block currently sounding, if any: { btn, oscs, timer }.
+let notationPlayback = null;
+
+function setNotationPlayBtn(btn, block, playing) {
+  btn.textContent = playing ? "■" : "▶";
+  btn.title = `${playing ? "Stop" : "Play"} ${block.name || "this"}`;
+  btn.classList.toggle("playing", playing);
+}
+
+// Cuts off the sounding notation block (only its own oscillators — the
+// chord-chart engine's are left alone) and resets its button.
+function stopNotationPlayback() {
+  if (!notationPlayback) return;
+  const { btn, oscs, timer, block } = notationPlayback;
+  notationPlayback = null;
+  clearTimeout(timer);
+  const now = getAudioCtx().currentTime;
+  oscs.forEach(osc => { try { osc.stop(now); } catch (e) { /* already ended */ } });
+  activeOscillators = activeOscillators.filter(o => !oscs.includes(o));
+  setNotationPlayBtn(btn, block, false);
+}
+
 // Plays every voice of one notation block together — independent of the
 // song's own chord/lyric playback engine (a deliberate scope cut: this
 // isn't synced to the main Play button's timeline, just its own thing).
-function playNotationBlock(block, beatsPerMeasure, bpm) {
+// `withChords` false skips the chord-symbol events (notes only). Starting
+// one block stops whichever was already playing; `btn` flips to ■ until
+// the block ends or is stopped.
+function playNotationBlock(block, beatsPerMeasure, bpm, withChords = true, btn = null) {
+  stopNotationPlayback();
   const ctx = getAudioCtx();
   const secPerUnit = (60 / bpm) / 4; // a beat (quarter) = 4 units
   const startTime = ctx.currentTime + 0.05;
+  const before = new Set(activeOscillators);
   block.voices.forEach(events => {
     events.forEach(ev => {
+      if (ev.chordSymbol && !withChords) return;
       if (ev.hit) { playClaveHit(ctx, startTime + ev.pos * secPerUnit, 0.2); return; }
       const pitches = eventPitches(ev);
       if (!pitches) return; // rest
@@ -1727,21 +1781,30 @@ function playNotationBlock(block, beatsPerMeasure, bpm) {
     });
   });
 
+  const allEvents = block.voices.flat();
+  const endPos = Math.max(...allEvents.map(ev => ev.pos + ev.dur));
   // Same click/toggle as the main chord-chart playback (see playProgression)
   // — reuses playClick and the #metronome checkbox rather than its own.
   if (document.getElementById("metronome").checked) {
-    const allEvents = block.voices.flat();
-    const endPos = Math.max(...allEvents.map(ev => ev.pos + ev.dur));
     const totalBeats = Math.ceil(endPos / 4);
     for (let b = 0; b < totalBeats; b++) {
       playClick(ctx, startTime + b * secPerUnit * 4, b % beatsPerMeasure === 0);
     }
   }
+
+  if (!btn) return;
+  setNotationPlayBtn(btn, block, true);
+  notationPlayback = {
+    btn, block,
+    oscs: activeOscillators.filter(o => !before.has(o)),
+    timer: setTimeout(() => stopNotationPlayback(), (0.05 + endPos * secPerUnit + 0.1) * 1000),
+  };
 }
 
 // Renders every notation block in `container` (a flex row — see style.css),
 // or hides it entirely when the song has none.
 function renderNotationBlocks(container, notationBlocks, beatsPerMeasure, getBpm) {
+  stopNotationPlayback(); // its button is about to be replaced
   container.innerHTML = "";
   if (!notationBlocks || notationBlocks.length === 0) {
     container.classList.add("hidden");
