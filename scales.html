@@ -297,12 +297,11 @@ function render() {
       overlayView = buildOverlayView(rootName, tones, chordRootName, chord.tones);
       chordNameEl.textContent = `${chordRootName}${chord.symbol}`;
     } else {
-      // Chord by itself: the circle keeps pink chord dots (an empty
-      // background set puts it in marker mode), while the instrument /
-      // notation marks are coloured by interval (each tone by its step from
-      // the previous one, root dark), the same colours as the circle's lines
-      // and the interval legend.
-      renderCircle(chordToneIdx, enabledGroups, wrap, [], [], undefined, chord.tones);
+      // Chord by itself: the circle is the plain chord circle (dark dots with
+      // degree numbers), and the instrument / notation marks are coloured by
+      // interval (each tone by its step from the previous one, root dark),
+      // the same colours as the circle's lines and the interval legend.
+      renderCircle(chordToneIdx, enabledGroups, wrap, undefined, undefined, undefined, chord.tones);
       chordView = {
         rootName: chordRootName, tones: chord.tones, toneIdx: chordToneIdx,
         styles: chord.tones.map((t, i) => ({ ...OVERLAY_STYLES.chord, fill: toneColor(chordToneIdx, i) })),
