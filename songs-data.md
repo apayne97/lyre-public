@@ -12,6 +12,8 @@ Notes: Playback features (not in the chart, try them here):
   "+ chords" / "only" on a notation block plays the notes with or without its chords.
   Sound: pick a timbre (piano, e-piano, pluck, organ...) in the Instrument panel.
   Instrument Play: plays the chord shown as an arpeggio then a block, or the scale ascending.
+  Scales page: one left rail switches Scale, Scale + chord and Chord modes; the chord picker, substitution wheels (tritone, resolves to, same notes) and enharmonic scales open the circle with only valid targets lit; Back undoes a jump; the circle has a Tension option.
+  Theme: dark is the default; the light theme is panel blue.
 
 Intro:
 (I)
