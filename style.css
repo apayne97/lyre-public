@@ -30,7 +30,7 @@
   --bg-hover: #dcecf4;
   --text: #04223a;
   --border: #b4d0de;
-  --ink: #04223a;
+  --ink: #046997;
   --ink-muted: #9fc3d6;
   --ink-faint: #3d6a85;
   --paper: #fff;
@@ -559,7 +559,7 @@ select optgroup {
 .enharmonic-row button {
   text-align: left;
   padding: 8px 12px;
-  border: 2px dashed var(--text);
+  border: 2px dashed var(--ink);
   border-radius: 8px;
   background: var(--bg-elevated);
   color: var(--text);
@@ -853,7 +853,7 @@ select optgroup {
   flex: 1;
   text-align: center;
   padding: 10px;
-  border: 2px solid var(--text);
+  border: 2px solid var(--ink);
   border-radius: 8px;
   background: var(--bg-elevated);
   color: var(--text);
@@ -862,7 +862,7 @@ select optgroup {
   cursor: pointer;
 }
 .mobile-tabs .tab.active {
-  background: var(--text);
+  background: var(--ink);
   color: var(--bg);
 }
 
@@ -916,7 +916,7 @@ h1 {
 }
 .page-switch a {
   padding: 6px 20px;
-  border: 2px solid var(--text);
+  border: 2px solid var(--ink);
   border-radius: 999px;
   font-size: 0.85rem;
   font-weight: 700;
@@ -928,7 +928,7 @@ h1 {
   background: var(--bg-hover);
 }
 .page-switch a.active {
-  background: var(--text);
+  background: var(--ink);
   color: var(--bg);
   pointer-events: none;
 }
@@ -987,13 +987,13 @@ button.delete-song-btn:hover {
   font-weight: 700;
   padding: 6px 14px;
   border-radius: 999px;
-  border: 2px solid var(--text);
+  border: 2px solid var(--ink);
   background: var(--bg-elevated);
   color: var(--text);
   cursor: pointer;
 }
 .play-btn:hover {
-  background: var(--text);
+  background: var(--ink);
   color: var(--bg);
 }
 .play-btn:active {
@@ -1048,7 +1048,7 @@ button.delete-song-btn:hover {
   width: 40px;
   height: 40px;
   border-radius: 50%;
-  border: 2px solid var(--text);
+  border: 2px solid var(--ink);
   background: var(--bg-elevated);
   color: var(--text);
   font-size: 1.1rem;
@@ -1068,7 +1068,7 @@ button.delete-song-btn:hover {
   width: 38px;
   height: 38px;
   border-radius: 50%;
-  border: 2px solid var(--text);
+  border: 2px solid var(--ink);
   background: var(--bg-elevated);
   color: var(--text);
   cursor: pointer;
@@ -1085,7 +1085,7 @@ button.delete-song-btn:hover {
   pointer-events: none;
 }
 .icon-toggle:has(input:checked) {
-  background: var(--text);
+  background: var(--ink);
   color: var(--bg);
 }
 .wrap-wide .icon-toggle:has(input:checked) {
@@ -1157,7 +1157,7 @@ svg {
   align-items: center;
   gap: 6px;
   padding: 6px 14px;
-  border: 2px solid var(--text);
+  border: 2px solid var(--ink);
   border-radius: 999px;
   background: var(--bg-elevated);
   color: var(--text);
@@ -1175,7 +1175,7 @@ svg {
 .interval-toggles label:has(input:checked),
 .chord-name label.pill-toggle:has(input:checked),
 .enharmonic-row label.pill-toggle:has(input:checked) {
-  background: var(--text);
+  background: var(--ink);
   color: var(--bg);
 }
 .filter-panel label:has(input:focus-visible),
@@ -1382,7 +1382,7 @@ svg {
 /* Progressions: ✎ Edit button by the song title, and the Exp chip that tops
    the structure nav. */
 .edit-song-btn {
-  padding: 6px 14px; border: 1.5px solid var(--text); border-radius: 999px;
+  padding: 6px 14px; border: 1.5px solid var(--ink); border-radius: 999px;
   background: var(--bg-elevated); color: var(--text); font: inherit; font-size: 0.85rem; font-weight: 600; cursor: pointer;
 }
 .edit-song-btn[aria-pressed="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
@@ -1412,7 +1412,7 @@ svg .lit { filter: brightness(1.4); stroke: #ff9f1c; stroke-width: 5; }
 .cb-row > .field-label { display: block; margin-bottom: 4px; }
 .cb-btn {
   font: inherit; font-size: 0.85rem; font-weight: 600; padding: 3px 8px;
-  border: 1.5px solid var(--text); border-radius: 999px;
+  border: 1.5px solid var(--ink); border-radius: 999px;
   background: var(--bg-elevated); color: var(--text); cursor: pointer;
 }
 .cb-btn.on { background: var(--ink); color: var(--bg); border-color: var(--ink); }
