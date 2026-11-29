@@ -333,3 +333,16 @@ test("back history is a bounded stack", () => {
   assert.deepEqual(plain(s), ["b", "c"]);
   assert.equal(s.pop(), "c");
 });
+
+test("circleEdges: Tension joins every half-step and tritone pair, alone or with other groups", () => {
+  const { circleEdges } = loadLyre();
+  // G7 = G B D F: B-F is a tritone, and nothing else is a half step.
+  const g7 = [7, 11, 2, 5];
+  assert.deepEqual(plain(circleEdges(g7, ["tension"])).map(e => [e.fromIdx + 1, e.toIdx + 1]), [[2, 4]]);
+  // Cmaj7 = C E G B: B-C (7th, a half step) is the only one.
+  assert.deepEqual(plain(circleEdges([0, 4, 7, 11], ["tension"])).map(e => [e.fromIdx + 1, e.toIdx + 1]), [[1, 4]]);
+  // With From root on, the C-B pair is one edge carrying both groups.
+  const both = plain(circleEdges([0, 4, 7, 11], ["fromRoot", "tension"]));
+  assert.equal(both.length, 3);
+  assert.ok(both.find(e => e.toIdx === 3).groups.includes("tension"));
+});

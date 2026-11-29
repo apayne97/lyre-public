@@ -144,6 +144,7 @@
                 <label title="Each degree to the next: 1-2, 2-3, 3-4…"><input type="checkbox" id="cat-stepwise" checked> Stepwise</label>
                 <label title="The root to every other degree: 1-2, 1-3, 1-4…"><input type="checkbox" id="cat-fromRoot" checked> From root</label>
                 <label title="All remaining pairs: 2-4, 2-5, 3-5…"><input type="checkbox" id="cat-internal"> Internal</label>
+                <label title="Tension: every pair a half step (or 7th) or a tritone apart"><input type="checkbox" id="cat-tension"> Tension</label>
                 <label title="Stepwise: also join the last degree back to the root, an octave up (7-1)"><input type="checkbox" id="cat-wrap"> Wrap-around</label>
               </div>
               <div class="legend circle-legend">
@@ -252,6 +253,7 @@ function render() {
   }));
 
   const enabledGroups = new Set(CIRCLE_EDGE_GROUPS.filter(g => document.getElementById(`cat-${g}`).checked));
+  if (document.getElementById("cat-tension").checked) enabledGroups.add("tension");
   const wrap = document.getElementById("cat-wrap").checked;
   // Wrap only means something while Stepwise is drawn.
   document.getElementById("cat-wrap").disabled = !enabledGroups.has("stepwise");
@@ -430,7 +432,7 @@ function init() {
 
   [
     "viewMode", "root", "scale", "instrument",
-    "cat-stepwise", "cat-fromRoot", "cat-internal", "cat-wrap",
+    "cat-stepwise", "cat-fromRoot", "cat-internal", "cat-tension", "cat-wrap",
   ].forEach(id => {
     document.getElementById(id).addEventListener("change", render);
   });
@@ -474,7 +476,7 @@ function init() {
   // Order matters: chordQuality/chordSize before chordSeventh (see buildShareUrl).
   const shareIds = [
     "root", "scale",
-    "cat-stepwise", "cat-fromRoot", "cat-internal", "cat-wrap",
+    "cat-stepwise", "cat-fromRoot", "cat-internal", "cat-tension", "cat-wrap",
     "viewSelect",
     "viewMode", "chordRoot", "chordQuality", "chordSize", "chordSeventh",
     "chordAlt5", "chordAlt9", "chordAlt11", "chordAlt13",

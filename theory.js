@@ -563,6 +563,8 @@ function arcPitchClasses(idx, tones) {
   return tones.length > 1 && last.interval === 12 ? idx.slice(0, -1) : idx;
 }
 
+// Interval classes (semitones, folded) the optional "tension" group joins.
+const TENSION_INTERVALS = [1, 6];
 const CIRCLE_EDGE_GROUPS = ["stepwise", "fromRoot", "internal"];
 
 function circleEdges(pcs, enabled, { wrap = false } = {}) {
@@ -577,6 +579,10 @@ function circleEdges(pcs, enabled, { wrap = false } = {}) {
       if (j === i + 1 || (wrap && i === 0 && j === n - 1)) groups.push("stepwise");
       if (i === 0) groups.push("fromRoot");
       if (!groups.length) groups.push("internal");
+      // "tension" cuts across the positional groups: any pair a half step
+      // (or its inversion, a 7th) or a tritone apart, wherever it sits.
+      const gap = ((pcs[j] - pcs[i]) % 12 + 12) % 12;
+      if (TENSION_INTERVALS.includes(Math.min(gap, 12 - gap))) groups.push("tension");
       const shown = groups.filter(g => on.has(g));
       if (!shown.length) continue;
       const key = Math.min(pcs[i], pcs[j]) + "-" + Math.max(pcs[i], pcs[j]);
