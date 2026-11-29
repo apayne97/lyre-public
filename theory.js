@@ -212,6 +212,13 @@ function chordPickerPress(s, col, row) {
   return n;
 }
 
+// Semitones from one pitch class to another by the shortest way round,
+// -5..+6 (a tritone is +6): C to G is -5, C to E is +4.
+function shortestSemitoneShift(fromPc, toPc) {
+  const d = (((toPc - fromPc) % 12) + 12) % 12;
+  return d > 6 ? d - 12 : d;
+}
+
 // ---- Ad hoc interval sets (Chords page's "Intervals" size option) ----
 // Unlike buildChord's stacked-3rds model, this isn't a chord at all — it's
 // a direct "show me the note that's exactly this interval above the root"

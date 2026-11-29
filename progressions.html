@@ -1322,7 +1322,12 @@ function updateKeyPickerDisplay(originalKey, targetKey) {
   document.getElementById("keyPickerWheel").innerHTML = wheelSvg(44, wheelPitchClass(targetKey), pretty(targetKey));
   const tag = document.getElementById("keyPickerSub");
   const moved = originalKey !== targetKey;
-  tag.textContent = moved ? `${pretty(originalKey)} \u2192 ${pretty(targetKey)}` : `Original: ${pretty(originalKey)}`;
+  if (moved) {
+    const n = shortestSemitoneShift(wheelPitchClass(originalKey), wheelPitchClass(targetKey));
+    tag.innerHTML = `${pretty(originalKey)} <span class="key-arrow"><span class="key-shift">${n > 0 ? "+" : ""}${n}</span>\u2192</span> ${pretty(targetKey)}`;
+  } else {
+    tag.textContent = `Original: ${pretty(originalKey)}`;
+  }
   tag.classList.toggle("moved", moved);
 }
 

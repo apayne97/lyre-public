@@ -2,7 +2,7 @@ const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const { loadLyre, plain } = require("./helpers/load-lyre.js");
 
-const { chordSubstitutions, chordPickerPress, chordPickerActive, chordPickerEnabled, buildChord, buildScale, SCALES, buildIntervalSet, INTERVAL_ORDER, INTERVAL_DEFS } = loadLyre();
+const { shortestSemitoneShift, chordSubstitutions, chordPickerPress, chordPickerActive, chordPickerEnabled, buildChord, buildScale, SCALES, buildIntervalSet, INTERVAL_ORDER, INTERVAL_DEFS } = loadLyre();
 
 test("chord extension naming: altered top extension falls back to the last natural rung", () => {
   // The exact bug fixed 2026-09-23 — a flatted/sharped extension must never
@@ -290,4 +290,13 @@ test("substitution wheel targets", () => {
   // Cm7 = Eb6 needs a 6th the builder cannot make, so it is not offered.
   const m = plain(chordSubstitutions({ rootIdx: 0, toneIdx: [0, 3, 7, 10], quality: "minor", size: "7th", seventhKey: "minor7" }));
   assert.deepEqual(m.enharmonic, []);
+});
+
+test("transpose shift is the shortest way round", () => {
+  assert.equal(shortestSemitoneShift(0, 4), 4);
+  assert.equal(shortestSemitoneShift(0, 7), -5);
+  assert.equal(shortestSemitoneShift(0, 6), 6);
+  assert.equal(shortestSemitoneShift(0, 0), 0);
+  assert.equal(shortestSemitoneShift(11, 1), 2);
+  assert.equal(shortestSemitoneShift(2, 0), -2);
 });
