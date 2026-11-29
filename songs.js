@@ -706,6 +706,94 @@ function mergeRhythmAndPitchLines(rhythmTokens, pitchTokens) {
   return { text: out.join(" ") };
 }
 
+// ---- Repeat signs: "|:" opens, ":|" closes (":|x3" = 3 plays in total), ":|:" both ----
+// A notation block can repeat a stretch of bars without writing it out again
+// (ADR 0009). The signs are written in the "-" lines; the repeat structure
+// belongs to the BLOCK (every voice shares one bar numbering), so each line
+// that carries signs must carry the same ones. Notes are listed once per
+// WRITTEN bar — the rhythm line owns the bars, so it owns the signs; a flat
+// pitch line has no bars and carries none. The colon appears in no pitch,
+// pin, chord or percussion token, so a sign can't be mistaken for one.
+// extractRepeatMarks swaps every sign for a plain "|" BEFORE the shape tests
+// (isRhythmOnlyLine, isPitchOnlyLine, mergeRhythmAndPitchLines) look at the
+// line, so none of them needed to learn about repeats. `marks` records, for
+// each sign, the number of bars written before it (its boundary index).
+const MAX_REPEAT_TIMES = 32;
+function extractRepeatMarks(text) {
+  if (!text.includes(":")) return { text, marks: [] };
+  let out = "", last = 0, barsBefore = 0;
+  const marks = [];
+  const flush = upTo => {
+    const seg = text.slice(last, upTo);
+    if (seg.replace(/\|/g, "").trim() !== "") barsBefore++;
+    out += seg;
+  };
+  // A bar is a "|"-separated chunk with something in it — same rule
+  // parseMelodyVoiceLine uses (.split("|").filter(Boolean)), so boundary
+  // indexes agree with the parsed bars. Walk plain "|" too, to count bars.
+  // (":|:" must come before "|:" and ":|" in the alternation.)
+  const re = /:\|:|\|:|:\|(?:x(\d+))?|\|/gi;
+  let m;
+  while ((m = re.exec(text))) {
+    flush(m.index);
+    last = m.index + m[0].length;
+    if (m[0] === "|") { out += "|"; continue; }
+    out += " | ";
+    if (m[0] === "|:") marks.push({ kind: "open", at: barsBefore });
+    else if (m[0] === ":|:") { marks.push({ kind: "close", at: barsBefore, times: 2 }); marks.push({ kind: "open", at: barsBefore }); }
+    else marks.push({ kind: "close", at: barsBefore, times: m[1] === undefined ? 2 : Number(m[1]) });
+  }
+  flush(text.length);
+  return { text: out, marks };
+}
+
+// A line's marks -> [{from, to, times}] (bar indexes, `to` exclusive), or
+// {error}. A ":|" with no "|:" before it repeats from where the previous
+// repeat ended, or from the first bar — the usual lead-sheet convention.
+function buildRepeatSpans(marks) {
+  const spans = [];
+  let open = null, floor = 0;
+  for (const mk of marks) {
+    if (mk.kind === "open") {
+      if (open !== null) return { error: 'Repeats can\'t be nested: a "|:" was opened inside another "|:".' };
+      open = mk.at;
+      continue;
+    }
+    const from = open !== null ? open : floor;
+    if (mk.at <= from) return { error: 'A repeat has no bars in it (check the "|:" and ":|" positions).' };
+    if (!(mk.times >= 2 && mk.times <= MAX_REPEAT_TIMES)) return { error: `A repeat count must be from 2 to ${MAX_REPEAT_TIMES} (":|x${mk.times}"; the count is the total number of plays).` };
+    spans.push({ from, to: mk.at, times: mk.times });
+    open = null; floor = mk.at;
+  }
+  if (open !== null) return { error: 'A "|:" is never closed — add a ":|" after the last bar to repeat.' };
+  return { spans };
+}
+
+// A block's voices as PLAYED: each repeated stretch of bars repeated `times`
+// in all, everything after it shifted later by the extra length. The voices
+// in a block stay as written (that's what is drawn); only playback calls this.
+// Returns { voices, endPos } — endPos in 16th units, over the expanded music.
+function expandNotationRepeats(block, beatsPerMeasure) {
+  const barLen = beatsPerMeasure * 4;
+  const repeats = block.repeats || [];
+  const writtenEnd = Math.max(0, ...block.voices.flat().map(ev => ev.pos + ev.dur));
+  if (repeats.length === 0) return { voices: block.voices, endPos: writtenEnd };
+  // Spans are ordered and disjoint, so what an event is shifted by is the
+  // extra length of every repeat that ends at or before where it starts.
+  const extraBefore = pos => repeats.reduce((n, r) => n + (pos >= r.to * barLen ? (r.times - 1) * (r.to - r.from) * barLen : 0), 0);
+  const voices = block.voices.map(events => {
+    const out = [];
+    for (const ev of events) {
+      const r = repeats.find(r => ev.pos >= r.from * barLen && ev.pos < r.to * barLen);
+      const base = ev.pos + extraBefore(ev.pos);
+      const passes = r ? r.times : 1, spanLen = r ? (r.to - r.from) * barLen : 0;
+      for (let k = 0; k < passes; k++) out.push({ ...ev, pos: base + k * spanLen });
+    }
+    return out.sort((x, y) => x.pos - y.pos);
+  });
+  return { voices, endPos: writtenEnd + extraBefore(writtenEnd) };
+}
+
 // ---- Line tags: "-[Notes]", "-[Chords]", "-[Rhythm]" ----
 // A notation voice line may start with an explicit tag saying what kind of
 // line it is (always optional for notes — untagged lines behave exactly as
@@ -967,15 +1055,27 @@ function parseSongSections(text, beatsPerMeasure) {
       //     after it zip together (the original two-line form), and
       //   - a "[Rhythm]" line stays in force for EVERY pitch-only line below
       //     it, until the next "[Rhythm]" line (one rhythm, several voices).
-      const tagged = s.lines.map(l => splitLineTag(l.slice(1).trim()));
+      const tagged = s.lines.map(l => {
+        const t = splitLineTag(l.slice(1).trim());
+        if (t.tag === "key") return t;
+        // Repeat signs become plain "|" here so the shape tests below see an ordinary line.
+        const { text, marks } = extractRepeatMarks(t.text);
+        return { ...t, text, marks };
+      });
       if (s.key) warnings.push(`Notation block "${s.name}": the "Key: ${s.key}" line is the old form — replace it with a line "-[Key] ${s.key}".`);
       const warnUntagged = text => warnings.push(`Notation block "${s.name}": ${untaggedLineAdvice(text)}`);
       const items = []; // { text, auto? }
       let stickyRhythm = null;
+      const lineMarks = []; // one entry per line that carries repeat signs: { marks, what }
       let blockKey = s.key; // from a standalone "Key:" line, or a "-[Key]" line below
       for (let i = 0; i < tagged.length; i++) {
-        const { tag, text } = tagged[i];
+        const { tag, text, marks = [] } = tagged[i];
         const tokens = text.split(/\s+/).filter(Boolean);
+        const barless = tokens.filter(t => t !== "|");
+        if (marks.length && tag !== "rhythm" && tag !== "chords" && tag !== "perc" && isPitchOnlyLine(barless)
+            && !barless.some(t => t.startsWith("[")) && !barless.every(isPercussionToken)) {
+          return { error: `Notation block "${s.name}": a pitch line has no bars, so it can't carry repeat signs — put them on the [Rhythm] line (or write the notes with their positions).` };
+        }
         if (tag === "key") {
           if (!text) return { error: `Notation block "${s.name}": [Key] needs a key name, like "-[Key] Ab".` };
           if (blockKey) return { error: `Notation block "${s.name}" sets its key twice (a Key: line and a [Key] line, or two [Key] lines).` };
@@ -985,8 +1085,10 @@ function parseSongSections(text, beatsPerMeasure) {
         if (tag === "rhythm") {
           if (!isRhythmOnlyLine(tokens)) return { error: `Notation block "${s.name}": a [Rhythm] line must be only position pins like "(@1.1 @2.1) | @1" — no pitches.` };
           stickyRhythm = tokens;
+          if (marks.length) lineMarks.push({ marks, what: "the [Rhythm] line" });
           continue;
         }
+        if (marks.length) lineMarks.push({ marks, what: `the line "${text.replace(/^[\s|]+/, "").slice(0, 30)}…"` });
         if (tag === "perc") { items.push({ text, perc: true }); continue; }
         if (tag === "chords") {
           if (tokens.length === 1 && tokens[0].toLowerCase() === "auto") items.push({ text: "", auto: true });
@@ -1044,7 +1146,17 @@ function parseSongSections(text, beatsPerMeasure) {
         if (auto.length === 0) return { error: `Notation block "${s.name}": [Chords] auto found no chord in the notes (it needs 3+ different notes sounding together, as a triad or 7th).` };
         items.forEach((it, vi) => { if (it.auto) voices[vi] = auto; });
       }
-      notationBlocks.push({ name: s.name, percussion, keySignature, voices });
+      // Repeat signs: every line that has them must describe the same repeats (see extractRepeatMarks).
+      let repeats = [], repeatsFrom = null;
+      for (const lm of lineMarks) {
+        const built = buildRepeatSpans(lm.marks);
+        if (built.error) return { error: `Notation block "${s.name}": ${built.error}` };
+        if (repeatsFrom === null) { repeats = built.spans; repeatsFrom = lm; }
+        else if (JSON.stringify(built.spans) !== JSON.stringify(repeats)) {
+          return { error: `Notation block "${s.name}": repeat signs disagree between ${repeatsFrom.what} and ${lm.what} — every voice in a block shares one set of repeats.` };
+        }
+      }
+      notationBlocks.push({ name: s.name, percussion, keySignature, voices, repeats });
       continue;
     }
     const result = parseSectionLines(s.lines, beatsPerMeasure);

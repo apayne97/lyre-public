@@ -1,12 +1,12 @@
 # 0009: Notation blocks get repeat signs (`|:` … `:|`), one repeat structure per block
 
-- **Status:** proposed
+- **Status:** accepted
 - **Date:** 2026-11-29
 - **Supersedes:** (none; extends 0006, the tagged text grammar)
 - **Review by:** (optional)
 
 ## Decision
-Proposed: **Option A**. A notation block may contain repeat signs inside its `-` lines: `|:` opens a repeat, `:|` closes it
+**Option A** (chosen over B). A notation block may contain repeat signs inside its `-` lines: `|:` opens a repeat, `:|` closes it
 (`:|x3` = 3 plays in total, default 2, same meaning as a chart row's `[3x]`), and `:|:` closes one and opens the next. A
 `:|` with no opener repeats from the first bar. The repeat structure belongs to the **block**, not to a voice: every voice
 shares the same bar numbers, so signs written on any line apply to all voices; a line may omit them, but two lines that
@@ -50,6 +50,7 @@ importer change is a follow-up, not part of this decision.
 - Allow unclosed `|:` with a warning: ambiguous intent; an error is clearer.
 
 ## Evidence
+- Implementation: `songs.js` (`extractRepeatMarks`, `buildRepeatSpans`, `expandNotationRepeats`), `views.js` (`drawBarline`, `playNotationBlock`); tests in `test/songs.test.js` ("Repeat signs" block); demo in the Feature Tutorial (`Repeat Signs:`).
 - Mockups (drawn result for each option): `project-tracker/decisions/0009-assets/mockup-a.html`, `mockup-b.html`.
 - Parser touch points: `songs.js` `parseMelodyVoiceLine` / `parsePercussionVoiceLine` (`split("|")`), `isRhythmOnlyLine`,
   `isPitchOnlyLine`, `mergeRhythmAndPitchLines`, `parseSongSections` (notation branch), `transposeNotationBlock`.
