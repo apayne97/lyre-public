@@ -38,8 +38,59 @@
           <span class="picker-value-sub" id="songPickerArtist"></span>
         </span>
         <span class="picker-load-error-badge hidden" id="songLoadErrorBadge">&#9888;</span>
-        <span class="picker-edit-icon">&#9998;</span>
+        <span class="picker-edit-icon" title="Choose a song from the list"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg></span>
       </button>
+    </div>
+    <div class="source-wrap">
+      <button type="button" class="source-chip" id="sourceChipBtn" aria-haspopup="dialog" aria-expanded="false" title="Where your songs come from: public list, a Google Drive file, or a local file">
+        <span class="source-dot" id="sourceChipDot"></span>
+        <span class="source-chip-icon" id="sourceChipIcon">&#127760;</span>
+        <span class="source-chip-label" id="sourceChipLabel">Public songs</span>
+        <span class="source-chip-file" id="sourceChipFile"></span>
+        <span class="source-chip-caret">&#9662;</span>
+      </button>
+      <div class="source-pop hidden" id="sourcePopover" role="dialog" aria-label="Song source">
+        <div class="source-pop-title">Song source</div>
+        <div class="source-row" id="srcRowPublic">
+          <span class="source-radio"></span>
+          <div class="source-row-body">
+            <div class="source-row-name">&#127760; Public songs</div>
+            <div class="source-row-desc" id="publicStatus">Checking&hellip;</div>
+            <div class="source-actions"><button type="button" id="usePublicSongsBtn" class="src-btn primary">Use public songs</button></div>
+          </div>
+        </div>
+        <div class="source-row" id="srcRowDrive">
+          <span class="source-radio"></span>
+          <div class="source-row-body">
+            <div class="source-row-name">&#9729; Google Drive</div>
+            <div class="source-row-desc"><span id="driveStatus">Not connected</span></div>
+            <div class="source-actions">
+              <button type="button" id="connectDriveBtn" class="src-btn primary">Connect Google Drive&hellip;</button>
+              <button type="button" id="useDriveFileBtn" class="src-btn primary hidden">Use this file</button>
+              <button type="button" id="signInDriveBtn" class="src-btn primary hidden">Sign in to Google</button>
+              <button type="button" id="changeDriveFileBtn" class="src-btn hidden">Change file</button>
+              <button type="button" id="disconnectDriveBtn" class="src-btn danger hidden" title="Forget this file and go back to public songs">Forget file</button>
+              <input type="file" id="driveUploadInput" accept=".txt,text/plain" class="hidden">
+            </div>
+            <div class="source-row-desc source-folder"><span id="driveFolderStatus"></span> <button type="button" id="changeDriveFolderBtn" class="src-link hidden">Change folder</button></div>
+          </div>
+        </div>
+        <div class="source-row hidden" id="localFileRow">
+          <span class="source-radio"></span>
+          <div class="source-row-body">
+            <div class="source-row-name">&#128187; Local file</div>
+            <div class="source-row-desc"><span id="localFileStatus">Chrome / Edge on desktop only</span></div>
+            <div class="source-actions">
+              <button type="button" id="connectLocalFileBtn" class="src-btn">Choose a file&hellip;</button>
+              <button type="button" id="useLocalFileBtn" class="src-btn primary hidden">Use this file</button>
+              <button type="button" id="reconnectLocalFileBtn" class="src-btn primary hidden">Allow access</button>
+              <button type="button" id="changeLocalFileBtn" class="src-btn hidden">Change file</button>
+              <button type="button" id="disconnectLocalFileBtn" class="src-btn danger hidden" title="Forget this file and go back to public songs">Forget file</button>
+            </div>
+          </div>
+        </div>
+        <div class="song-hint">Switching sources keeps your connection remembered; nothing is deleted.</div>
+      </div>
     </div>
     <div class="picker">
       <button type="button" class="picker-value" id="keyPickerBtn">
@@ -51,38 +102,29 @@
       </button>
     </div>
     <select id="transposeKey" class="hidden"></select>
-    <button type="button" class="public-switch-btn hidden" id="usePublicSongsBtn" title="You're viewing your own saved songs — switch back to the public song list">&#8592; Public songs</button>
-    <button type="button" class="public-switch-btn hidden" id="connectDriveToolbarBtn" title="Connect Google Drive to save and load your own progressions">Connect Google Drive</button>
     <button type="button" class="edit-song-btn" id="editSongBtn" aria-pressed="false" title="Show or hide the song editor (add, edit, save songs)">&#9998; Edit</button>
     <select id="song" class="hidden"></select>
     <div class="filter-panel">
-      <label><input type="checkbox" id="showChords" checked> Chords</label>
-      <label><input type="checkbox" id="showLyrics" checked> Lyrics</label>
+      <label title="Show the piano / fretboard and this song's Scales"><input type="checkbox" id="showPiano"> Instrument</label>
       <label><input type="checkbox" id="showNotes" checked> Notes</label>
       <label><input type="checkbox" id="showNotation" checked> Notation</label>
-      <label title="Show the piano / fretboard and this song's Scales"><input type="checkbox" id="showPiano"> Instrument</label>
+      <label><input type="checkbox" id="showLyrics" checked> Lyrics</label>
+      <label><input type="checkbox" id="showChords" checked> Chords</label>
     </div>
   </div>
 
+  <div class="song-notice hidden" id="sourceNotice">
+    <span id="sourceNoticeText"></span>
+    <button type="button" id="noticeSignInBtn" class="src-btn primary">Sign in</button>
+    <button type="button" id="noticeUsePublicBtn" class="src-btn">Use public songs for now</button>
+  </div>
+
   <div class="enharmonic-row prog-editor-panel hidden" id="addSongRow">
-    <span class="label">Add your own</span>
+    <span class="label">Editor</span>
     <div class="options">
-      <div class="drive-row">
-        <span id="driveStatus">Checking save options…</span>
-        <button type="button" id="connectDriveBtn">Connect Google Drive</button>
-        <button type="button" id="changeDriveFileBtn" class="hidden">Change file</button>
-        <button type="button" id="disconnectDriveBtn" class="hidden">Disconnect</button>
-        <input type="file" id="driveUploadInput" accept=".txt,text/plain" class="hidden">
-      </div>
-      <div class="drive-row">
-        <span id="driveFolderStatus"></span>
-        <button type="button" id="changeDriveFolderBtn" class="hidden">Change folder</button>
-      </div>
-      <div class="drive-row hidden" id="localFileRow">
-        <span id="localFileStatus"></span>
-        <button type="button" id="connectLocalFileBtn">Use a local file</button>
-        <button type="button" id="changeLocalFileBtn" class="hidden">Change file</button>
-        <button type="button" id="disconnectLocalFileBtn" class="hidden">Disconnect</button>
+      <div class="editor-target">
+        <span id="editorTarget">Saves to&hellip;</span>
+        <button type="button" id="editorTargetBtn" class="src-link">change</button>
       </div>
       <textarea id="songText" rows="9" placeholder="Title: My Song
 Artist: Me
@@ -100,10 +142,14 @@ F | G | Em7 | A7"></textarea>
         <button type="button" id="previewSongBtn">Preview</button>
         <button type="button" id="saveSongBtn">Save &amp; overwrite</button>
       </div>
-      <div class="song-btn-row">
-        <button type="button" id="importMusicXmlBtn" title="Turn a MuseScore/MusicXML export into a Melody (and Chords) block you can paste into a song">Import MusicXML&hellip;</button>
-        <input type="file" id="importMusicXmlInput" accept=".musicxml,.mxl,.xml" class="hidden">
-      </div>
+      <details class="more-menu" id="editorMore">
+        <summary>&#8943; More</summary>
+        <div class="more-menu-items">
+          <button type="button" id="importMusicXmlBtn" title="Turn a MuseScore/MusicXML export into a Melody (and Chords) block you can paste into a song">Import MusicXML&hellip;</button>
+          <input type="file" id="importMusicXmlInput" accept=".musicxml,.mxl,.xml" class="hidden">
+          <button type="button" id="deleteSongBtn" class="delete-song-btn" title="Delete this song">Delete selected song</button>
+        </div>
+      </details>
       <div id="mxImportPanel" class="mx-import hidden">
         <div id="mxImportError" class="song-error hidden"></div>
         <div id="mxImportWarnings" class="mx-import-warnings hidden"></div>
@@ -115,8 +161,7 @@ F | G | Em7 | A7"></textarea>
         </div>
       </div>
       <div id="songError" class="song-error hidden"></div>
-      <div class="song-hint">Pick a song above, then Load to pull its raw text in here for editing; Save writes your edits to wherever's connected above (matches by Title+Artist, so it overwrites in place).</div>
-      <button type="button" id="deleteSongBtn" class="delete-song-btn" title="Delete this song">Delete selected song</button>
+      <div class="song-hint">Pick a song above, then Load to pull its raw text in here for editing; Save writes your edits to the file named at the top of this panel (matches by Title+Artist, so it overwrites in place).</div>
     </div>
   </div>
 
@@ -1784,9 +1829,13 @@ async function loadSavedSongs(songSel) {
     });
     SONG_LOAD_ERRORS = loadErrors;
     updateSongLoadErrorBadge();
+    songsLoadFinished = true;
+    updateStorageStatusUI();
   } catch (e) {
     if (viewingPublic || (!driveFileId && !localFileHandle)) { localApiAvailable = false; updateStorageStatusUI(); }
     console.error("Failed to load saved songs:", e);
+    songsLoadFinished = true;
+    updateStorageStatusUI();
   }
 }
 
@@ -1856,84 +1905,127 @@ async function setLocalFile(handle) {
   updateStorageStatusUI();
 }
 
-// One shared "Using: ..." line (driveStatus, at the top of the "Add your
-// own" panel) plus each backend's own row of buttons — Drive's Connect/
-// Reconnect/Change/Disconnect, and the local-file row's equivalent
-// (hidden outright when localFileSupported() is false — Safari, Firefox,
-// or any iOS browser — see localfile.js).
+// Everything about "which song set is active and how is it connected" is
+// drawn here, in one place: the source chip beside the song title, the
+// "Song source" popover it opens (one row each for Public / Google Drive /
+// Local file), the editor's "Saves to ..." line, the sign-in notice, and the
+// title's "No songs loaded" state. activeSource() is the single answer to
+// "which row is selected"; needsReconnect() says whether that connected
+// source can't be read right now (Drive token gone / local permission gone).
+function activeSource() {
+  if (viewingPublic) return "public";
+  if (driveFileId) return "drive";
+  if (localFileHandle) return "local";
+  return "public";
+}
+function sourceNeedsReconnect() {
+  const src = activeSource();
+  return (src === "drive" && !driveAccessToken) || (src === "local" && !localFilePermissionGranted);
+}
+function sourceFileName() {
+  const src = activeSource();
+  if (src === "drive") return driveFileName || driveFileId;
+  if (src === "local") return localFileName || "local file";
+  return "songs-data.md";
+}
+// What Save/Delete write to, in words ("this server's songs-data.md" etc.).
+function saveTargetText() {
+  const src = activeSource();
+  if (src === "drive") return `Google Drive \u00b7 ${sourceFileName()}`;
+  if (src === "local") return `local file \u00b7 ${sourceFileName()}`;
+  if (localApiAvailable === false) return null; // static host: nowhere to save
+  return "this server's songs-data.md";
+}
+
+// Set once the first loadSavedSongs() call has finished, so the title shows
+// "No songs loaded" only after a real attempt rather than flashing during
+// the initial fetch.
+let songsLoadFinished = false;
+
 function updateStorageStatusUI() {
-  const connected = driveFileId || localFileHandle;
-  const publicSwitchBtn = document.getElementById("usePublicSongsBtn");
-  publicSwitchBtn.classList.toggle("hidden", !connected);
-  // The toolbar's quick "Connect Google Drive" — same slot as the public/
-  // mine toggle above (the two are mutually exclusive), for the common
-  // case of just wanting to connect without opening "Add your own" at all.
-  // Local-file connect stays editor-only: it's Chromium-desktop-only and
-  // much less common than Drive.
-  document.getElementById("connectDriveToolbarBtn").classList.toggle("hidden", !!connected);
-  if (connected) {
-    const ownLabel = driveFileId ? (driveFileName || "Google Drive") : (localFileName || "local file");
-    if (viewingPublic) {
-      publicSwitchBtn.textContent = `← Reconnect to "${ownLabel}"`;
-      publicSwitchBtn.title = `Switch back to your connected songs (${ownLabel})`;
-    } else {
-      publicSwitchBtn.textContent = "← Public songs";
-      publicSwitchBtn.title = `You're viewing "${ownLabel}" — switch to the public song list (your connection stays remembered, switch back any time)`;
-    }
-  }
-  const statusEl = document.getElementById("driveStatus");
-  const connectBtn = document.getElementById("connectDriveBtn");
-  const changeBtn = document.getElementById("changeDriveFileBtn");
-  const disconnectBtn = document.getElementById("disconnectDriveBtn");
-  if (driveFileId) {
-    const needsReconnect = !driveAccessToken;
-    statusEl.textContent = viewingPublic
-      ? `Connected: Google Drive — "${driveFileName || driveFileId}" (viewing public songs — use the button above to switch back)`
-      : `Using: Google Drive — "${driveFileName || driveFileId}"${needsReconnect ? " (reconnect to continue)" : ""}`;
-    if (FILE_MANGLED_WARNING) statusEl.textContent += MANGLED_WARNING_TEXT;
-    connectBtn.classList.add("hidden");
-    changeBtn.classList.remove("hidden");
-    changeBtn.textContent = needsReconnect ? "Reconnect" : "Change file";
-    disconnectBtn.classList.remove("hidden");
-    disconnectBtn.textContent = "Disconnect (use local instead)";
-  } else if (localFileHandle) {
-    connectBtn.classList.remove("hidden");
-    changeBtn.classList.add("hidden");
-    disconnectBtn.classList.add("hidden");
-    statusEl.textContent = FILE_MANGLED_WARNING ? MANGLED_WARNING_TEXT.trim() : ""; // the local-file row's own status covers the rest
+  const src = activeSource();
+  const needsReconnect = sourceNeedsReconnect();
+  const hasDrive = !!driveFileId, hasLocal = !!localFileHandle;
+
+  // --- chip
+  const chip = document.getElementById("sourceChipBtn");
+  chip.classList.toggle("warn", needsReconnect);
+  document.getElementById("sourceChipDot").className = "source-dot" + (needsReconnect ? " warn" : "");
+  document.getElementById("sourceChipIcon").textContent = { public: "\u{1F310}", drive: "\u2601", local: "\u{1F4BB}" }[src];
+  document.getElementById("sourceChipLabel").textContent = { public: "Public songs", drive: "My Drive", local: "Local file" }[src];
+  document.getElementById("sourceChipFile").textContent = `\u00b7 ${sourceFileName()}${needsReconnect ? " \u00b7 signed out" : ""}`;
+
+  // --- popover rows: which is selected
+  document.getElementById("srcRowPublic").classList.toggle("selected", src === "public");
+  document.getElementById("srcRowDrive").classList.toggle("selected", src === "drive");
+  document.getElementById("localFileRow").classList.toggle("selected", src === "local");
+
+  // --- Public row
+  document.getElementById("publicStatus").textContent = localApiAvailable === false
+    ? "songs-data.md \u00b7 bundled with the app \u00b7 read-only here"
+    : localApiAvailable === true
+      ? "songs-data.md \u00b7 this server \u00b7 saves go to its file"
+      : "songs-data.md";
+  document.getElementById("usePublicSongsBtn").classList.toggle("hidden", src === "public");
+
+  // --- Google Drive row
+  const driveStatus = document.getElementById("driveStatus");
+  const show = (id, on) => document.getElementById(id).classList.toggle("hidden", !on);
+  if (hasDrive) {
+    driveStatus.textContent = `${driveFileName || driveFileId} \u00b7 ${src === "drive" ? (needsReconnect ? "signed out \u2014 sign in to open it" : "signed in") : "remembered, not in use"}`;
+    if (FILE_MANGLED_WARNING) driveStatus.textContent += MANGLED_WARNING_TEXT;
   } else {
-    statusEl.textContent = localApiAvailable === null
-      ? "Checking save options…"
-      : localApiAvailable === false
-        ? "Using: nothing — connect Google Drive (or a local file, on a Chromium desktop browser) to save your own songs."
-        : "Using: Local server — songs are saved to this server's songs-data.md.";
-    connectBtn.classList.remove("hidden");
-    changeBtn.classList.add("hidden");
-    disconnectBtn.classList.add("hidden");
+    driveStatus.textContent = "No file chosen yet";
+  }
+  show("connectDriveBtn", !hasDrive);
+  show("useDriveFileBtn", hasDrive && src !== "drive");
+  show("signInDriveBtn", hasDrive && src === "drive" && needsReconnect);
+  show("changeDriveFileBtn", hasDrive);
+  show("disconnectDriveBtn", hasDrive);
+
+  // --- Local file row (hidden outright when localFileSupported() is false:
+  // Safari, Firefox, or any iOS browser — see localfile.js)
+  document.getElementById("localFileRow").classList.toggle("hidden", !localFileSupported());
+  const lfStatus = document.getElementById("localFileStatus");
+  if (hasLocal) {
+    lfStatus.textContent = `${localFileName} \u00b7 on this computer \u00b7 ${src === "local" ? (needsReconnect ? "access expired \u2014 allow it again" : "access granted") : "remembered, not in use"}`;
+  } else {
+    lfStatus.textContent = "Chrome / Edge on desktop only";
+  }
+  show("connectLocalFileBtn", !hasLocal);
+  show("useLocalFileBtn", hasLocal && src !== "local");
+  show("reconnectLocalFileBtn", hasLocal && src === "local" && needsReconnect);
+  show("changeLocalFileBtn", hasLocal);
+  show("disconnectLocalFileBtn", hasLocal);
+
+  // --- sign-in notice (the reconnect action used to live only in the editor)
+  const notice = document.getElementById("sourceNotice");
+  notice.classList.toggle("hidden", !needsReconnect);
+  if (needsReconnect) {
+    document.getElementById("sourceNoticeText").textContent = src === "drive"
+      ? `${sourceFileName()} is on Google Drive and you're signed out.`
+      : `${sourceFileName()} is a local file and the browser needs your OK to read it again.`;
+    document.getElementById("noticeSignInBtn").textContent = src === "drive" ? "Sign in to Google" : "Allow access";
   }
 
-  const localFileRow = document.getElementById("localFileRow");
-  localFileRow.classList.toggle("hidden", !localFileSupported());
-  const lfStatusEl = document.getElementById("localFileStatus");
-  const lfConnectBtn = document.getElementById("connectLocalFileBtn");
-  const lfChangeBtn = document.getElementById("changeLocalFileBtn");
-  const lfDisconnectBtn = document.getElementById("disconnectLocalFileBtn");
-  if (localFileHandle) {
-    const needsReconnect = !localFilePermissionGranted;
-    lfStatusEl.textContent = viewingPublic
-      ? `Connected: local file — "${localFileName}" (viewing public songs — use the button above to switch back)`
-      : `Using: local file — "${localFileName}"${needsReconnect ? " (reconnect to continue)" : ""}`;
-    lfConnectBtn.classList.add("hidden");
-    lfChangeBtn.classList.remove("hidden");
-    lfChangeBtn.textContent = needsReconnect ? "Reconnect" : "Change file";
-    lfDisconnectBtn.classList.remove("hidden");
-    lfDisconnectBtn.textContent = "Disconnect (use local server instead)";
-  } else {
-    lfStatusEl.textContent = "";
-    lfConnectBtn.classList.remove("hidden");
-    lfChangeBtn.classList.add("hidden");
-    lfDisconnectBtn.classList.add("hidden");
-  }
+  // --- editor's save-target line
+  const target = saveTargetText();
+  document.getElementById("editorTarget").textContent = target
+    ? `Saves to ${target}`
+    : "Nowhere to save here \u2014 connect a Google Drive or local file to save your own songs.";
+
+  updateNoSongsTitle();
+}
+
+// The song title area used to stay blank when a remembered Drive/local file
+// couldn't be read (see loadSavedSongs: nothing loads, render() bails on "no
+// song"). Say so, and say why.
+function updateNoSongsTitle() {
+  if (!songsLoadFinished || Object.keys(SONGS).length) return;
+  document.getElementById("songPickerTitle").textContent = "No songs loaded";
+  document.getElementById("songPickerArtist").textContent = sourceNeedsReconnect()
+    ? `Sign in to open ${sourceFileName()}`
+    : activeSource() === "public" ? "Couldn't read songs-data.md" : `${sourceFileName()} has no songs yet`;
 }
 
 // Where new Drive files (create/upload, not an existing picked file —
@@ -2173,7 +2265,8 @@ async function init() {
     const w = document.getElementById("leadsheet").clientWidth;
     if (w === lastLeadsheetWidth) return;
     lastLeadsheetWidth = w;
-    renderLeadsheet(applyTranspose(SONGS[document.getElementById("song").value]));
+    const song = SONGS[document.getElementById("song").value];
+    if (song) renderLeadsheet(applyTranspose(song)); // no song while "No songs loaded"
   });
 
   // A separate class from the "hidden" renderNotationBlocks itself
@@ -2239,12 +2332,10 @@ async function init() {
     });
   }
 
-  // Surfaces a connect/load error in the "Add your own" editor's error box,
-  // opening that panel first if it's currently collapsed. Needed because
-  // Drive can now also be connected from the toolbar's own Connect button
-  // (see connectDriveToolbarBtn below), which — unlike the panel's copy of
-  // that button — can be clicked with the editor closed, where the error
-  // box would otherwise render invisibly.
+  // Surfaces a connect/load error in the editor's error box, opening that
+  // panel first if it's currently collapsed. Needed because the source
+  // popover's Connect/Sign in buttons can be clicked with the editor closed,
+  // where the error box would otherwise render invisibly.
   function showSongError(message) {
     setEditorOpen(true);
     const errorEl = document.getElementById("songError");
@@ -2296,10 +2387,6 @@ async function init() {
     });
   }
 
-  // Shared by the panel's "Connect Google Drive" button and the toolbar's
-  // copy of it (connectDriveToolbarBtn) — connecting is the common case
-  // (see updateStorageStatusUI's comment), so it shouldn't require opening
-  // "Add your own" first just to reach the button.
   async function connectDriveFlow(anchorEl) {
     document.getElementById("songError").classList.add("hidden");
     try {
@@ -2311,31 +2398,35 @@ async function init() {
   }
 
   document.getElementById("connectDriveBtn").addEventListener("click", (evt) => connectDriveFlow(evt.currentTarget));
-  document.getElementById("connectDriveToolbarBtn").addEventListener("click", (evt) => connectDriveFlow(evt.currentTarget));
 
+  // "Change file" always opens the file chooser; signing back in to the file
+  // you already have is its own button ("Sign in to Google"), not a relabel of
+  // this one.
   document.getElementById("changeDriveFileBtn").addEventListener("click", async (evt) => {
     const anchorEl = evt.currentTarget; // see note above
     const errorEl = document.getElementById("songError");
     errorEl.classList.add("hidden");
-    // Same button doubles as "Reconnect" (label set in updateStorageStatusUI)
-    // when a file's already remembered but this reload has no live token
-    // yet — that case should just re-auth and reload the same file, not
-    // make you re-pick/re-create/re-upload something you already had
-    // connected. A deliberate "Change file" click (token already live)
-    // still goes through the full picker below.
-    const isReconnect = driveFileId && !driveAccessToken;
     try {
       await ensureDriveConnected();
-      if (isReconnect) {
-        await finishDriveConnect({ id: driveFileId, name: driveFileName });
-      } else {
-        await switchDriveFile(anchorEl);
-      }
+      await switchDriveFile(anchorEl);
     } catch (e) {
-      errorEl.textContent = `${isReconnect ? "Couldn't reconnect to" : "Couldn't switch"} Google Drive${isReconnect ? "" : " files"}: ${e.message}`;
-      errorEl.classList.remove("hidden");
+      showSongError(`Couldn't switch Google Drive files: ${e.message}`);
     }
   });
+
+  // Re-auth and reload the same remembered Drive file (no re-pick), from the
+  // popover's "Sign in to Google" or the notice's button. Also what
+  // "Use this file" does when a Drive file is remembered but we're on public.
+  async function signInToDriveFile() {
+    document.getElementById("songError").classList.add("hidden");
+    try {
+      await ensureDriveConnected();
+      await finishDriveConnect({ id: driveFileId, name: driveFileName });
+    } catch (e) {
+      showSongError(`Couldn't reconnect to Google Drive: ${e.message}`);
+    }
+  }
+  document.getElementById("signInDriveBtn").addEventListener("click", signInToDriveFile);
 
   // Fully forgets whichever of {Drive, local file} is currently active
   // (the two backend-specific Disconnect buttons below) and reloads the
@@ -2398,9 +2489,10 @@ async function init() {
     updateStorageStatusUI();
   }
 
-  document.getElementById("usePublicSongsBtn").addEventListener("click", () => {
-    if (viewingPublic) switchBackToMySongs(); else switchToPublicSongs();
-  });
+  document.getElementById("usePublicSongsBtn").addEventListener("click", async () => { await switchToPublicSongs(); closeSourcePopover(); });
+  document.getElementById("noticeUsePublicBtn").addEventListener("click", switchToPublicSongs);
+  document.getElementById("useDriveFileBtn").addEventListener("click", async () => { await switchBackToMySongs(); closeSourcePopover(); });
+  document.getElementById("useLocalFileBtn").addEventListener("click", async () => { await switchBackToMySongs(); closeSourcePopover(); });
 
   async function finishLocalFileConnect(handle) {
     if (!handle) return; // cancelled
@@ -2455,19 +2547,68 @@ async function init() {
     const anchorEl = evt.currentTarget;
     const errorEl = document.getElementById("songError");
     errorEl.classList.add("hidden");
-    // Same doubling as Drive's Change/Reconnect button — see that handler.
-    const isReconnect = localFileHandle && !localFilePermissionGranted;
     try {
-      if (isReconnect) {
-        await ensureLocalFileConnected();
-        await finishLocalFileConnect(localFileHandle);
-      } else {
-        await switchLocalFile(errorEl, anchorEl);
-      }
+      await switchLocalFile(errorEl, anchorEl);
     } catch (e) {
-      errorEl.textContent = `${isReconnect ? "Couldn't reconnect to" : "Couldn't switch"} local file${isReconnect ? "" : "s"}: ${e.message}`;
-      errorEl.classList.remove("hidden");
+      showSongError(`Couldn't switch local files: ${e.message}`);
     }
+  });
+
+  // Re-grant read/write permission for the remembered local file (needs this
+  // click as its user gesture) and reload it — no re-pick.
+  async function reconnectLocalFile() {
+    document.getElementById("songError").classList.add("hidden");
+    try {
+      await ensureLocalFileConnected();
+      await finishLocalFileConnect(localFileHandle);
+    } catch (e) {
+      showSongError(`Couldn't reconnect to local file: ${e.message}`);
+    }
+  }
+  document.getElementById("reconnectLocalFileBtn").addEventListener("click", reconnectLocalFile);
+  document.getElementById("noticeSignInBtn").addEventListener("click", () => {
+    if (driveFileId) signInToDriveFile(); else reconnectLocalFile();
+  });
+
+  // ---- Source chip + "Song source" popover
+  const sourceChip = document.getElementById("sourceChipBtn");
+  const sourcePop = document.getElementById("sourcePopover");
+  function closeSourcePopover() {
+    sourcePop.classList.add("hidden");
+    sourceChip.setAttribute("aria-expanded", "false");
+  }
+  function openSourcePopover() {
+    updateStorageStatusUI();
+    sourcePop.classList.remove("hidden");
+    sourceChip.setAttribute("aria-expanded", "true");
+    // Keep it on-screen: anchored under the chip, shifted left if it would
+    // run off the right edge (phones).
+    sourcePop.style.left = "0px";
+    const r = sourcePop.getBoundingClientRect();
+    const over = r.right - (window.innerWidth - 12);
+    const wrapLeft = sourcePop.parentElement.getBoundingClientRect().left;
+    if (over > 0) sourcePop.style.left = `${-Math.min(over, wrapLeft - 12)}px`;
+  }
+  sourceChip.addEventListener("click", () => {
+    if (sourcePop.classList.contains("hidden")) openSourcePopover(); else closeSourcePopover();
+  });
+  document.getElementById("editorTargetBtn").addEventListener("click", () => {
+    window.scrollTo({ top: 0, behavior: "smooth" });
+    openSourcePopover();
+  });
+  // Outside click / Escape closes it; the file-chooser popups it spawns
+  // (.picker-popup) and the Google picker don't count as "outside".
+  document.addEventListener("mousedown", (e) => {
+    if (sourcePop.classList.contains("hidden")) return;
+    if (sourcePop.contains(e.target) || sourceChip.contains(e.target) || e.target.closest(".picker-popup")) return;
+    closeSourcePopover();
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && !sourcePop.classList.contains("hidden") && !document.querySelector(".picker-popup")) closeSourcePopover();
+  });
+  // "More" menu in the editor closes itself after an item is used.
+  document.getElementById("editorMore").addEventListener("click", (e) => {
+    if (e.target.closest("button")) setTimeout(() => { document.getElementById("editorMore").open = false; }, 0);
   });
 
   document.getElementById("disconnectLocalFileBtn").addEventListener("click", forgetConnection);

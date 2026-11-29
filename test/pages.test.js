@@ -50,8 +50,45 @@ test("progressions.html only looks up ids that exist, with the decluttered toolb
   // Five view pills; the retired toggles must not come back as pills.
   const pills = html.slice(html.indexOf('class="filter-panel"'), html.indexOf("</div>", html.indexOf('class="filter-panel"')));
   assert.deepEqual([...pills.matchAll(/type="checkbox" id="(\w+)"/g)].map(m => m[1]),
-    ["showChords", "showLyrics", "showNotes", "showNotation", "showPiano"]);
+    ["showPiano", "showNotes", "showNotation", "showLyrics", "showChords"]);
   for (const id of ["editSongBtn", "pianoPanel", "pianoModeTabs"]) assert.ok(ids.has(id), id);
+});
+
+test("progressions.html: view pills follow the on-page order of their content", () => {
+  const html = read("progressions.html");
+  const at = (id) => html.indexOf(`id="${id}"`);
+  const pill = (id) => at(id);
+  const content = ["pianoPanel", "notesBlock", "notationBlocksRow", "lyricsBlocksRow", "leadsheet"];
+  const pills = ["showPiano", "showNotes", "showNotation", "showLyrics", "showChords"];
+  for (let i = 1; i < content.length; i++) {
+    assert.ok(at(content[i - 1]) < at(content[i]), `${content[i - 1]} comes before ${content[i]}`);
+    assert.ok(pill(pills[i - 1]) < pill(pills[i]), `${pills[i - 1]} pill comes before ${pills[i]}`);
+  }
+});
+
+test("progressions.html: song source, song picker and editor are separate pieces", () => {
+  const html = read("progressions.html");
+  const ids = new Set([...html.matchAll(/\bid="([^"]+)"/g)].map(m => m[1]));
+  // The source chip + popover own the Public/Drive/Local choice and connection actions...
+  const pop = html.slice(html.indexOf('id="sourcePopover"'), html.indexOf('id="songWarning"'));
+  const editor = html.slice(html.indexOf('id="addSongRow"'), html.indexOf('id="songWarning"'));
+  for (const id of ["sourceChipBtn", "usePublicSongsBtn", "connectDriveBtn", "signInDriveBtn", "changeDriveFileBtn",
+    "disconnectDriveBtn", "changeDriveFolderBtn", "connectLocalFileBtn", "reconnectLocalFileBtn", "sourceNotice"]) {
+    assert.ok(ids.has(id), id);
+  }
+  // ...and none of them live in the editor panel any more.
+  for (const id of ["connectDriveBtn", "changeDriveFileBtn", "disconnectDriveBtn", "changeDriveFolderBtn", "connectLocalFileBtn"]) {
+    assert.ok(!editor.includes(`id="${id}"`), `${id} is not in the editor panel`);
+  }
+  assert.ok(pop.includes('id="sourcePopover"'));
+  // Import MusicXML and Delete are tucked under the editor's More menu.
+  const more = editor.slice(editor.indexOf('id="editorMore"'));
+  assert.ok(more.includes('id="importMusicXmlBtn"') && more.includes('id="deleteSongBtn"'));
+  // The retired toolbar buttons must not come back.
+  assert.ok(!ids.has("connectDriveToolbarBtn"));
+  // The song picker's icon is not the pencil that means Edit.
+  const picker = html.slice(html.indexOf('id="songPickerBtn"'), html.indexOf('id="keyPickerBtn"'));
+  assert.ok(!picker.includes("&#9998;"), "song picker does not use the pencil");
 });
 
 test("scale and chord roots use the shared circle picker; progressions reuses the same helpers", () => {
