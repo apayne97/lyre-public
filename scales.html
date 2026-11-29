@@ -286,10 +286,15 @@ function render() {
       overlayView = buildOverlayView(rootName, tones, chordRootName, chord.tones);
       chordNameEl.textContent = `${chordRootName}${chord.symbol}`;
     } else {
-      // An empty background set puts the circle in marker mode with every
-      // chord tone "chord only" (pink), matching the other views below.
-      renderCircle(chordToneIdx, enabledGroups, wrap, [], [], undefined, chord.tones);
-      chordView = { rootName: chordRootName, tones: chord.tones, toneIdx: chordToneIdx, styles: chord.tones.map(() => OVERLAY_STYLES.chord) };
+      // Chord by itself: the circle is the plain chord circle, and the
+      // instrument / notation marks are coloured by interval (each tone by
+      // its step from the previous one, root dark), the same colours as the
+      // circle's lines and legend.
+      renderCircle(chordToneIdx, enabledGroups, wrap, undefined, undefined, undefined, chord.tones);
+      chordView = {
+        rootName: chordRootName, tones: chord.tones, toneIdx: chordToneIdx,
+        styles: chord.tones.map((t, i) => ({ ...OVERLAY_STYLES.chord, fill: toneColor(chordToneIdx, i) })),
+      };
       chordNameEl.textContent = `${chordRootName}${chord.symbol}`;
     }
     chordNameEl.classList.remove("hidden");

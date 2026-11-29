@@ -1068,7 +1068,7 @@ function renderCircle(toneIdx, enabledGroups, wrap, backgroundToneIdx, backgroun
     }
     svg.appendChild(el("circle", attrs));
 
-    if ((solidBlack || state === "both" || (state === "chord" && backgroundToneIdx.length === 0)) && degreeByPc.has(i)) {
+    if ((solidBlack || state === "both") && degreeByPc.has(i)) {
       svg.appendChild(el("text", {
         x: p.x, y: p.y, "text-anchor": "middle", "dominant-baseline": "central",
         "font-size": 11, "font-weight": 700, fill: state ? "#fff" : "var(--bg)",
