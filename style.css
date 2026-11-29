@@ -504,15 +504,13 @@ select optgroup {
   gap: 28px;
   align-items: start;
 }
-/* Scales page: with "Show chord" on, the chord builder is a third column to
-   the right of the views (a second .sidebar), so the left column keeps its
-   length. Stacks below the views on narrow screens (block layout below). */
-.app-shell:has(.chord-panel:not(.hidden)) {
-  grid-template-columns: 260px 1fr 260px;
-}
+/* Scales page: one left rail (mode switch, scale controls, chord builder);
+   the view pills and colour legends sit in a toolbar above the views. */
 .sidebar {
   position: sticky;
   top: 20px;
+  max-height: calc(100vh - 40px);
+  overflow-y: auto;
   background: var(--bg-elevated);
   border: 1px solid var(--border);
   border-radius: 10px;
@@ -873,6 +871,8 @@ select optgroup {
   .app-shell { display: block; }
   .sidebar {
     position: static;
+    max-height: none;
+    overflow-y: visible;
     margin-bottom: 20px;
   }
   .sidebar .controls {
@@ -881,7 +881,7 @@ select optgroup {
     align-items: flex-start;
   }
   .sidebar .controls select { width: auto; }
-  .sidebar .filter-panel { display: none; }
+  .sidebar .filter-panel, .view-toolbar .filter-panel { display: none; }
   .mobile-tabs { display: flex; }
   .views { display: block; }
   .circle-layout { display: block; }
@@ -1377,10 +1377,13 @@ svg {
 .scale-tab.active { background: var(--ink); color: var(--bg); border-color: var(--ink); }
 .scale-empty { text-align: center; color: var(--ink-faint); }
 
-/* Scales page: the chord panel sits under the Scale controls. */
-.chord-panel .controls:first-child { margin-top: 0; }
+/* Scales page: the chord builder sits under the Scale controls in the rail. */
+.chord-panel { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--border); }
 .chord-panel .controls { margin-top: 14px; }
-.chord-panel .enharmonic-row:first-child { margin-top: 0; padding-top: 0; border-top: 0; }
+.rail-title { margin: 0 0 8px; font-size: 0.8rem; font-weight: 700; text-transform: uppercase; color: var(--ink-faint); }
+.view-toolbar { margin-bottom: 14px; }
+.view-toolbar .filter-panel { margin-bottom: 8px; }
+.view-toolbar .legend { margin-top: 6px; justify-content: center; gap: 6px 16px; }
 
 /* Progressions: ✎ Edit button by the song title, and the Exp chip that tops
    the structure nav. */
