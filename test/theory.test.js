@@ -202,3 +202,34 @@ test("circleEdges: chords of 3-7 notes and 12-note scales", () => {
   assert.equal(circleEdges(chromatic, CIRCLE_EDGE_GROUPS).length, 66);
   assert.equal(circleEdges([0], CIRCLE_EDGE_GROUPS).length, 0);
 });
+
+test("playback: midiToFreq anchors", () => {
+  const { midiToFreq } = loadLyre();
+  assert.equal(midiToFreq(69), 440);
+  assert.ok(Math.abs(midiToFreq(60) - 261.6256) < 0.001);
+});
+
+test("playback: chord arpeggiates low-to-high, then a block of the same notes", () => {
+  const { chordPlaybackSteps, stackedRootMidi } = loadLyre();
+  const { steps, rootMidi } = plain(chordPlaybackSteps("C", buildChord({ quality: "major", size: "7th", seventhKey: "major7" }).tones));
+  assert.equal(rootMidi, stackedRootMidi("C"));
+  assert.equal(rootMidi, 60); // root between A3 and A4 -> C4
+  assert.deepEqual(steps.slice(0, -1).map(s => s.midis), [[60], [64], [67], [71]]);
+  assert.deepEqual(steps[steps.length - 1].midis, [60, 64, 67, 71]);
+  assert.ok(steps[steps.length - 1].start > steps[steps.length - 2].start);
+});
+
+test("playback: stacked root stays between A3 and A4", () => {
+  const { stackedRootMidi } = loadLyre();
+  assert.equal(stackedRootMidi("A"), 57);
+  assert.equal(stackedRootMidi("G#"), 68);
+  assert.equal(stackedRootMidi("Bb"), 58);
+});
+
+test("playback: scale ascends one note at a time and closes on the octave", () => {
+  const { scalePlaybackSteps } = loadLyre();
+  const { steps, rootMidi } = plain(scalePlaybackSteps("D", buildScale("major").tones));
+  assert.equal(rootMidi, 62);
+  assert.deepEqual(steps.map(s => s.midis[0] - rootMidi), [0, 2, 4, 5, 7, 9, 11, 12]);
+  assert.ok(steps.every(s => s.midis.length === 1));
+});

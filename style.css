@@ -1369,6 +1369,9 @@ svg {
   font-size: 1.15rem;
 }
 
+/* Key/fret currently sounding during the Instrument panel's Play. */
+svg .lit { filter: brightness(1.4); stroke: #ff9f1c; stroke-width: 5; }
+
 /* Sound picker (next to the instrument): quiet, one small select. */
 .sound-row { margin: 4px 0 8px; font-size: 0.85rem; color: var(--muted, inherit); text-align: center; }
 .sound-row select { font: inherit; margin-left: 4px; }

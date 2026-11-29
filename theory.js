@@ -597,6 +597,45 @@ function romanNumeral(scaleRootName, chordRootName, quality) {
   return numeral;
 }
 
+// ---------- Playback note sequences (Instrument panel's Play button) ----------
+// Pure: which MIDI notes sound, and when. Times are seconds at normal speed;
+// the player divides by a speed factor. Kept apart from the Web Audio code
+// (views.js) so it can be tested without a browser.
+function midiToFreq(midi) {
+  return 440 * Math.pow(2, (midi - 69) / 12);
+}
+
+// Root MIDI of the Progressions page's stacked piano: the root sits between
+// A3 (57) and A4 (69), whichever key matches its pitch class. renderPianoStacked
+// and chordPlaybackSteps share this so what's heard is what's drawn.
+function stackedRootMidi(rootName) {
+  const info = noteInfoFromName(rootName);
+  return 57 + ((pitchClassOf(info.letter, info.acc) - 9 + 12) % 12);
+}
+
+// Chord: each tone on its own, low to high, then all together as a block.
+function chordPlaybackSteps(rootName, tones) {
+  const rootMidi = stackedRootMidi(rootName);
+  const midis = tones.map(t => rootMidi + t.interval).sort((a, b) => a - b);
+  const arpGap = 0.5, arpLen = 0.85, blockLen = 2.2;
+  const steps = midis.map((m, i) => ({ start: i * arpGap, dur: arpLen, midis: [m] }));
+  const blockStart = midis.length * arpGap + 0.2;
+  steps.push({ start: blockStart, dur: blockLen, midis: midis.slice() });
+  return { rootMidi, steps, total: blockStart + blockLen + 0.2 };
+}
+
+// Scale: the shown tones ascending, one at a time, closing on the octave.
+// Root sits at C4..B4 (60 + pitch class), matching the Scales page's audio.
+function scalePlaybackSteps(rootName, tones) {
+  const info = noteInfoFromName(rootName);
+  const rootMidi = 60 + pitchClassOf(info.letter, info.acc);
+  const offsets = tones.map(t => t.interval).sort((a, b) => a - b);
+  if (offsets.length && offsets[offsets.length - 1] < 12) offsets.push(12);
+  const gap = 0.4, len = 0.6;
+  const steps = offsets.map((o, i) => ({ start: i * gap, dur: len, midis: [rootMidi + o] }));
+  return { rootMidi, steps, total: offsets.length * gap + 0.4 };
+}
+
 // ---- Timbres (pure parameter tables; views.js turns them into Web Audio) ----
 // Each timbre is a stack of sine partials (ratio to the fundamental, relative
 // amplitude, decay time constant in seconds at middle C), so a piano's bright
