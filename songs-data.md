@@ -52,9 +52,15 @@ Outro:
 Cmaj7 [2x]
 
 Ode to Joy:
-- [E4,G4]@1.1 [E,G] [F,A] [G,B] | [G,B] [F,A] [E,G] [D,F]
-- C4@1.1 B3 A G | F E D G
-- [C] | [G]
+-[Notes] [E4,G4]@1.1 [E,G] [F,A] [G,B] | [G,B] [F,A] [E,G] [D,F]
+-[Notes] C4@1.1 B3 A G | F E D G
+-[Chords] C | G
+
+Auto Chords:
+-[Rhythm] (@1 @3) | (@1 @3)
+-[Notes] [E4,G4] [F4,A4] [E4,G4] [D4,F4,B4]
+-[Notes] C4 D4 C3 G3
+-[Chords] auto
 
 Montuno:
 Key: Cm

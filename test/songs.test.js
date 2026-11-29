@@ -378,3 +378,94 @@ test("transposeSong moves the saved scale roots with the chords", () => {
   const out = transposeSong(song, 2, false);
   assert.deepEqual(plain(out.scales), [{ root: "D", scale: "dorian" }, { root: "A", scale: "altered" }]);
 });
+
+// ---- Notation line tags: [Notes] / [Chords] / [Rhythm], "[Chords] auto" ----
+const blockOf = body => parseSongText(`Title: T\nBeats: 4\n\nBlk:\n${body}\n`);
+const labels = voice => Array.from(voice.filter(e => e.chordSymbol).map(e => `${e.pos}:${e.chordSymbol.root}`));
+
+test("[Chords] takes bare chord names, same events as the bracketed form", () => {
+  const tagged = blockOf("-[Chords] C | G@3").notationBlocks[0].voices[0];
+  assert.deepEqual(labels(tagged), ["0:C", "24:G"]);
+  assert.ok(tagged.every(e => e.chordSymbol), "label-only voice: no filler rests");
+  const bracketed = blockOf("- [C] | [G]@3").notationBlocks[0].voices[0];
+  assert.deepEqual(labels(bracketed), ["0:C", "24:G"]);
+});
+
+test("[Chords] accepts minor/7th/sharp names and a dash-minor like C-7", () => {
+  const v = blockOf("-[Chords] Am7 F#m | C-7").notationBlocks[0].voices[0];
+  assert.deepEqual(labels(v), ["0:A", "4:F#", "16:C"]);
+});
+
+test("[Notes] is optional and changes nothing", () => {
+  const a = blockOf("-[Notes] C4@1.1 B3 A G | F E D G").notationBlocks[0].voices;
+  const b = blockOf("- C4@1.1 B3 A G | F E D G").notationBlocks[0].voices;
+  assert.deepEqual(plain(a), plain(b));
+});
+
+test("tags are case-insensitive and need no space before the line", () => {
+  const v = blockOf("-[chords]C | G").notationBlocks[0].voices[0];
+  assert.deepEqual(labels(v), ["0:C", "16:G"]);
+});
+
+test("a bad chord name under [Chords] is an error", () => {
+  assert.ok(blockOf("-[Chords] Hx | G").error);
+});
+
+test("[Rhythm] is shared by every pitch line below it", () => {
+  const song = blockOf("-[Rhythm] (@1 @2 @3) | (@1 @3)\n-[Notes] C4 E4 G4 C5 E4\n- E4 G4 B4 E5 G4");
+  const [v1, v2] = song.notationBlocks[0].voices;
+  assert.deepEqual(plain(v1.filter(e => e.pitches).map(e => e.pos)), [0, 4, 8, 16, 24]);
+  assert.deepEqual(plain(v2.filter(e => e.pitches).map(e => e.pos)), [0, 4, 8, 16, 24]);
+});
+
+test("[Rhythm] pin/pitch count mismatch is reported", () => {
+  assert.match(blockOf("-[Rhythm] @1 @2\n-[Notes] C4 D4 E4").error, /rhythm line/i);
+});
+
+test("a [Rhythm] line with pitches in it is rejected", () => {
+  assert.ok(blockOf("-[Rhythm] C4@1\n- C4 D4").error);
+});
+
+test("legacy untagged rhythm line + pitch line pair still zips (only the next line)", () => {
+  const song = blockOf("- (@1 @2) | (@1)\n- C4 D4 E4\n- G4@1");
+  const voices = song.notationBlocks[0].voices;
+  assert.equal(voices.length, 2);
+  assert.deepEqual(plain(voices[0].filter(e => e.pitches).map(e => e.pos)), [0, 4, 16]);
+});
+
+test("[Chords] auto names chords from the stacked notes, on change only", () => {
+  const song = blockOf("-[Notes] [C4,E4,G4]@1 [C4,E4,G4]@3 | [D4,F4,A4]@1\n-[Chords] auto");
+  const auto = song.notationBlocks[0].voices[1];
+  assert.deepEqual(labels(auto), ["0:C", "16:D"]);
+  assert.equal(auto[0].chordSymbol.chord.quality, "major");
+  assert.equal(auto[1].chordSymbol.chord.quality, "minor");
+});
+
+test("[Chords] auto combines the notes of several voices", () => {
+  const song = blockOf("-[Notes] C4@1 D4@3\n-[Notes] E4@1 F4@3\n-[Notes] G3@1 A3@3\n-[Chords] auto");
+  const auto = song.notationBlocks[0].voices[3];
+  assert.deepEqual(labels(auto), ["0:C", "8:D"]);
+  assert.equal(auto[1].chordSymbol.chord.quality, "minor");
+});
+
+test("[Chords] auto with a 7th chord and an inversion", () => {
+  const song = blockOf("-[Notes] [E3,G3,C4]@1 [B3,D4,F4,G4]@3\n-[Chords] auto");
+  const auto = song.notationBlocks[0].voices[1];
+  assert.deepEqual(labels(auto), ["0:C", "8:G"]); // C/E -> C; G7/B -> G7
+  assert.equal(auto[1].chordSymbol.chord.size, "7th");
+});
+
+test("[Chords] auto with nothing recognisable is a clear error", () => {
+  assert.match(blockOf("-[Notes] C4@1 D4@2\n-[Chords] auto").error, /auto/);
+});
+
+test("auto chords follow transposition", () => {
+  const song = blockOf("-[Notes] [C4,E4,G4]@1\n-[Chords] auto");
+  const up = transposeSong(song, 2, true).notationBlocks[0].voices[1];
+  assert.equal(up[0].chordSymbol.root, "D");
+});
+
+test("MusicXML import output (untagged) is unaffected by tags", () => {
+  const out = blockOf("- [C4,E4]@1 G4@2 r@3 C5@4\n- [C]@1");
+  assert.ok(!out.error);
+});

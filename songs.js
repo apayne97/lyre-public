@@ -443,7 +443,7 @@ function parseMelodyVoiceLine(line, beatsPerMeasure) {
       const chunkLegato = (inLegato || legatoStart) && !legatoEnd;
       if (legatoStart) inLegato = true;
 
-      const parts = chunk.split("-").filter(Boolean);
+      const parts = chunk.split(/-(?![^\[\]]*\])/).filter(Boolean); // not a "-" inside "[...]" — "[C-7]" is a chord, not a chain
       for (let i = 0; i < parts.length; i++) {
         const parsed = parseMelodyChainLink(parts[i]);
         if (parsed.error) return { error: parsed.error };
@@ -706,6 +706,91 @@ function mergeRhythmAndPitchLines(rhythmTokens, pitchTokens) {
   return { text: out.join(" ") };
 }
 
+// ---- Line tags: "-[Notes]", "-[Chords]", "-[Rhythm]" ----
+// A notation voice line may start with an explicit tag saying what kind of
+// line it is (always optional for notes — untagged lines behave exactly as
+// they always have; REQUIRED only for a chord line written without
+// brackets):
+//   -[Notes]  C4@1.1 B3 A G | F E D G     (the same as an untagged line)
+//   -[Chords] C | G                       (bare chord names, no "[...]")
+//   -[Chords] auto                        (names the chords for you — below)
+//   -[Rhythm] (@1.1 @2.1 @2.3) | ...      (see below)
+// No chord is named Notes/Chords/Rhythm, so a tag can't be confused with a
+// real "[C]"-style chord token.
+const LINE_TAG_RE = /^\[(notes|chords|rhythm)\]\s*/i;
+function splitLineTag(text) {
+  const m = LINE_TAG_RE.exec(text);
+  return m ? { tag: m[1].toLowerCase(), text: text.slice(m[0].length).trim() } : { tag: null, text };
+}
+
+// "C | Am7@3 G" -> "[C] | [Am7]@3 [G]" — wraps each bare chord name in the
+// brackets parseMelodyChainLink already reads as a chord symbol, so a
+// tagged chord line is sugar over the bracketed form, not a second parser.
+function bracketChordTokens(text) {
+  return text.split(/\s+/).filter(Boolean).map(tok => {
+    if (tok === "|" || tok.startsWith("[")) return tok;
+    const m = /^(.*?)(@\d+(?:\.\d+)?)?$/.exec(tok);
+    return `[${m[1]}]${m[2] || ""}`;
+  }).join(" ");
+}
+
+// "[Chords] auto": works out the chord names from the notes of the OTHER
+// voices in the block. At every moment a note starts, whatever pitches
+// are sounding across all voices are matched against the triad/7th shapes
+// below (root position or any inversion — the bass note breaks ties, e.g.
+// C6 vs Am7); a new label is emitted when the recognised chord differs
+// from the last one. Moments that match no shape (fewer than 3 different
+// notes, or an unusual stack) emit nothing — no wrong guess. Returns the
+// same chord-symbol events a hand-written chord line would.
+const AUTO_CHORD_SHAPES = ["", "m", "dim", "aug", "sus2", "sus4", "7", "maj7", "m7", "mmaj7", "ø7", "dim7"];
+let autoChordTemplates = null;
+function autoChordTemplatesList() {
+  if (!autoChordTemplates) {
+    autoChordTemplates = AUTO_CHORD_SHAPES.map(suffix => {
+      const parsed = parseChordSymbol("C" + suffix);
+      const pcs = new Set(buildChord(parsed.chord).tones.map(t => t.interval % 12));
+      return { chord: parsed.chord, pcs };
+    });
+  }
+  return autoChordTemplates;
+}
+function identifyChordFromPitches(pitches) {
+  const pcOf = p => pitchClassOf(p.letter, p.acc);
+  const sounding = new Set(pitches.map(pcOf));
+  if (sounding.size < 3) return null;
+  const bass = pitches.reduce((lo, p) => (midiFromPitch(p.letter, p.acc, p.octave) < midiFromPitch(lo.letter, lo.acc, lo.octave) ? p : lo));
+  let best = null;
+  for (const t of autoChordTemplatesList()) {
+    if (t.pcs.size !== sounding.size) continue;
+    for (const rootPc of sounding) {
+      if (![...t.pcs].every(i => sounding.has((rootPc + i) % 12))) continue;
+      const score = rootPc === pcOf(bass) ? 0 : 1; // prefer the bass as root; else first template wins
+      if (!best || score < best.score) best = { score, rootPc, chord: t.chord };
+    }
+  }
+  if (!best) return null;
+  const spelled = pitches.find(p => pcOf(p) === best.rootPc); // keep the notes' own spelling (Eb stays Eb)
+  return { root: spelled.letter + (spelled.acc === 1 ? "#" : spelled.acc === -1 ? "b" : ""), chord: best.chord };
+}
+function autoChordVoice(voices) {
+  const pitched = voices.filter(v => v && v.some(ev => ev.pitches));
+  const onsets = [...new Set(pitched.flatMap(v => v.filter(ev => ev.pitches).map(ev => ev.pos)))].sort((a, b) => a - b);
+  const end = Math.max(0, ...pitched.flatMap(v => v.map(ev => ev.pos + ev.dur)));
+  const events = [];
+  let lastName = null;
+  for (const t of onsets) {
+    const sounding = pitched.flatMap(v => v.filter(ev => ev.pitches && ev.pos <= t && t < ev.pos + ev.dur).flatMap(ev => ev.pitches));
+    const id = identifyChordFromPitches(sounding);
+    if (!id) continue;
+    const name = id.root + JSON.stringify(id.chord);
+    if (name === lastName) continue;
+    lastName = name;
+    events.push({ pos: t, dur: 0, chordSymbol: { root: id.root, chord: id.chord } });
+  }
+  events.forEach((ev, i) => { ev.dur = (i + 1 < events.length ? events[i + 1].pos : end) - ev.pos; });
+  return events;
+}
+
 // A section's chart lines -> rows, each `{ measures, lyrics, repeatCount }`
 // — lyrics is `{ text, variant }[]`, variant null unless tagged (see
 // LYRIC_VARIANT_RE above). Bar lines (containing "|", or a bare "N.C.")
@@ -859,23 +944,51 @@ function parseSongSections(text, beatsPerMeasure) {
       continue;
     }
     if (s.lines.every(l => l.startsWith("-"))) {
-      const rawContents = s.lines.map(l => l.slice(1).trim());
-      // Fold any rhythm-line + pitch-line pair into one fused line before
-      // anything else looks at these — see isRhythmOnlyLine above.
-      const contents = [];
-      for (let i = 0; i < rawContents.length; i++) {
-        const curTokens = rawContents[i].split(/\s+/).filter(Boolean);
-        const nextTokens = i + 1 < rawContents.length ? rawContents[i + 1].split(/\s+/).filter(Boolean) : null;
-        if (nextTokens && isRhythmOnlyLine(curTokens) && isPitchOnlyLine(nextTokens)) {
-          const merged = mergeRhythmAndPitchLines(curTokens, nextTokens);
+      // Fold rhythm lines into pitch lines, resolve line tags, and mark
+      // "[Chords] auto" lines for later — all before anything else looks at
+      // these (see isRhythmOnlyLine above and "Line tags" below it).
+      //   - an untagged rhythm-only line + the untagged pitch-only line right
+      //     after it zip together (the original two-line form), and
+      //   - a "[Rhythm]" line stays in force for EVERY pitch-only line below
+      //     it, until the next "[Rhythm]" line (one rhythm, several voices).
+      const tagged = s.lines.map(l => splitLineTag(l.slice(1).trim()));
+      const items = []; // { text, auto? }
+      let stickyRhythm = null;
+      for (let i = 0; i < tagged.length; i++) {
+        const { tag, text } = tagged[i];
+        const tokens = text.split(/\s+/).filter(Boolean);
+        if (tag === "rhythm") {
+          if (!isRhythmOnlyLine(tokens)) return { error: `Notation block "${s.name}": a [Rhythm] line must be only position pins like "(@1.1 @2.1) | @1" — no pitches.` };
+          stickyRhythm = tokens;
+          continue;
+        }
+        if (tag === "chords") {
+          if (tokens.length === 1 && tokens[0].toLowerCase() === "auto") items.push({ text: "", auto: true });
+          else items.push({ text: bracketChordTokens(text), chords: true });
+          continue;
+        }
+        if (stickyRhythm && isPitchOnlyLine(tokens)) {
+          const merged = mergeRhythmAndPitchLines(stickyRhythm, tokens);
           if (merged.error) return { error: `Notation block "${s.name}": ${merged.error}` };
-          contents.push(merged.text);
+          items.push({ text: merged.text });
+          continue;
+        }
+        const next = i + 1 < tagged.length ? tagged[i + 1] : null;
+        const nextTokens = next && (next.tag === null || next.tag === "notes") ? next.text.split(/\s+/).filter(Boolean) : null;
+        if (!tag && nextTokens && isRhythmOnlyLine(tokens) && isPitchOnlyLine(nextTokens)) {
+          const merged = mergeRhythmAndPitchLines(tokens, nextTokens);
+          if (merged.error) return { error: `Notation block "${s.name}": ${merged.error}` };
+          items.push({ text: merged.text });
           i++; // consumed the pitch line too
         } else {
-          contents.push(rawContents[i]);
+          items.push({ text });
         }
       }
-      const isPerc = contents.map(l => l.split(/\s+/).every(isPercussionToken));
+      const contents = items.map(it => it.text);
+      const isPerc = items.map(it => !it.auto && !it.chords && it.text.split(/\s+/).every(isPercussionToken));
+      if (items.some(it => it.auto || it.chords) && isPerc.some(Boolean)) {
+        return { error: `Notation block "${s.name}" mixes percussion hits and chord lines — keep each block one or the other.` };
+      }
       if (isPerc.some(Boolean) && !isPerc.every(Boolean)) {
         return { error: `Notation block "${s.name}" mixes percussion hits and melody notes — keep each block one or the other.` };
       }
@@ -890,10 +1003,19 @@ function parseSongSections(text, beatsPerMeasure) {
         keySignature = parsedKey.count;
       }
       const voices = [];
-      for (const l of contents) {
+      for (let vi = 0; vi < items.length; vi++) {
+        if (items[vi].auto) { voices.push(null); continue; } // filled in below, once the other voices exist
+        const l = contents[vi];
         const result = percussion ? parsePercussionVoiceLine(l, beatsPerMeasure) : parseMelodyVoiceLine(l, beatsPerMeasure);
         if (result.error) return { error: result.error };
-        voices.push(result.events);
+        // A tagged chord line is a row of labels, not timed music: drop the
+        // filler rests so the renderer treats it as a chord-label voice.
+        voices.push(items[vi].chords ? result.events.filter(ev => ev.chordSymbol) : result.events);
+      }
+      if (items.some(it => it.auto)) {
+        const auto = autoChordVoice(voices);
+        if (auto.length === 0) return { error: `Notation block "${s.name}": [Chords] auto found no chord in the notes (it needs 3+ different notes sounding together, as a triad or 7th).` };
+        items.forEach((it, vi) => { if (it.auto) voices[vi] = auto; });
       }
       notationBlocks.push({ name: s.name, percussion, keySignature, voices });
       continue;
