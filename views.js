@@ -241,16 +241,14 @@ function mountRootPicker(selectEl, { title = "Root" } = {}) {
   btn.id = `${selectEl.id}Picker`;
   btn.setAttribute("aria-label", title);
   btn.setAttribute("aria-haspopup", "dialog");
-  const main = document.createElement("span");
-  main.className = "picker-value-main";
-  const icon = document.createElement("span");
-  icon.className = "picker-edit-icon";
-  icon.innerHTML = WHEEL_ICON_SVG;
-  btn.append(main, icon);
   selectEl.after(btn);
   selectEl.classList.add("hidden");
 
-  const refresh = () => { main.textContent = selectEl.value; };
+  const refresh = () => {
+    const name = selectEl.value;
+    btn.innerHTML = wheelSvg(44, wheelPitchClass(name), name.replace("#", "\u266F").replace(/^([A-G])b$/, "$1\u266D"));
+    btn.title = `${title}: ${name}`;
+  };
   const proto = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value");
   Object.defineProperty(selectEl, "value", {
     configurable: true,
@@ -277,7 +275,26 @@ function mountRootPicker(selectEl, { title = "Root" } = {}) {
 // ---------- Chord picker buttons ----------
 // One small glyph for every picker that opens a circle (root pickers here,
 // the transpose key on Progressions); the pencil is kept for Edit only.
-const WHEEL_ICON_SVG = '<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" aria-hidden="true"><circle cx="8" cy="8" r="6.2" stroke-width="2.4" pathLength="8" stroke-dasharray="0.8 0.2"/><circle cx="8" cy="8" r="3.1" stroke-width="1.8" pathLength="8" stroke-dasharray="0.8 0.2" transform="rotate(22.5 8 8)"/></svg>';
+// Shape of every wheel picker: a ring of 12 wedges (one per note, C at the
+// top) with the current note's wedge pulled outward; `text` (the note name)
+// sits in the middle. Takes the pitch class and an optional label.
+function wheelSvg(px, pc, text = "") {
+  const sector = (r0, r1, a0, a1) => {
+    const p = (r, a) => { const t = (a - 90) * Math.PI / 180; return `${(r * Math.cos(t)).toFixed(2)} ${(r * Math.sin(t)).toFixed(2)}`; };
+    return `M${p(r1, a0)}A${r1} ${r1} 0 0 1 ${p(r1, a1)}L${p(r0, a1)}A${r0} ${r0} 0 0 0 ${p(r0, a0)}Z`;
+  };
+  let paths = "";
+  for (let i = 0; i < 12; i++) {
+    const a0 = i * 30 + 3, a1 = (i + 1) * 30 - 3;
+    let tr = "";
+    if (i === pc) { const m = (a0 + a1) / 2 * Math.PI / 180; tr = ` transform="translate(${(7 * Math.sin(m)).toFixed(2)} ${(-7 * Math.cos(m)).toFixed(2)})"`; }
+    paths += `<path d="${sector(22, 38, a0, a1)}"${tr}/>`;
+  }
+  const size = text.length > 2 ? 15 : text.length > 1 ? 19 : 24;
+  const label = text ? `<text x="0" y="${text.length > 2 ? 4.5 : 5.5}" text-anchor="middle" font-size="${size}" font-weight="800" style="font-family:inherit">${text}</text>` : "";
+  return `<svg viewBox="-50 -50 100 100" width="${px}" height="${px}" style="width:${px}px;height:${px}px" fill="currentColor" aria-hidden="true">${paths}${label}</svg>`;
+}
+function wheelPitchClass(name) { const i = noteInfoFromName(name); return pitchClassOf(i.letter, i.acc); }
 
 // Replaces the chord builder's dropdowns with buttons (quality 2x2, a
 // size x sharp/flat grid, a 7th-type row). The original <select>s stay in

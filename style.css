@@ -1444,3 +1444,7 @@ svg .lit { filter: brightness(1.4); stroke: #ff9f1c; stroke-width: 5; }
 .sw-target:hover .sw-target-dot, .sw-target:focus .sw-target-dot { stroke-width: 2.5; }
 .sub-seg { display: flex; gap: 2px; justify-content: center; margin-top: 2px; }
 .sub-seg .cb-btn { font-size: 0.68rem; padding: 0 6px; }
+/* Wheel pickers: the button is the wheel, the note name sits in its centre. */
+.root-picker-btn { padding: 0; border: none; margin-top: 2px; border-radius: 50%; color: var(--ink); }
+.root-picker-btn svg { display: block; }
+.picker-edit-icon.picker-wheel { width: 28px; height: 28px; border: none; color: var(--ink); }

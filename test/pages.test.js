@@ -106,7 +106,7 @@ test("wheel pickers share one wheel icon; the pencil stays for Edit", () => {
   const prog = read("progressions.html"), views = read("views.js");
   const key = prog.slice(prog.indexOf('id="keyPickerBtn"'), prog.indexOf('id="transposeKey"'));
   assert.ok(!key.includes("&#9998;"), "key picker does not use the pencil");
-  assert.ok(key.includes("<circle"), "key picker shows the wheel glyph");
-  assert.ok(views.includes("WHEEL_ICON_SVG") && !/icon\.innerHTML = "&#9998;"/.test(views), "root pickers use the wheel glyph");
+  assert.ok(key.includes("keyPickerWheel"), "key picker shows the wheel");
+  assert.ok(views.includes("function wheelSvg(") && !/icon\.innerHTML = "&#9998;"/.test(views), "root pickers use the wheel glyph");
   assert.ok(prog.includes('id="editSongBtn"') && prog.slice(prog.indexOf('id="editSongBtn"')).includes("&#9998; Edit"));
 });
