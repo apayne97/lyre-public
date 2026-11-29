@@ -1629,12 +1629,12 @@ function startPanelPlay() {
   if (scalesMode) {
     if (!shownScale) return;
     plan = scalePlaybackSteps(shownScale.root, shownScale.tones);
-    light = midis => setLit("scalePiano", "data-offset", midis && midis.map(m => m - plan.rootMidi));
+    light = midis => setLit("scalePiano", "data-note-offset", midis && midis.map(m => m - plan.rootMidi));
   } else {
     if (!currentChord) return;
     plan = chordPlaybackSteps(currentChord.root, buildChord(currentChord.chord).tones);
     light = document.getElementById("instrument").value === "piano"
-      ? midis => setLit("piano", "data-midi", midis)
+      ? midis => setLit("piano", "data-note-midi", midis)
       : midis => setLit("fret", "data-pc", midis && midis.map(m => m % 12));
   }
   if (loop && loop.isPlaying()) document.getElementById("playBtn").click(); // one sound at a time
