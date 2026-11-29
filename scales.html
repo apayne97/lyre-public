@@ -123,6 +123,14 @@
             <option value="notation">Notation</option>
           </select>
         </label>
+        <div class="legend hidden" id="intervalLegendBar">
+          <span><span class="swatch" style="background:var(--major)"></span>Major 3rd / ♭6th</span>
+          <span><span class="swatch" style="background:var(--minor)"></span>Minor 3rd / 6th</span>
+          <span><span class="swatch" style="background:var(--fifth)"></span>4th / 5th</span>
+          <span><span class="swatch" style="background:var(--half)"></span>Half Step / 7th</span>
+          <span><span class="swatch" style="background:var(--whole)"></span>Whole Step / ♭7th</span>
+          <span><span class="swatch" style="background:var(--tritone)"></span>Tritone</span>
+        </div>
         <div class="hidden">
           <input type="checkbox" id="showCircle" checked>
           <input type="checkbox" id="showInstrument" checked>
@@ -265,6 +273,9 @@ function render() {
   document.getElementById("playBtn").classList.toggle("hidden", !flags.scale);
   document.getElementById("scaleControls").classList.toggle("hidden", !flags.scale);
   document.getElementById("scaleName").classList.toggle("hidden", !flags.scale);
+  // Chord mode colours the instrument / notation marks by interval, so the
+  // interval legend follows them there (the circle always has its own).
+  document.getElementById("intervalLegendBar").classList.toggle("hidden", !(mode === "chord" && document.getElementById("viewSelect").value !== "circle"));
   if (flags.chord) {
     const chordRootName = document.getElementById("chordRoot").value;
     const chordRootInfo = noteInfoFromName(chordRootName);
@@ -286,11 +297,12 @@ function render() {
       overlayView = buildOverlayView(rootName, tones, chordRootName, chord.tones);
       chordNameEl.textContent = `${chordRootName}${chord.symbol}`;
     } else {
-      // Chord by itself: the circle is the plain chord circle, and the
-      // instrument / notation marks are coloured by interval (each tone by
-      // its step from the previous one, root dark), the same colours as the
-      // circle's lines and legend.
-      renderCircle(chordToneIdx, enabledGroups, wrap, undefined, undefined, undefined, chord.tones);
+      // Chord by itself: the circle keeps pink chord dots (an empty
+      // background set puts it in marker mode), while the instrument /
+      // notation marks are coloured by interval (each tone by its step from
+      // the previous one, root dark), the same colours as the circle's lines
+      // and the interval legend.
+      renderCircle(chordToneIdx, enabledGroups, wrap, [], [], undefined, chord.tones);
       chordView = {
         rootName: chordRootName, tones: chord.tones, toneIdx: chordToneIdx,
         styles: chord.tones.map((t, i) => ({ ...OVERLAY_STYLES.chord, fill: toneColor(chordToneIdx, i) })),
