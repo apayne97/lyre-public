@@ -1,0 +1,16 @@
+<!doctype html><meta charset="utf-8"><title>ADR 0009 mockup A — inline |: :| signs</title>
+<style>body{font:15px/1.5 system-ui;margin:24px;max-width:900px;color:#222}pre{background:#f4f1ea;padding:12px;border-radius:6px;font-size:14px}h2{margin-top:28px}.p{color:#555}</style>
+<h1>Option A — inline repeat signs (<code>|:</code> <code>:|</code>)</h1>
+<p class="p">One block, one shared repeat structure. Signs are written in the voice lines; notes are listed once per <b>written</b> bar.</p>
+<pre>Riff:
+-[Key] C
+-[Chords] |: C | G :|x3 | C
+-[Rhythm] |: (@1 @2 @3 @4) | (@1 @2 @3 @4) :|x3 | (@1 @3)
+-[Notes] C4 D4 E4 F4 G4 F4 E4 D4 C4 G4</pre>
+<h2>What is drawn (written bars once, dots barlines, ×N when not the default 2)</h2>
+<div id="s"></div>
+<h2>What Play does</h2>
+<p><b>Plays as:</b> bars 1 2 &nbsp;1 2 &nbsp;1 2 &nbsp;3 &nbsp;(7 bars, then stops). Stored as <code>block.repeats = [{from:0, to:2, times:3}]</code>; the voices keep their written events.</p>
+<script src="mock-lib.js"></script>
+<script>drawMock(document.getElementById("s"), {style:"A", repeats:[{from:0,to:2,times:3}],
+ bars:[{chord:"C",notes:[-2,-1,0,1]},{chord:"G",notes:[2,1,0,-1]},{chord:"C",notes:[-2,2]}]});</script>
