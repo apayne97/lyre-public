@@ -1,0 +1,11 @@
+# One-shot job run by lyre-dev-update.timer: fast-forward ~/lyre-dev to the
+# latest origin/dev. --ff-only so a diverged clone fails loudly instead of
+# creating merge commits (check: journalctl --user -u lyre-dev-update.service).
+
+[Unit]
+Description=update lyre dev checkout from origin/dev
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/lyre-dev
+ExecStart=/usr/bin/git pull --ff-only --quiet origin dev

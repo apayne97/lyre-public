@@ -1,0 +1,22 @@
+# systemd user unit for an always-on *dev* copy of lyre (tracks the `dev` branch).
+# See deploy/README.md for the full setup; the auto-update half is
+# lyre-dev-update.service + lyre-dev-update.timer.
+#
+# Runs from a dedicated clone at ~/lyre-dev (never the same folder as a
+# production/personal copy). devserver.py serves files from disk with no
+# caching, so a `git pull` is picked up without restarting this unit.
+
+[Unit]
+Description=lyre dev server (dev branch)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/lyre-dev
+ExecStart=/usr/bin/python3 devserver.py 8934
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=default.target
