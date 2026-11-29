@@ -49,7 +49,7 @@ origins** on the OAuth client in the Google Cloud console. Plain
 
 ## Notes
 
-- "Add your own" saves on this site write `~/lyre-dev/songs-data.md` on edoras
+- "Add your own" saves on this site write `~/lyre-dev/songs-data.txt` on edoras
   (gitignored, so it never blocks the fast-forward pull).
 - If someone edits files in `~/lyre-dev` by hand, the pull may start failing;
   keep the clone clean.

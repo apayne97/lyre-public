@@ -179,10 +179,10 @@ test("every built-in song (tutorial + seed progressions) parses cleanly, chart a
   }
 });
 
-test("songs-data.md (real saved content, incl. Cuban Son's rhythm/pitch-split montuno) parses cleanly", () => {
-  const text = fs.readFileSync(path.join(__dirname, "..", "songs-data.md"), "utf8");
+test("songs-data.txt (real saved content, incl. Cuban Son's rhythm/pitch-split montuno) parses cleanly", () => {
+  const text = fs.readFileSync(path.join(__dirname, "..", "songs-data.txt"), "utf8");
   const blocks = text.split(/\n---\n/).filter(b => b.trim());
-  assert.ok(blocks.length >= 2, "expected multiple \\n---\\n-separated songs in songs-data.md");
+  assert.ok(blocks.length >= 2, "expected multiple \\n---\\n-separated songs in songs-data.txt");
   for (const block of blocks) {
     const title = (/^Title:\s*(.+)$/m.exec(block) || [, "(untitled)"])[1];
     const song = parseSongText(block);

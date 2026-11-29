@@ -1406,7 +1406,7 @@ function transposeNotationBlock(block, semitones, preferSharp) {
 // completely alone, since they're already computed dynamically from
 // whatever root gets passed to buildChord() at render/playback time, not
 // stored as their own absolute pitches. A pure view-time transform — the
-// original song object (and anything saved to songs-data.md) is never
+// original song object (and anything saved to songs-data.txt) is never
 // touched by this.
 function transposeSong(song, semitones, preferSharp) {
   if (!semitones) return song;
@@ -1446,7 +1446,7 @@ function semitonesBetween(fromKey, toKey) {
 // content for a freshly-connected EMPTY Drive file — see
 // ensureDriveFileSeeded in drive.js — which is the only thing this object
 // still feeds directly; the same text additionally lives (verbatim) as the
-// first entries in songs-data.md, which is what actually populates the
+// first entries in songs-data.txt, which is what actually populates the
 // song dropdown on load (see loadSavedSongs in progressions.html) — kept
 // here too since a brand-new Drive file has no access to that file.
 // One idiomatic key each, matching how each is usually taught.
@@ -1517,10 +1517,10 @@ C | G | A- | F [4x]`,
 };
 
 // No more hardcoded built-in songs here — the "Feature Tutorial" demo and
-// the 8 seed progressions above now live in songs-data.md (a tracked file
+// the 8 seed progressions above now live in songs-data.txt (a tracked file
 // in this repo, not gitignored — see .gitignore), loaded the exact same
 // way any saved song is: via devserver.py's /api/songs locally, or a
-// plain static fetch of songs-data.md itself when there's no server (the
+// plain static fetch of songs-data.txt itself when there's no server (the
 // live GitHub Pages deploy) — see loadSavedSongs in progressions.html.
 // That's what lets "Save & overwrite" on the tutorial actually reach this
 // repo instead of writing somewhere disconnected from it. SONG_TEXTS stays

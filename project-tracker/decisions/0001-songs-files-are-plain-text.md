@@ -22,6 +22,7 @@ Using a non-markdown type keeps Drive from treating the file as markdown.
 ## Evidence
 - PR #6 (`fe214d2`): `drive.js` creates `text/plain` files; `looksMarkdownMangled()` in `songs.js` warns on escaped content.
 - PR #7 (`0c8df5a`): pickers and upload accept `.txt` only.
+- 2026-11-29: the last `.md` holdout, the public seed file in this repo, was renamed `songs-data.md` -> `songs-data.txt` (PR link: TBD).
 
 ## Consequences
 Edit songs through Lyre, not Drive's viewer. If songs suddenly fail to parse and contain backslashes, check Drive
