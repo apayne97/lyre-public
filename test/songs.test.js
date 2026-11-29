@@ -140,7 +140,7 @@ test("a rhythm-only line + a pitch-only line zip together into one voice", () =>
   // Same shape real content uses (Cuban Son pairs its notation blocks
   // with a "Chords:" section) — a notation block alone would parse fine
   // too (see "notation-only songs parse without a chord section" below).
-  const song = parseSongText(`Title: T\nArtist: A\nBeats: 4\n\nMontuno:\n- (@1.1 @2.1) | (@3 @4)\n- [C4,E4] [D4,F4] G4 A4\n\nChords:\nC | G`);
+  const song = parseSongText(`Title: T\nArtist: A\nBeats: 4\n\nMontuno:\n-[Rhythm] (@1.1 @2.1) | (@3 @4)\n-[Notes] [C4,E4] [D4,F4] G4 A4\n\nChords:\nC | G`);
   assert.ok(!song.error, song.error);
   const voice = song.notationBlocks[0].voices[0];
   const sounding = voice.filter(e => e.pitches);
@@ -149,9 +149,9 @@ test("a rhythm-only line + a pitch-only line zip together into one voice", () =>
 });
 
 test("rhythm/pitch line pairing errors on a slot-count mismatch, either direction", () => {
-  const tooFewPitches = parseSongText(`Title: T\nArtist: A\nBeats: 4\n\nM:\n- @1 @2 @3\n- C4 D4\n\nChords:\nC`);
+  const tooFewPitches = parseSongText(`Title: T\nArtist: A\nBeats: 4\n\nM:\n-[Rhythm] @1 @2 @3\n-[Notes] C4 D4\n\nChords:\nC`);
   assert.ok(tooFewPitches.error);
-  const tooManyPitches = parseSongText(`Title: T\nArtist: A\nBeats: 4\n\nM:\n- @1 @2\n- C4 D4 E4\n\nChords:\nC`);
+  const tooManyPitches = parseSongText(`Title: T\nArtist: A\nBeats: 4\n\nM:\n-[Rhythm] @1 @2\n-[Notes] C4 D4 E4\n\nChords:\nC`);
   assert.ok(tooManyPitches.error);
 });
 
@@ -170,6 +170,7 @@ test("every built-in song (tutorial + seed progressions) parses cleanly, chart a
   for (const [key, text] of Object.entries(SONG_TEXTS)) {
     const song = parseSongText(text);
     assert.ok(!song.error, `${key}: ${song.error}`);
+    assert.deepEqual(plain(song.warnings), [], `${key}: should use the tagged notation grammar`);
     for (const block of song.notationBlocks || []) {
       for (const voice of block.voices) {
         assert.ok(Array.isArray(voice.events) || Array.isArray(voice), `${key}/${block.name}: a voice failed to parse`);
@@ -190,7 +191,7 @@ test("songs-data.md (real saved content, incl. Cuban Son's rhythm/pitch-split mo
 });
 
 test("notation-only songs parse without a chord section (no chart, just melody)", () => {
-  const song = parseSongText(`Title: T\nArtist: A\nBeats: 4\n\nMelody:\n- [C4,E4] [D4,F4] G4 A4`);
+  const song = parseSongText(`Title: T\nArtist: A\nBeats: 4\n\nMelody:\n-[Notes] [C4,E4] [D4,F4] G4 A4`);
   assert.ok(!song.error, song.error);
   assert.equal(song.sections.length, 0);
   assert.equal(song.notationBlocks.length, 1);
@@ -301,7 +302,7 @@ test("sectionAbbreviationWarnings: explicit (VI)/(VII) markers, as in an existin
 
 // Transposing a song also transposes its notation blocks (issue #8).
 const { transposeSong } = loadLyre();
-const notationSong = () => parseSongText(`Title: T\nBeats: 4\n\nVerse:\nCmaj7 | Dm7\n\nMontuno:\nKey: C\n- [Cmaj7]@1 E4@2 r@3 C4@4\n`);
+const notationSong = () => parseSongText(`Title: T\nBeats: 4\n\nVerse:\nCmaj7 | Dm7\n\nMontuno:\n-[Key] C\n-[Notes] [Cmaj7]@1 E4@2 r@3 C4@4\n`);
 const notePitches = block => block.voices[0].filter(e => e.pitches).map(e => { const p = e.pitches[0]; return `${p.letter}${p.acc === 1 ? "#" : p.acc === -1 ? "b" : ""}${p.octave}`; });
 
 test("transposeSong shifts notation-block pitches, chord labels and key signature", () => {
@@ -377,4 +378,121 @@ test("transposeSong moves the saved scale roots with the chords", () => {
   const song = parseSongText(`Title: T\nArtist: A\nScales: C dorian, G altered\n\nV:\nC-7`);
   const out = transposeSong(song, 2, false);
   assert.deepEqual(plain(out.scales), [{ root: "D", scale: "dorian" }, { root: "A", scale: "altered" }]);
+});
+
+// ---- Notation line tags: [Notes] / [Chords] / [Rhythm], "[Chords] auto" ----
+const blockOf = body => parseSongText(`Title: T\nBeats: 4\n\nBlk:\n${body}\n`);
+const labels = voice => Array.from(voice.filter(e => e.chordSymbol).map(e => `${e.pos}:${e.chordSymbol.root}`));
+
+test("[Chords] takes bare chord names, same events as the bracketed form", () => {
+  const tagged = blockOf("-[Chords] C | G@3").notationBlocks[0].voices[0];
+  assert.deepEqual(labels(tagged), ["0:C", "24:G"]);
+  assert.ok(tagged.every(e => e.chordSymbol), "label-only voice: no filler rests");
+  const bracketed = blockOf("-[Chords] [C] | [G]@3").notationBlocks[0].voices[0];
+  assert.deepEqual(labels(bracketed), ["0:C", "24:G"]);
+});
+
+test("[Chords] accepts minor/7th/sharp names and a dash-minor like C-7", () => {
+  const v = blockOf("-[Chords] Am7 F#m | C-7").notationBlocks[0].voices[0];
+  assert.deepEqual(labels(v), ["0:A", "4:F#", "16:C"]);
+});
+
+test("tags are case-insensitive and need no space before the line", () => {
+  const v = blockOf("-[chords]C | G").notationBlocks[0].voices[0];
+  assert.deepEqual(labels(v), ["0:C", "16:G"]);
+});
+
+test("a bad chord name under [Chords] is an error", () => {
+  assert.ok(blockOf("-[Chords] Hx | G").error);
+});
+
+test("[Rhythm] is shared by every pitch line below it", () => {
+  const song = blockOf("-[Rhythm] (@1 @2 @3) | (@1 @3)\n-[Notes] C4 E4 G4 C5 E4\n-[Notes] E4 G4 B4 E5 G4");
+  const [v1, v2] = song.notationBlocks[0].voices;
+  assert.deepEqual(plain(v1.filter(e => e.pitches).map(e => e.pos)), [0, 4, 8, 16, 24]);
+  assert.deepEqual(plain(v2.filter(e => e.pitches).map(e => e.pos)), [0, 4, 8, 16, 24]);
+});
+
+test("[Rhythm] pin/pitch count mismatch is reported", () => {
+  assert.match(blockOf("-[Rhythm] @1 @2\n-[Notes] C4 D4 E4").error, /rhythm line/i);
+});
+
+test("a [Rhythm] line with pitches in it is rejected", () => {
+  assert.ok(blockOf("-[Rhythm] C4@1\n-[Notes] C4 D4").error);
+});
+
+test("[Chords] auto names chords from the stacked notes, on change only", () => {
+  const song = blockOf("-[Notes] [C4,E4,G4]@1 [C4,E4,G4]@3 | [D4,F4,A4]@1\n-[Chords] auto");
+  const auto = song.notationBlocks[0].voices[1];
+  assert.deepEqual(labels(auto), ["0:C", "16:D"]);
+  assert.equal(auto[0].chordSymbol.chord.quality, "major");
+  assert.equal(auto[1].chordSymbol.chord.quality, "minor");
+});
+
+test("[Chords] auto combines the notes of several voices", () => {
+  const song = blockOf("-[Notes] C4@1 D4@3\n-[Notes] E4@1 F4@3\n-[Notes] G3@1 A3@3\n-[Chords] auto");
+  const auto = song.notationBlocks[0].voices[3];
+  assert.deepEqual(labels(auto), ["0:C", "8:D"]);
+  assert.equal(auto[1].chordSymbol.chord.quality, "minor");
+});
+
+test("[Chords] auto with a 7th chord and an inversion", () => {
+  const song = blockOf("-[Notes] [E3,G3,C4]@1 [B3,D4,F4,G4]@3\n-[Chords] auto");
+  const auto = song.notationBlocks[0].voices[1];
+  assert.deepEqual(labels(auto), ["0:C", "8:G"]); // C/E -> C; G7/B -> G7
+  assert.equal(auto[1].chordSymbol.chord.size, "7th");
+});
+
+test("[Chords] auto with nothing recognisable is a clear error", () => {
+  assert.match(blockOf("-[Notes] C4@1 D4@2\n-[Chords] auto").error, /auto/);
+});
+
+test("auto chords follow transposition", () => {
+  const song = blockOf("-[Notes] [C4,E4,G4]@1\n-[Chords] auto");
+  const up = transposeSong(song, 2, true).notationBlocks[0].voices[1];
+  assert.equal(up[0].chordSymbol.root, "D");
+});
+
+// ---- Old forms still render, but warn with what to write instead ----
+const warningsOf = text => parseSongText(`Title: T\nBeats: 4\n\nBlk:\n${text}\n`).warnings;
+
+test("fully tagged blocks produce no warnings", () => {
+  assert.deepEqual(plain(warningsOf("-[Key] C\n-[Rhythm] (@1 @3)\n-[Notes] C4 E4\n-[Chords] C")), []);
+  assert.deepEqual(plain(warningsOf("-[Perc] 1.1 2.3 4 | 2 3")), []);
+});
+
+test("an untagged notes line still renders but warns to add [Notes]", () => {
+  const song = parseSongText("Title: T\nBeats: 4\n\nBlk:\n- C4@1 D4@2\n");
+  assert.equal(song.notationBlocks[0].voices.length, 1);
+  assert.equal(song.warnings.length, 1);
+  assert.match(song.warnings[0], /"-\[Notes\] C4@1 D4@2"/);
+});
+
+test("an untagged bracketed chord line warns to use [Chords] without brackets", () => {
+  const w = warningsOf("-[Notes] C4@1\n- [C] | [G]");
+  assert.equal(w.length, 1);
+  assert.match(w[0], /-\[Chords\] C \| G/);
+});
+
+test("untagged rhythm pair and percussion line each warn with the right tag", () => {
+  assert.match(warningsOf("- (@1 @2)\n- C4 D4")[0], /\[Rhythm\]/);
+  assert.match(warningsOf("- 1.1 2.3 4")[0], /\[Perc\]/);
+});
+
+test("a standalone Key: line still works but warns to use -[Key]", () => {
+  const song = parseSongText("Title: T\nBeats: 4\n\nBlk:\nKey: Ab\n-[Notes] Ab4@1\n");
+  assert.equal(song.notationBlocks[0].keySignature, -4);
+  assert.match(song.warnings[0], /-\[Key\] Ab/);
+});
+
+test("-[Key] sets the block key signature", () => {
+  const b = blockOf("-[Key] Ab\n-[Notes] Ab4@1 C5@2").notationBlocks[0];
+  assert.equal(b.keySignature, -4);
+  assert.equal(b.voices.length, 1); // the key line is not a voice
+});
+
+test("-[Key] errors: unknown key, missing name, or set twice", () => {
+  assert.ok(blockOf("-[Key] H\n-[Notes] C4@1").error);
+  assert.ok(blockOf("-[Key]\n-[Notes] C4@1").error);
+  assert.ok(parseSongText("Title: T\nBeats: 4\n\nBlk:\nKey: C\n-[Key] G\n-[Notes] C4@1\n").error);
 });

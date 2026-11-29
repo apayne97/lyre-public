@@ -52,21 +52,27 @@ Outro:
 Cmaj7 [2x]
 
 Ode to Joy:
-- [E4,G4]@1.1 [E,G] [F,A] [G,B] | [G,B] [F,A] [E,G] [D,F]
-- C4@1.1 B3 A G | F E D G
-- [C] | [G]
+-[Notes] [E4,G4]@1.1 [E,G] [F,A] [G,B] | [G,B] [F,A] [E,G] [D,F]
+-[Notes] C4@1.1 B3 A G | F E D G
+-[Chords] C | G
+
+Auto Chords:
+-[Rhythm] (@1 @3) | (@1 @3)
+-[Notes] [E4,G4] [F4,A4] [E4,G4] [D4,F4,B4]
+-[Notes] C4 D4 C3 G3
+-[Chords] auto
 
 Montuno:
-Key: Cm
-- [G3,G4]@1 [C4,Eb4]@1.3 [Ab3,Ab4]@1.4 [C4,Eb4]@2.2 [G3,G4]@2.4 [C4,Eb4]@3.2 [Ab3,Ab4]@3.4 [Ab3,Ab4]@4 [C4,Eb4]@4.3
+-[Key] Cm
+-[Notes] [G3,G4]@1 [C4,Eb4]@1.3 [Ab3,Ab4]@1.4 [C4,Eb4]@2.2 [G3,G4]@2.4 [C4,Eb4]@3.2 [Ab3,Ab4]@3.4 [Ab3,Ab4]@4 [C4,Eb4]@4.3
 
-Key signature (add a Key: line under the name):
-Key: Ab
-- Ab4@1.1 C5 Eb5 C5 | Db5@2.1 Bb4 Ab4 Eb4 | [Ab4,C5]@3.1
-- [Ab] | [Db] | [Ab]
+Key signature (add a -[Key] line):
+-[Key] Ab
+-[Notes] Ab4@1.1 C5 Eb5 C5 | Db5@2.1 Bb4 Ab4 Eb4 | [Ab4,C5]@3.1
+-[Chords] Ab | Db | Ab
 
 Clave:
-- 1.1 2.3 4 | 2 3
+-[Perc] 1.1 2.3 4 | 2 3
 ---
 Title: Funk Vamp
 Artist: i7 - IV7 (Dorian)
@@ -143,15 +149,15 @@ Transposed Key:
 Structure: 
 
 Montuno:
-Key: Cm
-- (@1.1 @2.1 @2.3 @3.3 @4.3) | (@1.3 @2.3 @3.1 @4) | (@1.1 @2.1 @2.3 @3.3 @4.3) | (@1.3 @2.3 @3.1 @4)
-- [G3,G4] [C4,Eb4] [Ab3,Ab4] [C4,Eb4] [G3,G4] [C4,Eb4] [Ab3,Ab4] [Ab3,Ab4] [C4,Eb4] [G3,G4] [B3,D4] [F3,F4] [F#3,F#4] [G3,G4] [B3,D4] [G3,G4] B3 D4
+-[Key] Cm
+-[Rhythm] (@1.1 @2.1 @2.3 @3.3 @4.3) | (@1.3 @2.3 @3.1 @4) | (@1.1 @2.1 @2.3 @3.3 @4.3) | (@1.3 @2.3 @3.1 @4)
+-[Notes] [G3,G4] [C4,Eb4] [Ab3,Ab4] [C4,Eb4] [G3,G4] [C4,Eb4] [Ab3,Ab4] [Ab3,Ab4] [C4,Eb4] [G3,G4] [B3,D4] [F3,F4] [F#3,F#4] [G3,G4] [B3,D4] [G3,G4] B3 D4
 
 Tumbao:
-- (C4@1 F3@2.3 G3@4) | D4@2.3-C4@4
+-[Notes] (C4@1 F3@2.3 G3@4) | D4@2.3-C4@4
 
 Clave:
-- 1.1 2.3 4 | 2 3
+-[Perc] 1.1 2.3 4 | 2 3
 
 Chords:
 Cm | Cm | G7 | G7

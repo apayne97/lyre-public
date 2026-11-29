@@ -433,7 +433,7 @@ function musicXmlToNotation(root) {
   if (voiceIds.length) {
     lines.push("Melody:");
     const keyName = keyFifths === null ? null : (keyMode === "minor" ? MX_MINOR_KEYS[keyFifths] + "m" : MX_MAJOR_KEYS[keyFifths]);
-    if (keyName && keyName !== "C") lines.push(`Key: ${keyName}`);
+    if (keyName && keyName !== "C") lines.push(`-[Key] ${keyName}`);
     for (const v of voiceIds) {
       const bars = measures.map((_, mi) => {
         const segs = (voiceBars.get(v)[mi]) || [{ pos: 0, dur: barLen, pitches: null }];
@@ -441,7 +441,7 @@ function musicXmlToNotation(root) {
         toks[toks.length - 1] += "-";
         return "(" + toks.join(" ") + ")";
       });
-      lines.push("- " + bars.join(" | "));
+      lines.push("-[Notes] " + bars.join(" | "));
     }
   } else {
     W.add("nonotes", "The first part has no notes, so there is no melody block");
