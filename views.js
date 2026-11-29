@@ -277,7 +277,7 @@ function mountRootPicker(selectEl, { title = "Root" } = {}) {
 // ---------- Chord picker buttons ----------
 // One small glyph for every picker that opens a circle (root pickers here,
 // the transpose key on Progressions); the pencil is kept for Edit only.
-const WHEEL_ICON_SVG = '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="6.3"/><circle cx="8" cy="8" r="1.3" fill="currentColor" stroke="none"/><path d="M8 1.7v2.6M8 11.7v2.6M1.7 8h2.6M11.7 8h2.6"/></svg>';
+const WHEEL_ICON_SVG = '<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" aria-hidden="true"><circle cx="8" cy="8" r="6.2" stroke-width="2.4" pathLength="8" stroke-dasharray="0.8 0.2"/><circle cx="8" cy="8" r="3.1" stroke-width="1.8" pathLength="8" stroke-dasharray="0.8 0.2" transform="rotate(22.5 8 8)"/></svg>';
 
 // Replaces the chord builder's dropdowns with buttons (quality 2x2, a
 // size x sharp/flat grid, a 7th-type row). The original <select>s stay in
