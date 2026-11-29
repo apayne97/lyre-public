@@ -5,12 +5,20 @@ BPM: 90
 BeatWidth: 70
 Original Key: C
 Structure: Intro, Basics, Rhythm Tricks, New Chords, Odd Meter, Lyrics Demo, Bridge, Interlude, Bridge, Head, Solo, Head, Solo, Outro
+Notes: Playback features (not in the chart, try them here):
+  Transpose: the key menu beside the title shifts the whole chart.
+  Play / Stop: the bar above the chart plays the progression; the same button stops it.
+  Notation blocks (Ode to Joy, Auto Chords, Key signature) have their own Play/Stop.
+  "+ chords" / "only" on a notation block plays the notes with or without its chords.
+  Sound: pick a timbre (piano, e-piano, pluck, organ...) in the Instrument panel.
+  Instrument Play: plays the chord shown as an arpeggio then a block, or the scale ascending.
 
 Intro:
 (I)
 Cmaj7 | Fmaj7
 
 Basics:
+(Bas)
 Cmaj7 | Dm7 G7 | Em7 A7@3 | Dm7@1 G7@3.3
 
 Rhythm Tricks:

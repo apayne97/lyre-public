@@ -187,6 +187,7 @@ test("songs-data.md (real saved content, incl. Cuban Son's rhythm/pitch-split mo
     const title = (/^Title:\s*(.+)$/m.exec(block) || [, "(untitled)"])[1];
     const song = parseSongText(block);
     assert.ok(!song.error, `${title}: ${song.error}`);
+    assert.equal(song.warnings.length, 0, `${title}: parse warnings: ${song.warnings.join(" | ")}`);
   }
 });
 
