@@ -66,6 +66,11 @@ Montuno:
 Key: Cm
 - [G3,G4]@1 [C4,Eb4]@1.3 [Ab3,Ab4]@1.4 [C4,Eb4]@2.2 [G3,G4]@2.4 [C4,Eb4]@3.2 [Ab3,Ab4]@3.4 [Ab3,Ab4]@4 [C4,Eb4]@4.3
 
+Key signature (add a Key: line under the name):
+Key: Ab
+- Ab4@1.1 C5 Eb5 C5 | Db5@2.1 Bb4 Ab4 Eb4 | [Ab4,C5]@3.1
+- [Ab] | [Db] | [Ab]
+
 Clave:
 - 1.1 2.3 4 | 2 3
 ---
