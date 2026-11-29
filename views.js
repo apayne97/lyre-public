@@ -285,7 +285,8 @@ function wheelSvg(px, pc, text = "") {
   };
   let paths = "";
   for (let i = 0; i < 12; i++) {
-    const a0 = i * 30 + 3, a1 = (i + 1) * 30 - 3;
+    // Wedge i is centred on i * 30 degrees, so C (i = 0) points straight up.
+    const a0 = i * 30 - 12, a1 = i * 30 + 12;
     let tr = "";
     if (i === pc) { const m = (a0 + a1) / 2 * Math.PI / 180; tr = ` transform="translate(${(7 * Math.sin(m)).toFixed(2)} ${(-7 * Math.cos(m)).toFixed(2)})"`; }
     paths += `<path d="${sector(22, 38, a0, a1)}"${tr}/>`;
