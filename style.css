@@ -191,26 +191,78 @@ select optgroup {
     z-index: 20;
   }
 }
-/* Sits next to the song picker in .prog-toolbar, only shown once a Drive
-   or local file is connected (see updateStorageStatusUI) — the fast path
-   back to the public song list, instead of opening "Add your own" and
-   hunting down the right backend's Disconnect button. */
-.public-switch-btn {
-  padding: 6px 14px;
-  border: 1.5px solid var(--ocean-deep);
-  border-radius: 999px;
-  background: var(--bg-elevated);
-  color: var(--ocean-deep);
-  font-family: inherit;
-  font-size: 0.85rem;
-  font-weight: 600;
-  cursor: pointer;
+/* Song source: the chip beside the song title says which song set is active
+   (Public / My Drive / Local file) and whether it's readable right now; it
+   opens the "Song source" popover with one row per source and that source's
+   own file/connection actions. */
+.source-wrap { position: relative; }
+.source-chip {
+  display: inline-flex; align-items: center; gap: 7px; max-width: 100%;
+  padding: 5px 12px; border: 1.5px solid var(--ocean-deep); border-radius: 999px;
+  background: var(--bg-elevated); color: var(--ocean-deep);
+  font: inherit; font-size: 0.82rem; font-weight: 600; cursor: pointer;
 }
-.public-switch-btn:hover {
-  background: var(--coral-light);
-  border-color: var(--terracotta);
-  color: var(--text);
+.source-chip:hover { background: var(--coral-light); border-color: var(--terracotta); color: var(--text); }
+.source-chip.warn { border-color: #c77d00; color: #c77d00; }
+.source-chip-file { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 220px; }
+.source-chip-caret { font-size: 0.7rem; }
+.source-dot { width: 9px; height: 9px; border-radius: 50%; background: #1f9d55; flex: none; }
+.source-dot.warn { background: #c77d00; }
+.source-pop {
+  position: absolute; top: calc(100% + 6px); left: 0; z-index: 30;
+  width: 430px; max-width: calc(100vw - 24px); box-sizing: border-box;
+  background: var(--bg-elevated); color: var(--text);
+  border: 1.5px solid var(--ocean-deep); border-radius: 14px;
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.18); padding: 14px;
 }
+.source-pop-title {
+  margin-bottom: 8px; font-size: 0.75rem; font-weight: 700;
+  letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-faint);
+}
+.source-row {
+  display: flex; gap: 10px; align-items: flex-start;
+  padding: 10px; margin-bottom: 8px;
+  border: 1.5px solid var(--border); border-radius: 10px;
+}
+.source-row.selected { border-color: var(--ocean-deep); background: var(--bg); }
+.source-radio {
+  width: 16px; height: 16px; border-radius: 50%; flex: none; margin-top: 2px;
+  border: 2px solid var(--ink-faint); box-sizing: border-box;
+}
+.source-row.selected .source-radio { border-color: var(--ocean-deep); background: radial-gradient(var(--ocean-deep) 45%, transparent 50%); }
+.source-row-body { flex: 1; min-width: 0; }
+.source-row-name { font-weight: 700; font-size: 0.95rem; }
+.source-row-desc { font-size: 0.8rem; color: var(--ink-faint); margin-top: 2px; overflow-wrap: anywhere; }
+.source-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.source-actions:empty { display: none; }
+.source-folder { margin-top: 6px; }
+.src-btn {
+  padding: 4px 11px; border: 1.5px solid var(--ocean-deep); border-radius: 8px;
+  background: var(--bg-elevated); color: var(--ocean-deep);
+  font: inherit; font-size: 0.8rem; font-weight: 600; cursor: pointer; white-space: nowrap;
+}
+.src-btn.primary { background: var(--ocean-deep); color: #fff; }
+.src-btn.danger { border-color: #b00020; color: #b00020; }
+.src-btn:hover { filter: brightness(0.95); }
+.src-link, .enharmonic-row button.src-link {
+  padding: 0; border: none; background: none; color: var(--ocean-deep);
+  font: inherit; font-size: inherit; text-decoration: underline; cursor: pointer;
+}
+/* Shown under the toolbar when the remembered Drive/local file can't be read yet. */
+.song-notice {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px;
+  margin: 0 0 12px; padding: 10px 14px;
+  border: 1.5px dashed #c77d00; border-radius: 10px;
+  background: rgba(199, 125, 0, 0.1); font-size: 0.88rem;
+}
+.editor-target { font-size: 0.82rem; color: var(--ink-faint); margin-bottom: 8px; }
+.more-menu { margin-top: 8px; }
+.more-menu summary { cursor: pointer; font-size: 0.82rem; font-weight: 600; color: var(--ink-faint); width: max-content; }
+.more-menu-items { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.more-menu-items button.delete-song-btn { margin-top: 0; }
+/* The editor's shared dashed-button look would otherwise restyle these. */
+.src-link, .enharmonic-row button.src-link { text-align: left; }
+.enharmonic-row button.src-link:hover { background: none; }
 
 /* "Current value + change button" picker — the song title in the toolbar
    and the instrument name above the keyboard/fretboard both use this,
@@ -529,27 +581,6 @@ select optgroup {
   font-size: 0.78rem;
   resize: vertical;
   background: var(--bg);
-  color: var(--text);
-}
-.drive-row {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 10px;
-  margin-bottom: 12px;
-  padding-bottom: 12px;
-  border-bottom: 1px solid var(--border);
-  font-size: 0.82rem;
-}
-.drive-row #driveStatus {
-  color: var(--ink-faint);
-  flex: 1 1 auto;
-  min-width: 160px;
-}
-.drive-row button {
-  padding: 6px 12px;
-  font-size: 0.8rem;
-  white-space: nowrap;
   color: var(--text);
 }
 .song-btn-row {
