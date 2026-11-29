@@ -1496,3 +1496,17 @@ svg .lit { filter: brightness(1.4); stroke: #ff9f1c; stroke-width: 5; }
 }
 .circle-legend { flex-direction: column; align-items: flex-start; gap: 6px; margin-top: 12px; }
 .sidebar { padding: 12px; }
+
+/* Target wheel pickers (substitutions, enharmonic scales) */
+.sub-wheels { align-items: flex-start; }
+.tp { flex: 1; text-align: center; min-width: 0; }
+.tp-title { font-size: 0.68rem; font-weight: 700; text-transform: uppercase; color: var(--ink-faint); margin-bottom: 2px; }
+.tp .root-picker-btn { margin: 0 auto; align-self: center; }
+.tp-empty { opacity: 0.4; }
+.tp-list { font-size: 0.75rem; color: var(--ink-faint); margin-top: 6px; max-width: 220px; }
+.key-circle-slice.target { fill: var(--fifth); }
+.key-circle-slice.target:hover { fill: var(--coral-light); }
+.key-circle-slice.disabled { opacity: 0.3; cursor: default; }
+.key-circle-slice.disabled:hover { fill: var(--bg-hover); }
+.key-circle-label.disabled { opacity: 0.4; }
+#enharmonicPicker .tp-empty { display: none; }

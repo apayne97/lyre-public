@@ -169,7 +169,7 @@ const KEY_CIRCLE_SPELLINGS = [["C"], ["C#", "Db"], ["D"], ["D#", "Eb"], ["E"], [
 // split radially into an outer sharp half and an inner flat half (so
 // every ROOT_OPTIONS spelling is pickable); selectedKey then matches
 // either spelling.
-function buildKeyCircleSvg(selectedKey, onSelect, { dual = false } = {}) {
+function buildKeyCircleSvg(selectedKey, onSelect, { dual = false, allowed = null } = {}) {
   const size = 220, cx = size / 2, cy = size / 2, rOuter = 100, rInner = 38;
   const svgNS = "http://www.w3.org/2000/svg";
   const svg = document.createElementNS(svgNS, "svg");
@@ -188,15 +188,18 @@ function buildKeyCircleSvg(selectedKey, onSelect, { dual = false } = {}) {
 
     const path = document.createElementNS(svgNS, "path");
     path.setAttribute("d", `M ${x0i} ${y0i} L ${x0o} ${y0o} A ${r1} ${r1} 0 0 1 ${x1o} ${y1o} L ${x1i} ${y1i} A ${r0} ${r0} 0 0 0 ${x0i} ${y0i} Z`);
-    path.setAttribute("class", "key-circle-slice" + (selected ? " selected" : ""));
-    path.addEventListener("click", () => onSelect(note));
+    // `allowed` (a set of pitch classes) lights only valid targets and
+    // freezes the rest, for pickers that offer a handful of options.
+    const ok = !allowed || allowed.has(wheelPitchClass(note));
+    path.setAttribute("class", "key-circle-slice" + (selected ? " selected" : "") + (allowed ? (ok ? " target" : " disabled") : ""));
+    if (ok) path.addEventListener("click", () => onSelect(note));
     svg.appendChild(path);
 
     const [lx, ly] = pt((r0 + r1) / 2, (i * 30 - 90) * Math.PI / 180);
     const text = document.createElementNS(svgNS, "text");
     text.setAttribute("x", lx);
     text.setAttribute("y", ly);
-    text.setAttribute("class", "key-circle-label" + (selected ? " selected" : "") + (small ? " small" : ""));
+    text.setAttribute("class", "key-circle-label" + (selected ? " selected" : "") + (small ? " small" : "") + (ok ? "" : " disabled"));
     text.textContent = note;
     svg.appendChild(text);
   };
@@ -214,7 +217,7 @@ function buildKeyCircleSvg(selectedKey, onSelect, { dual = false } = {}) {
   return svg;
 }
 
-function openKeyCirclePopup({ anchorEl, selectedKey, onSelect, title = "Transpose to", dual = false }) {
+function openKeyCirclePopup({ anchorEl, selectedKey, onSelect, title = "Transpose to", dual = false, allowed = null, footer = null }) {
   closePickerPopup();
   const popup = document.createElement("div");
   popup.className = "picker-popup picker-popup-circle";
@@ -222,7 +225,8 @@ function openKeyCirclePopup({ anchorEl, selectedKey, onSelect, title = "Transpos
   titleEl.className = "picker-popup-title";
   titleEl.textContent = title;
   popup.appendChild(titleEl);
-  popup.appendChild(buildKeyCircleSvg(selectedKey, (note) => { onSelect(note); closePickerPopup(); }, { dual }));
+  popup.appendChild(buildKeyCircleSvg(selectedKey, (note) => { onSelect(note); closePickerPopup(); }, { dual, allowed }));
+  if (footer) popup.appendChild(footer);
   mountPopup(anchorEl, popup);
 }
 
@@ -389,85 +393,74 @@ function mountChordButtons(container, prefix) {
   return refresh;
 }
 
-// ---------- Substitution wheels ----------
-// One 12-position circle (chromatic, C at the top) per substitution type:
-// the chord's root is the filled dot, targets are tappable dots. `targets`
-// is [{pc, label, onPick}]. Returns the <svg>.
-function buildSubWheelSvg(rootPc, targets, name) {
-  const size = 100, c = 50, R = 38;
-  const svg = document.createElementNS(ns, "svg");
-  svg.setAttribute("viewBox", `0 0 ${size} ${size}`);
-  svg.setAttribute("class", "sub-wheel");
-  const add = (tag, attrs, parent = svg) => {
-    const el = document.createElementNS(ns, tag);
-    for (const k in attrs) el.setAttribute(k, attrs[k]);
-    parent.appendChild(el);
-    return el;
-  };
-  add("circle", { cx: c, cy: c, r: R, class: "sw-ring" });
-  for (let pc = 0; pc < 12; pc++) {
-    const a = (pc * 30 - 90) * Math.PI / 180;
-    const x = c + R * Math.cos(a), y = c + R * Math.sin(a);
-    const target = targets.find(t => t.pc === pc);
-    if (pc === rootPc) {
-      add("circle", { cx: x, cy: y, r: 7, class: "sw-root" });
-      add("text", { x, y: y + 2.8, "text-anchor": "middle", class: "sw-root-text" }).textContent = NOTE_LABELS[pc][0];
-    } else if (target) {
-      const g = add("g", { class: "sw-target", tabindex: 0, role: "button", "aria-label": `${name}: ${target.label}` });
-      add("circle", { cx: x, cy: y, r: 8, class: "sw-target-dot" }, g);
-      add("text", { x, y: y + 2.8, "text-anchor": "middle", class: "sw-target-text" }, g).textContent = NOTE_LABELS[pc][0];
-      g.addEventListener("click", target.onPick);
-      g.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); target.onPick(); } });
-    } else {
-      add("circle", { cx: x, cy: y, r: 2, class: "sw-dot" });
-    }
-  }
-  return svg;
+// ---------- Target wheel pickers ----------
+// A wheel button (the same shape as the root pickers) that opens the circle
+// with only the valid targets lit: `targets` is [{pc, label, onPick}]. Used
+// for the three chord substitutions and for enharmonic scales. `symbol` is
+// the glyph in the wheel's centre; `footer` is an optional element (the
+// Resolves-to maj/min toggle) shown under the circle.
+function makeTargetPicker({ symbol, title, caption, targets, currentName, size = 40, footer = null }) {
+  const wrap = document.createElement("div");
+  wrap.className = "tp" + (targets.length ? "" : " tp-empty");
+  const cap = document.createElement("div");
+  cap.className = "tp-title";
+  cap.textContent = caption;
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = "picker-value root-picker-btn";
+  btn.disabled = !targets.length;
+  btn.setAttribute("aria-label", `${title}: ${targets.length ? targets.map(t => t.label).join(", ") : "none"}`);
+  btn.title = targets.length ? targets.map(t => t.label).join(" · ") : `${title}: none`;
+  btn.innerHTML = wheelSvg(size, -1, symbol);
+  btn.addEventListener("click", () => {
+    const allowed = new Set(targets.map(t => t.pc));
+    const list = document.createElement("div");
+    list.className = "tp-list";
+    list.textContent = targets.map(t => t.label).join(" · ");
+    const foot = document.createElement("div");
+    foot.append(list);
+    if (footer) foot.append(footer());
+    openKeyCirclePopup({
+      anchorEl: btn, title, dual: true, selectedKey: currentName, allowed, footer: foot,
+      onSelect: (note) => { const t = targets.find(x => x.pc === wheelPitchClass(note)); if (t) t.onPick(); },
+    });
+  });
+  wrap.append(cap, btn);
+  return wrap;
 }
 
-// Fills `container` with the three wheels. `subs` is chordSubstitutions()'s
-// result; jump({pc, quality, size, seventhKey}) moves the chord builder.
-// `resolutionQuality` ("major" | "minor") and setResolutionQuality drive the
-// small toggle under the Resolves-to wheel.
-function renderSubWheels(container, rootPc, subs, jump, resolutionQuality, setResolutionQuality) {
+// Fills `container` with the three substitution pickers. `subs` is
+// chordSubstitutions()'s result; jump({pc, quality, size, seventhKey})
+// moves the chord builder. `getResQuality` / `setResQuality` hold the
+// Resolves-to major/minor choice, toggled inside that picker's popup.
+function renderSubPickers(container, rootName, subs, jump, getResQuality, setResQuality) {
   container.innerHTML = "";
-  const fig = (title, svg, caption, empty) => {
-    const f = document.createElement("figure");
-    f.className = "sub-fig" + (empty ? " sub-empty" : "");
-    const cap = document.createElement("figcaption");
-    cap.textContent = title;
-    const sub = document.createElement("div");
-    sub.className = "sub-caption";
-    sub.textContent = caption;
-    f.append(cap, svg, sub);
-    container.appendChild(f);
-    return f;
-  };
   const spell = (pc) => NOTE_LABELS[pc].join("/");
   const tri = subs.tritone.map(c => ({ pc: c.pc, label: spell(c.pc) + c.symbol, onPick: () => jump(c) }));
-  fig("Tritone sub", buildSubWheelSvg(rootPc, tri, "Tritone sub"),
-    tri.length ? tri.map(t => t.label).join(" \u00B7 ") : "none", !tri.length);
+  container.appendChild(makeTargetPicker({ symbol: "↔", title: "Tritone sub", caption: "Tritone sub", targets: tri, currentName: rootName }));
   const res = subs.resolution.map(pc => ({
-    pc, label: spell(pc) + (resolutionQuality === "minor" ? " Minor" : " Major"),
-    onPick: () => jump({ pc, quality: resolutionQuality, size: "triad" }),
+    pc, label: spell(pc),
+    onPick: () => jump({ pc, quality: getResQuality(), size: "triad" }),
   }));
-  const resFig = fig("Resolves to", buildSubWheelSvg(rootPc, res, "Resolves to"),
-    res.length ? res.map(t => t.label).join(" \u00B7 ") : "none", !res.length);
-  if (res.length) {
+  const resFooter = () => {
     const seg = document.createElement("div");
     seg.className = "sub-seg";
     for (const [q, text] of [["major", "maj"], ["minor", "min"]]) {
       const b = document.createElement("button");
       b.type = "button"; b.textContent = text;
-      b.className = "cb-btn" + (q === resolutionQuality ? " on" : "");
-      b.addEventListener("click", () => setResolutionQuality(q));
+      b.className = "cb-btn" + (q === getResQuality() ? " on" : "");
+      b.addEventListener("click", (e) => {
+        e.stopPropagation();
+        setResQuality(q);
+        seg.querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b));
+      });
       seg.appendChild(b);
     }
-    resFig.appendChild(seg);
-  }
+    return seg;
+  };
+  container.appendChild(makeTargetPicker({ symbol: "→", title: "Resolves to (choose maj or min below)", caption: "Resolves to", targets: res, currentName: rootName, footer: resFooter }));
   const enh = subs.enharmonic.map(c => ({ pc: c.pc, label: spell(c.pc) + c.symbol, onPick: () => jump(c) }));
-  fig("Same notes", buildSubWheelSvg(rootPc, enh, "Same notes"),
-    enh.length ? enh.map(t => t.label).join(" \u00B7 ") : "none", !enh.length);
+  container.appendChild(makeTargetPicker({ symbol: "=", title: "Same notes", caption: "Same notes", targets: enh, currentName: rootName }));
 }
 
 // ---------- Share links ----------

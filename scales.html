@@ -50,10 +50,7 @@
       <div class="rail-row" id="scaleControls">
         <select id="root"></select>
         <select id="scale" aria-label="Scale"></select>
-      </div>
-      <div class="enharmonic-row hidden" id="enharmonicRow">
-        <label class="pill-toggle"><input type="checkbox" id="showEnharmonic"> List Enharmonic Scales</label>
-        <div class="options hidden" id="enharmonicOptions"></div>
+        <span id="enharmonicPicker"></span>
       </div>
       <div class="chord-panel hidden" id="overlayControls">
         <h3 class="rail-title">Chord</h3>
@@ -208,28 +205,27 @@ function render() {
   const chordNameEl = document.getElementById("chordName");
   chordNameEl.classList.add("hidden");
 
+  // Enharmonic scales (same notes, other root + name): a wheel picker next to
+  // the scale select, with the valid roots lit.
   const matches = ENHARMONIC_MATCHES[document.getElementById("scale").value] || [];
-  const enharmonicRow = document.getElementById("enharmonicRow");
-  const enharmonicOptions = document.getElementById("enharmonicOptions");
-  enharmonicOptions.innerHTML = "";
-  // The toggle itself now lives inside enharmonicRow (replacing what used
-  // to be a plain "Same notes as" label), so only the row's own list of
-  // pills hides when it's off — hiding the whole row would take the
-  // toggle down with it, with no way to turn it back on.
-  enharmonicRow.classList.toggle("hidden", matches.length === 0);
-  enharmonicOptions.classList.toggle("hidden", !document.getElementById("showEnharmonic").checked);
-  matches.forEach(({ key, offset }) => {
-    const pc = (rootIdx + offset) % 12;
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.textContent = `${NOTE_LABELS[pc].join("/")} ${SCALES[key].label}`;
-    btn.addEventListener("click", () => {
-      document.getElementById("root").value = NOTE_LABELS[pc][0];
-      document.getElementById("scale").value = key;
-      render();
-    });
-    enharmonicOptions.appendChild(btn);
-  });
+  const enhBox = document.getElementById("enharmonicPicker");
+  enhBox.innerHTML = "";
+  enhBox.appendChild(makeTargetPicker({
+    symbol: "=", title: "Enharmonic scales", caption: "", size: 36, currentName: rootName,
+    targets: matches.map(({ key, offset }) => {
+      const pc = (rootIdx + offset) % 12;
+      return {
+        pc, label: `${NOTE_LABELS[pc].join("/")} ${SCALES[key].label}`,
+        onPick: () => {
+          document.getElementById("root").value = NOTE_LABELS[pc][0];
+          document.getElementById("scale").value = key;
+          document.getElementById("scale").dispatchEvent(new Event("change"));
+          document.getElementById("root").dispatchEvent(new Event("change"));
+          render();
+        },
+      };
+    }),
+  }));
 
   const enabledGroups = new Set(CIRCLE_EDGE_GROUPS.filter(g => document.getElementById(`cat-${g}`).checked));
   const wrap = document.getElementById("cat-wrap").checked;
@@ -248,7 +244,6 @@ function render() {
   document.getElementById("playBtn").classList.toggle("hidden", !flags.scale);
   document.getElementById("scaleControls").classList.toggle("hidden", !flags.scale);
   document.getElementById("scaleName").classList.toggle("hidden", !flags.scale);
-  if (!flags.scale) enharmonicRow.classList.add("hidden");
   if (flags.chord) {
     const chordRootName = document.getElementById("chordRoot").value;
     const chordRootInfo = noteInfoFromName(chordRootName);
@@ -328,7 +323,7 @@ function renderChordHelpers(chordRootIdx, chordToneIdx) {
     rootIdx: chordRootIdx, toneIdx: chordToneIdx,
     quality: sel("chordQuality").value, size: sel("chordSize").value, seventhKey: sel("chordSeventh").value,
   });
-  renderSubWheels(sel("subWheels"), chordRootIdx, subs, jump, resolutionQuality, (q) => { resolutionQuality = q; render(); });
+  renderSubPickers(sel("subWheels"), sel("chordRoot").value, subs, jump, () => resolutionQuality, (q) => { resolutionQuality = q; });
 }
 
 function init() {
@@ -401,7 +396,7 @@ function init() {
   }));
 
   [
-    "viewMode", "root", "scale", "instrument", "showEnharmonic",
+    "viewMode", "root", "scale", "instrument",
     "cat-stepwise", "cat-fromRoot", "cat-internal", "cat-wrap",
   ].forEach(id => {
     document.getElementById(id).addEventListener("change", render);
@@ -445,7 +440,7 @@ function init() {
 
   // Order matters: chordQuality/chordSize before chordSeventh (see buildShareUrl).
   const shareIds = [
-    "root", "scale", "showEnharmonic",
+    "root", "scale",
     "cat-stepwise", "cat-fromRoot", "cat-internal", "cat-wrap",
     "viewSelect",
     "viewMode", "chordRoot", "chordQuality", "chordSize", "chordSeventh",
