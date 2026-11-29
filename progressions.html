@@ -161,6 +161,9 @@ F | G | Em7 | A7"></textarea>
           <span class="picker-edit-icon">&#9998;</span>
         </button>
       </div>
+      <div class="picker-center sound-row">
+        <label>Sound <select id="sound"></select></label>
+      </div>
       <select id="instrument" class="hidden">
         <option value="piano">Piano</option>
         <option value="guitar">Guitar</option>
@@ -1194,7 +1197,9 @@ function playProgression(song, bpm, startBeat) {
   const allChordEls = [...document.querySelectorAll(".chord-event")];
   events.filter(ev => ev.absBeat >= start).forEach((ev, i, arr) => {
     const nextAbsBeat = i + 1 < arr.length ? arr[i + 1].absBeat : totalBeats;
-    const durationSec = (nextAbsBeat - ev.absBeat) * beatDuration * 1.84;
+    // Each chord rings until a 16th note (a quarter of a beat) before the
+    // next one, then is cut (playTone fades the last few ms, so no click).
+    const durationSec = Math.max(0.1, (nextAbsBeat - ev.absBeat) * beatDuration - beatDuration / 4);
     const relBeat = ev.absBeat - start;
     const startTime = ctx.currentTime + relBeat * beatDuration;
 
