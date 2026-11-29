@@ -93,12 +93,9 @@
       </div>
     </div>
     <div class="picker">
-      <button type="button" class="picker-value" id="keyPickerBtn">
-        <span class="picker-value-text">
-          <span class="picker-value-main" id="keyPickerValue">C</span>
-          <span class="picker-value-sub" id="keyPickerSub">Original: C</span>
-        </span>
-        <span class="picker-edit-icon picker-wheel" id="keyPickerWheel" title="Choose a key on the circle"></span>
+      <button type="button" class="picker-value key-picker-btn" id="keyPickerBtn" title="Choose a key on the circle">
+        <span class="picker-wheel" id="keyPickerWheel"></span>
+        <span class="key-tag" id="keyPickerSub">Original: C</span>
       </button>
     </div>
     <select id="transposeKey" class="hidden"></select>
@@ -1317,13 +1314,16 @@ function canonicalKeyName(name) {
   return KEY_CIRCLE_NOTES[pitchClassOf(info.letter, info.acc)];
 }
 
-// The key picker's own display — main value is the key you're currently
-// hearing (the transpose target), sub is always the song's original key
-// for reference (matching untransposed just confirms nothing's shifted).
+// The key picker's own display: the wheel shows the key you're currently
+// hearing (the transpose target); the tag beside it is the song's original
+// key, or "C → G" once transposed.
 function updateKeyPickerDisplay(originalKey, targetKey) {
-  document.getElementById("keyPickerValue").textContent = targetKey;
-  document.getElementById("keyPickerWheel").innerHTML = wheelSvg(28, wheelPitchClass(targetKey));
-  document.getElementById("keyPickerSub").textContent = `Original: ${originalKey}`;
+  const pretty = (n) => n.replace("#", "\u266F").replace(/^([A-G])b$/, "$1\u266D");
+  document.getElementById("keyPickerWheel").innerHTML = wheelSvg(44, wheelPitchClass(targetKey), pretty(targetKey));
+  const tag = document.getElementById("keyPickerSub");
+  const moved = originalKey !== targetKey;
+  tag.textContent = moved ? `${pretty(originalKey)} \u2192 ${pretty(targetKey)}` : `Original: ${pretty(originalKey)}`;
+  tag.classList.toggle("moved", moved);
 }
 
 // A small "current value + change button" popup picker, reused for both

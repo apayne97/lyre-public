@@ -1448,3 +1448,13 @@ svg .lit { filter: brightness(1.4); stroke: #ff9f1c; stroke-width: 5; }
 .root-picker-btn { padding: 0; border: none; margin-top: 2px; border-radius: 50%; color: var(--ink); }
 .root-picker-btn svg { display: block; }
 .picker-edit-icon.picker-wheel { width: 28px; height: 28px; border: none; color: var(--ink); }
+
+/* Progressions key picker: wheel with the key inside + a tag showing the original key / the change. */
+.key-picker-btn { padding: 0; gap: 8px; border-radius: 999px; color: var(--ink); }
+.key-picker-btn:hover { background: none; }
+.key-picker-btn .picker-wheel { display: inline-flex; }
+.key-tag {
+  border: 1.5px solid var(--border); border-radius: 999px; padding: 2px 10px;
+  font-size: 0.78rem; font-weight: 600; color: var(--ink-faint); background: var(--bg);
+}
+.key-tag.moved { border-color: var(--ink); color: var(--ink); }
