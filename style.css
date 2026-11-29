@@ -1346,3 +1346,6 @@ svg {
 .root-picker-btn .picker-value-main {
   font-size: 1.15rem;
 }
+
+/* Key/fret currently sounding during the Instrument panel's Play. */
+svg .lit { filter: brightness(1.4); stroke: #ff9f1c; stroke-width: 5; }

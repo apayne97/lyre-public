@@ -498,6 +498,42 @@ function makeLoopController(playFn) {
   };
 }
 
+// ---------- Step player (Instrument panel) ----------
+// Plays steps from chordPlaybackSteps/scalePlaybackSteps (theory.js) and
+// calls onLight(midis) as each sounds (onLight(null) clears), so the
+// instrument can light its keys. Uses its own timeouts, so stopping it
+// never cancels the Progressions song's timers. Returns { stop }.
+function playNoteSteps(plan, rate, onLight, onEnd) {
+  const ctx = getAudioCtx();
+  const t0 = ctx.currentTime;
+  let timers = [];
+  const later = (fn, sec) => timers.push(setTimeout(fn, sec * 1000 / rate));
+  plan.steps.forEach(step => {
+    const gain = step.midis.length > 1 ? 0.12 : 0.18;
+    step.midis.forEach(m => playNote(ctx, midiToFreq(m), t0 + step.start / rate, step.dur / rate, gain));
+    later(() => onLight(step.midis), step.start);
+    later(() => onLight(null), step.start + Math.min(step.dur, 0.5));
+  });
+  later(() => { timers = []; onLight(null); onEnd(); }, plan.total);
+  return {
+    stop() {
+      timers.forEach(clearTimeout);
+      timers = [];
+      stopAllNotes();
+      onLight(null);
+    },
+  };
+}
+
+// Lights the SVG elements whose `attr` matches one of `values`.
+function setLit(svgId, attr, values) {
+  const svg = document.getElementById(svgId);
+  svg.querySelectorAll(".lit").forEach(e => e.classList.remove("lit"));
+  (values || []).forEach(v => {
+    svg.querySelectorAll(`[${attr}="${v}"]`).forEach(e => e.classList.add("lit"));
+  });
+}
+
 const NOTE_LABELS = [
   ["C"], ["C#", "Db"], ["D"], ["D#", "Eb"], ["E"], ["F"],
   ["F#", "Gb"], ["G"], ["G#", "Ab"], ["A"], ["A#", "Bb"], ["B"]
@@ -813,7 +849,7 @@ function renderFretboard(rootName, tones, toneIdx, toneColors, styles) {
       if (idx === -1) continue;
       const y = fbDotY(f);
       const st = styles && styles[idx];
-      const dot = { cx: x, cy: y, r: FB_DOT_R, fill: st ? st.fill : toneColor(toneIdx, idx, toneColors) };
+      const dot = { cx: x, cy: y, r: FB_DOT_R, "data-pc": pc, fill: st ? st.fill : toneColor(toneIdx, idx, toneColors) };
       if (st && st.ring) { dot.stroke = st.ring; dot["stroke-width"] = st.ringWidth; }
       svg.appendChild(el("circle", dot));
       const spelled = spellings[idx];
@@ -894,7 +930,7 @@ function renderPiano(rootName, tones, toneIdx, toneColors, styles, svgId = "pian
     const label = labelFor(offset);
     svg.appendChild(el("rect", {
       x, y: 0, width: PIANO_WW, height: PIANO_WH, fill: label ? label.color : "var(--paper)",
-      stroke: "#000", "stroke-width": 2,
+      stroke: "#000", "stroke-width": 2, "data-offset": offset,
     }));
     addRing(label, x, PIANO_WW, PIANO_WH);
     if (label) {
@@ -910,7 +946,7 @@ function renderPiano(rootName, tones, toneIdx, toneColors, styles, svgId = "pian
     const label = labelFor(offset);
     svg.appendChild(el("rect", {
       x, y: 0, width: PIANO_BW, height: PIANO_BH, fill: label ? label.color : "var(--paper-key-off)",
-      stroke: "#000", "stroke-width": 2,
+      stroke: "#000", "stroke-width": 2, "data-offset": offset,
     }));
     addRing(label, x, PIANO_BW, PIANO_BH);
     if (label) {
@@ -1019,7 +1055,7 @@ function drawPianoAbs(minMidi, maxMidi, midiByIndex, spellings, toneIdx) {
     const label = labelFor(midi);
     svg.appendChild(el("rect", {
       x, y: 0, width: PIANO_WW, height: PIANO_WH, fill: label ? label.color : "var(--paper)",
-      stroke: "#000", "stroke-width": 2,
+      stroke: "#000", "stroke-width": 2, "data-midi": midi,
     }));
     if (label) {
       svg.appendChild(el("text", {
@@ -1034,7 +1070,7 @@ function drawPianoAbs(minMidi, maxMidi, midiByIndex, spellings, toneIdx) {
     const label = labelFor(midi);
     svg.appendChild(el("rect", {
       x, y: 0, width: PIANO_BW, height: PIANO_BH, fill: label ? label.color : "var(--paper-key-off)",
-      stroke: "#000", "stroke-width": 2,
+      stroke: "#000", "stroke-width": 2, "data-midi": midi,
     }));
     if (label) {
       svg.appendChild(el("text", {
@@ -1068,9 +1104,7 @@ const PIANO_STACKED_MIN_MIDI = 52; // E3 — a few keys of headroom below the lo
 const PIANO_STACKED_MAX_MIDI = 92; // headroom above the highest possible tone (root G#4=68 plus a #13 = 22, so 90)
 
 function renderPianoStacked(rootName, tones, toneIdx) {
-  const rootInfo = noteInfoFromName(rootName);
-  const rootPC = pitchClassOf(rootInfo.letter, rootInfo.acc);
-  const rootMidi = 57 + ((rootPC - 9 + 12) % 12); // 57 (A3) is pitch class 9 (A); offset up to the root's own pitch class
+  const rootMidi = stackedRootMidi(rootName);
   const midiByIndex = tones.map(t => rootMidi + t.interval);
   const spellings = tones.map(t => spellDegree(rootName, t.interval, t.letterStep));
   drawPianoAbs(PIANO_STACKED_MIN_MIDI, PIANO_STACKED_MAX_MIDI, midiByIndex, spellings, toneIdx);

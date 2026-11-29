@@ -152,12 +152,13 @@ F | G | Em7 | A7"></textarea>
     <div class="scale-tabs piano-mode-tabs" id="pianoModeTabs">
       <button type="button" class="scale-tab active" data-mode="chord">Chord</button>
       <button type="button" class="scale-tab" data-mode="scales">Scales</button>
+      <button type="button" class="play-btn" id="panelPlayBtn" title="Play the notes shown: one at a time, then (for a chord) together">&#9654; Play</button>
     </div>
     <div id="instrumentBlock">
       <div class="picker picker-center">
         <button type="button" class="picker-value picker-value-inline" id="instrumentPickerBtn">
           <span class="picker-icon" id="instrumentPickerIcon">&#127928;</span>
-          <span class="picker-value-main" id="instrumentTitle">Piano</span>
+          <span class="picker-value-main" id="instrumentTitle">Instrument</span>
           <span class="picker-edit-icon">&#9998;</span>
         </button>
       </div>
@@ -273,14 +274,13 @@ Structure: `;
 const INSTRUMENT_ICON = { piano: "\u{1F3B9}", guitar: "\u{1F3B8}", bass: "\u{1F3B5}" };
 
 function showChordOnInstrument(root, chordParams) {
+  stopPanelPlay();
   const built = buildChord(chordParams);
   const rootInfo = noteInfoFromName(root);
   const rootIdx = pitchClassOf(rootInfo.letter, rootInfo.acc);
   const toneIdx = built.tones.map(t => (rootIdx + t.interval) % 12);
 
   const instrument = document.getElementById("instrument").value;
-  document.getElementById("instrumentTitle").textContent =
-    instrument === "piano" ? "Piano" : INSTRUMENTS[instrument].label;
   document.getElementById("instrumentPickerIcon").textContent = INSTRUMENT_ICON[instrument];
   document.getElementById("piano").classList.toggle("hidden", instrument !== "piano");
   document.getElementById("fret").classList.toggle("hidden", instrument === "piano");
@@ -1552,14 +1552,45 @@ function setEditorOpen(open) {
 
 // The Piano pill's panel: a Chord/Scales tab row over the two views.
 function setPianoMode(mode) {
+  stopPanelPlay();
   document.querySelectorAll("#pianoModeTabs .scale-tab").forEach(b => b.classList.toggle("active", b.dataset.mode === mode));
   document.getElementById("instrumentBlock").classList.toggle("hidden", mode !== "chord");
   document.getElementById("scalesBlock").classList.toggle("hidden", mode !== "scales");
 }
 
+// The Instrument panel's Play button: sounds the notes currently shown,
+// lighting each key (piano) or every fret of that note (fretboard).
+let shownScale = null; // {root, tones} on the Scales tab, or null
+let panelPlayer = null;
+function stopPanelPlay() {
+  if (panelPlayer) panelPlayer.stop();
+  panelPlayer = null;
+  const btn = document.getElementById("panelPlayBtn");
+  if (btn) btn.textContent = "\u25B6 Play";
+}
+function startPanelPlay() {
+  const scalesMode = !document.getElementById("scalesBlock").classList.contains("hidden");
+  let plan, light;
+  if (scalesMode) {
+    if (!shownScale) return;
+    plan = scalePlaybackSteps(shownScale.root, shownScale.tones);
+    light = midis => setLit("scalePiano", "data-offset", midis && midis.map(m => m - plan.rootMidi));
+  } else {
+    if (!currentChord) return;
+    plan = chordPlaybackSteps(currentChord.root, buildChord(currentChord.chord).tones);
+    light = document.getElementById("instrument").value === "piano"
+      ? midis => setLit("piano", "data-midi", midis)
+      : midis => setLit("fret", "data-pc", midis && midis.map(m => m % 12));
+  }
+  if (loop && loop.isPlaying()) document.getElementById("playBtn").click(); // one sound at a time
+  panelPlayer = playNoteSteps(plan, 1, light, stopPanelPlay);
+  document.getElementById("panelPlayBtn").textContent = "\u25A0 Stop";
+}
+
 // The Scales tab: one tab per saved scale, one piano shown at a time.
 let scaleTabIdx = 0;
 function renderScalesPanel(song) {
+  stopPanelPlay();
   const scales = song.scales || [];
   if (scaleTabIdx >= scales.length) scaleTabIdx = 0;
   const tabs = document.getElementById("scaleTabs");
@@ -1574,9 +1605,11 @@ function renderScalesPanel(song) {
     btn.addEventListener("click", () => { scaleTabIdx = i; renderScalesPanel(song); });
     tabs.appendChild(btn);
   });
+  shownScale = null;
   if (!scales.length) return;
   const sc = scales[scaleTabIdx];
   const { tones } = buildScale(sc.scale);
+  shownScale = { root: sc.root, tones };
   const info = noteInfoFromName(sc.root), rootIdx = pitchClassOf(info.letter, info.acc);
   renderPiano(sc.root, tones, tones.map(t => (rootIdx + t.interval) % 12), undefined, undefined, "scalePiano");
 }
@@ -2118,6 +2151,9 @@ async function init() {
   document.getElementById("showPiano").addEventListener("change", (e) => {
     document.getElementById("pianoPanel").classList.toggle("hidden", !e.target.checked);
   });
+  document.getElementById("panelPlayBtn").addEventListener("click", () => {
+    if (panelPlayer) stopPanelPlay(); else startPanelPlay();
+  });
   document.querySelectorAll("#pianoModeTabs .scale-tab").forEach(b =>
     b.addEventListener("click", () => setPianoMode(b.dataset.mode)));
 
@@ -2146,6 +2182,7 @@ async function init() {
   });
 
   document.getElementById("instrument").addEventListener("change", () => {
+    stopPanelPlay();
     if (currentChord) showChordOnInstrument(currentChord.root, currentChord.chord);
   });
 
