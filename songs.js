@@ -715,13 +715,28 @@ function mergeRhythmAndPitchLines(rhythmTokens, pitchTokens) {
 //   -[Chords] C | G                       (bare chord names, no "[...]")
 //   -[Chords] auto                        (names the chords for you — below)
 //   -[Rhythm] (@1.1 @2.1 @2.3) | ...      (see below)
+//   -[Perc]   1.1 2.3 4 | 2 3             (percussion hits)
 //   -[Key] Ab                             (block key signature, same as a "Key: Ab" line)
 // No chord is named Notes/Chords/Rhythm, so a tag can't be confused with a
 // real "[C]"-style chord token.
-const LINE_TAG_RE = /^\[(notes|chords|rhythm|key)\]\s*/i;
+const LINE_TAG_RE = /^\[(notes|chords|rhythm|perc|key)\]\s*/i;
 function splitLineTag(text) {
   const m = LINE_TAG_RE.exec(text);
   return m ? { tag: m[1].toLowerCase(), text: text.slice(m[0].length).trim() } : { tag: null, text };
+}
+
+// What to write instead of an old-style untagged "-" line, for the warning.
+function untaggedLineAdvice(text) {
+  const tokens = text.split(/\s+/).filter(Boolean);
+  const chordTok = t => t === "|" || /^\[[^\],]+\](@\d+(\.\d+)?)?$/.test(t);
+  const short = text.length > 40 ? text.slice(0, 40) + "…" : text;
+  let tag, body = text;
+  if (tokens.some(t => t !== "|") && tokens.every(chordTok)) { tag = "Chords"; body = text.replace(/\[([^\],]+)\]/g, "$1"); }
+  else if (isRhythmOnlyLine(tokens)) tag = "Rhythm";
+  else if (tokens.every(isPercussionToken)) tag = "Perc";
+  else tag = "Notes";
+  const fixed = body.length > 40 ? body.slice(0, 40) + "…" : body;
+  return `"- ${short}" has no tag — write it as "-[${tag}] ${fixed}".`;
 }
 
 // "C | Am7@3 G" -> "[C] | [Am7]@3 [G]" — wraps each bare chord name in the
@@ -934,7 +949,7 @@ function parseSongSections(text, beatsPerMeasure) {
   if (current.lines.length > 0 || current.name) rawSections.push(current);
   if (rawSections.length === 0) return { error: "No chords found." };
 
-  const sections = [], notationBlocks = [], lyricsBlocks = [];
+  const sections = [], notationBlocks = [], lyricsBlocks = [], warnings = [];
   for (const s of rawSections) {
     if (s.lines.length === 0) continue; // a heading with no chart lines under it
     if (s.lines.every(l => l.startsWith(">"))) {
@@ -953,6 +968,8 @@ function parseSongSections(text, beatsPerMeasure) {
       //   - a "[Rhythm]" line stays in force for EVERY pitch-only line below
       //     it, until the next "[Rhythm]" line (one rhythm, several voices).
       const tagged = s.lines.map(l => splitLineTag(l.slice(1).trim()));
+      if (s.key) warnings.push(`Notation block "${s.name}": the "Key: ${s.key}" line is the old form — replace it with a line "-[Key] ${s.key}".`);
+      const warnUntagged = text => warnings.push(`Notation block "${s.name}": ${untaggedLineAdvice(text)}`);
       const items = []; // { text, auto? }
       let stickyRhythm = null;
       let blockKey = s.key; // from a standalone "Key:" line, or a "-[Key]" line below
@@ -970,11 +987,13 @@ function parseSongSections(text, beatsPerMeasure) {
           stickyRhythm = tokens;
           continue;
         }
+        if (tag === "perc") { items.push({ text, perc: true }); continue; }
         if (tag === "chords") {
           if (tokens.length === 1 && tokens[0].toLowerCase() === "auto") items.push({ text: "", auto: true });
           else items.push({ text: bracketChordTokens(text), chords: true });
           continue;
         }
+        if (!tag) warnUntagged(text);
         if (stickyRhythm && isPitchOnlyLine(tokens)) {
           const merged = mergeRhythmAndPitchLines(stickyRhythm, tokens);
           if (merged.error) return { error: `Notation block "${s.name}": ${merged.error}` };
@@ -993,7 +1012,7 @@ function parseSongSections(text, beatsPerMeasure) {
         }
       }
       const contents = items.map(it => it.text);
-      const isPerc = items.map(it => !it.auto && !it.chords && it.text.split(/\s+/).every(isPercussionToken));
+      const isPerc = items.map(it => it.perc || (!it.auto && !it.chords && it.text.split(/\s+/).every(isPercussionToken)));
       if (items.some(it => it.auto || it.chords) && isPerc.some(Boolean)) {
         return { error: `Notation block "${s.name}" mixes percussion hits and chord lines — keep each block one or the other.` };
       }
@@ -1035,7 +1054,7 @@ function parseSongSections(text, beatsPerMeasure) {
   if (sections.length === 0 && notationBlocks.length === 0 && lyricsBlocks.length === 0) {
     return { error: "No chords found." };
   }
-  return { sections, notationBlocks, lyricsBlocks };
+  return { sections, notationBlocks, lyricsBlocks, warnings };
 }
 
 // Warnings (strings, not errors — the chart still renders) for distinct
@@ -1332,7 +1351,7 @@ function parseSongText(text) {
     originalKey = first ? first.root : "C";
   }
 
-  return { title, artist, notes: notesLines ? notesLines.join("\n") : "", beatsPerMeasure, bpm, beatWidth, structure, originalKey, transposedKey, scales, lyricSize, sections: result.sections, notationBlocks: result.notationBlocks, lyricsBlocks: result.lyricsBlocks, measures, warnings: [...scaleWarnings, ...sectionAbbreviationWarnings(result.sections)] };
+  return { title, artist, notes: notesLines ? notesLines.join("\n") : "", beatsPerMeasure, bpm, beatWidth, structure, originalKey, transposedKey, scales, lyricSize, sections: result.sections, notationBlocks: result.notationBlocks, lyricsBlocks: result.lyricsBlocks, measures, warnings: [...scaleWarnings, ...sectionAbbreviationWarnings(result.sections), ...result.warnings] };
 }
 
 // A canonical single spelling per pitch class — flat-leaning by default

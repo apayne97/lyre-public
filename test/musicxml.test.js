@@ -33,6 +33,7 @@ test("simple .musicxml: melody durations, chords, key and header come through", 
   assert.equal(song.title, "Fixture Tune");
   assert.equal(song.notationBlocks.length, 1);
   assert.equal(song.notationBlocks[0].keySignature, -3);
+  assert.deepEqual(plain(song.warnings), [], "importer output uses the tagged grammar, so no warnings");
   assert.deepEqual(summarize(song.notationBlocks[0].voices[0]), SIMPLE_MELODY);
   // chords: bar 1 Cm7 + Abmaj7 on beat 3, bar 2 Fm7 + Bb7 on beat 3, bar 3 Ebmaj7, then held
   const roots = song.measures.map(m => m.map(e => e.root));
