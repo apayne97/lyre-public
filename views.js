@@ -245,7 +245,7 @@ function mountRootPicker(selectEl, { title = "Root" } = {}) {
   main.className = "picker-value-main";
   const icon = document.createElement("span");
   icon.className = "picker-edit-icon";
-  icon.innerHTML = "&#9998;";
+  icon.innerHTML = WHEEL_ICON_SVG;
   btn.append(main, icon);
   selectEl.after(btn);
   selectEl.classList.add("hidden");
@@ -272,6 +272,103 @@ function mountRootPicker(selectEl, { title = "Root" } = {}) {
   });
   refresh();
   return btn;
+}
+
+// ---------- Chord picker buttons ----------
+// One small glyph for every picker that opens a circle (root pickers here,
+// the transpose key on Progressions); the pencil is kept for Edit only.
+const WHEEL_ICON_SVG = '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="6.3"/><circle cx="8" cy="8" r="1.3" fill="currentColor" stroke="none"/><path d="M8 1.7v2.6M8 11.7v2.6M1.7 8h2.6M11.7 8h2.6"/></svg>';
+
+// Replaces the chord builder's dropdowns with buttons (quality 2x2, a
+// size x sharp/flat grid, a 7th-type row). The original <select>s stay in
+// the DOM as the single source of truth, exactly like mountRootPicker:
+// a press sets them and dispatches "change", so wireChordBuilder's
+// listeners, persistence and share links work unchanged. Returns refresh(),
+// to call after code sets the selects directly.
+function mountChordButtons(container, prefix) {
+  const sel = (n) => document.getElementById(prefix + n);
+  const state = () => ({
+    quality: sel("Quality").value, size: sel("Size").value, alt5: sel("Alt5").value,
+    seventhKey: sel("Seventh").value, alt9: sel("Alt9").value, alt11: sel("Alt11").value, alt13: sel("Alt13").value,
+  });
+  const make = (cls, text, onClick, title) => {
+    const b = document.createElement("button");
+    b.type = "button"; b.className = cls; b.textContent = text;
+    if (title) b.title = title;
+    b.addEventListener("click", onClick);
+    return b;
+  };
+  const section = (label, body) => {
+    const row = document.createElement("div");
+    row.className = "cb-row";
+    const l = document.createElement("span");
+    l.className = "field-label"; l.textContent = label;
+    row.append(l, body);
+    container.appendChild(row);
+    return row;
+  };
+  const setSel = (name, value) => {
+    const el = sel(name);
+    if (el.value === value) return;
+    el.value = value;
+    el.dispatchEvent(new Event("change"));
+  };
+
+  const qualityGrid = document.createElement("div");
+  qualityGrid.className = "cb-quality";
+  const qualityBtns = [["major", "major"], ["minor", "minor"], ["augmented", "aug"], ["diminished", "dim"]].map(([q, text]) => {
+    const b = make("cb-btn", text, () => setSel("Quality", q));
+    b.dataset.value = q;
+    qualityGrid.appendChild(b);
+    return b;
+  });
+  section("Quality", qualityGrid);
+
+  const sizeGrid = document.createElement("div");
+  sizeGrid.className = "cb-sizes";
+  const sizeBtns = [];
+  for (const col of PICKER_COLUMNS) {
+    const colEl = document.createElement("div");
+    colEl.className = "cb-col";
+    for (const [row, text] of [["s", "\u266F"], ["mid", col === "5" ? "5th" : `${col}th`], ["b", "\u266D"]]) {
+      const b = make("cb-btn" + (row === "mid" ? " cb-size" : " cb-alt"), text, () => {
+        const next = chordPickerPress(state(), col, row);
+        // Size first (it rebuilds the 7th-type options), then the rest.
+        for (const [name, key] of [["Size", "size"], ["Seventh", "seventhKey"], ["Alt5", "alt5"], ["Alt9", "alt9"], ["Alt11", "alt11"], ["Alt13", "alt13"]]) {
+          if (next[key]) setSel(name, next[key]);
+        }
+      });
+      b.dataset.key = col + row;
+      colEl.appendChild(b);
+      sizeBtns.push(b);
+    }
+    sizeGrid.appendChild(colEl);
+  }
+  section("Size", sizeGrid);
+
+  const seventhRow = document.createElement("div");
+  seventhRow.className = "cb-seventh";
+  const seventhWrap = section("7th type", seventhRow);
+
+  function refresh() {
+    const s = state();
+    qualityBtns.forEach(b => b.classList.toggle("on", b.dataset.value === s.quality));
+    const lit = chordPickerActive(s);
+    sizeBtns.forEach(b => {
+      const col = b.dataset.key.replace(/mid|s|b$/, ""), row = b.dataset.key.slice(col.length);
+      b.classList.toggle("on", lit.has(b.dataset.key));
+      b.disabled = !chordPickerEnabled(s, col, row);
+    });
+    seventhRow.innerHTML = "";
+    for (const o of SEVENTH_OPTIONS[s.quality]) {
+      const b = make("cb-btn" + (o.key === s.seventhKey ? " on" : ""), o.qualityWord, () => setSel("Seventh", o.key));
+      seventhRow.appendChild(b);
+    }
+    seventhWrap.classList.toggle("hidden", SIZE_ORDER.indexOf(s.size) < 1);
+  }
+  ["Quality", "Size", "Alt5", "Seventh", "Alt9", "Alt11", "Alt13"].forEach(n => sel(n).addEventListener("change", refresh));
+  refresh();
+  return refresh;
 }
 
 // ---------- Share links ----------

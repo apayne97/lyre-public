@@ -2,7 +2,7 @@ const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const { loadLyre, plain } = require("./helpers/load-lyre.js");
 
-const { buildChord, buildScale, SCALES, buildIntervalSet, INTERVAL_ORDER, INTERVAL_DEFS } = loadLyre();
+const { chordPickerPress, chordPickerActive, chordPickerEnabled, buildChord, buildScale, SCALES, buildIntervalSet, INTERVAL_ORDER, INTERVAL_DEFS } = loadLyre();
 
 test("chord extension naming: altered top extension falls back to the last natural rung", () => {
   // The exact bug fixed 2026-09-23 — a flatted/sharped extension must never
@@ -232,4 +232,40 @@ test("playback: scale ascends one note at a time and closes on the octave", () =
   assert.equal(rootMidi, 62);
   assert.deepEqual(steps.map(s => s.midis[0] - rootMidi), [0, 2, 4, 5, 7, 9, 11, 12]);
   assert.ok(steps.every(s => s.midis.length === 1));
+});
+
+test("chord picker grid: presses map to builder fields", () => {
+  const base = { quality: "major", size: "triad", alt5: "default", seventhKey: "dominant7", alt9: "nat", alt11: "nat", alt13: "nat" };
+  // One tap for a 7♭9: size 9th plus a flat 9, dominant 7th untouched.
+  let s = chordPickerPress({ ...base, size: "7th" }, "9", "b");
+  assert.deepEqual([s.size, s.alt9], ["9th", "b"]);
+  assert.equal(buildChord(s).symbol, "7\u266D9");
+  // A sharp 11 on a plain triad jumps to size 11th.
+  s = chordPickerPress(base, "11", "s");
+  assert.deepEqual([s.size, s.alt11], ["11th", "s"]);
+  // Pressing a lit flat/sharp at the top size turns it back to natural.
+  assert.equal(chordPickerPress(s, "11", "s").alt11, "nat");
+  // 7th column: flat = dominant, middle = major 7th; sharp is disabled.
+  assert.equal(chordPickerPress(base, "7", "b").seventhKey, "dominant7");
+  assert.equal(chordPickerPress(base, "7", "mid").seventhKey, "major7");
+  assert.equal(chordPickerPress(base, "7", "mid").size, "7th");
+  assert.equal(chordPickerEnabled(base, "7", "s"), false);
+  assert.deepEqual(plain(chordPickerPress(base, "7", "s")), base);
+  // ...and follows the quality (minor: flat = m7, middle = minor-major 7).
+  assert.equal(chordPickerPress({ ...base, quality: "minor" }, "7", "b").seventhKey, "minor7");
+  assert.equal(chordPickerPress({ ...base, quality: "minor" }, "7", "mid").seventhKey, "minMaj7");
+  // Raising the size keeps the chosen 7th type (Cmaj9, not C9).
+  s = chordPickerPress({ ...base, size: "7th", seventhKey: "major7" }, "9", "mid");
+  assert.deepEqual([s.size, s.seventhKey], ["9th", "major7"]);
+  // 5th column changes only the 5th, never the size.
+  s = chordPickerPress({ ...base, size: "7th" }, "5", "b");
+  assert.deepEqual([s.size, s.alt5], ["7th", "b"]);
+  assert.equal(chordPickerPress(s, "5", "b").alt5, "default");
+  // A lit button below the top size trims the chord back to that column.
+  assert.equal(chordPickerPress({ ...base, size: "13th", seventhKey: "dominant7" }, "9", "mid").size, "9th");
+  assert.equal(chordPickerPress({ ...base, size: "9th" }, "5", "mid").size, "triad");
+  // Lit set: a 13th with a flat 9 and sharp 11.
+  const lit = chordPickerActive({ ...base, size: "13th", alt9: "b", alt11: "s" });
+  for (const k of ["5mid", "7b", "9b", "11s", "13mid"]) assert.ok(lit.has(k), k);
+  assert.ok(!lit.has("9mid"));
 });

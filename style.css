@@ -1406,3 +1406,22 @@ svg .lit { filter: brightness(1.4); stroke: #ff9f1c; stroke-width: 5; }
 /* Sound picker (next to the instrument): quiet, one small select. */
 .sound-row { margin: 4px 0 8px; font-size: 0.85rem; color: var(--muted, inherit); text-align: center; }
 .sound-row select { font: inherit; margin-left: 4px; }
+
+/* Chord picker buttons (mountChordButtons in views.js) */
+.cb-row { margin-bottom: 10px; }
+.cb-row > .field-label { display: block; margin-bottom: 4px; }
+.cb-btn {
+  font: inherit; font-size: 0.85rem; font-weight: 600; padding: 3px 8px;
+  border: 1.5px solid var(--text); border-radius: 999px;
+  background: var(--bg-elevated); color: var(--text); cursor: pointer;
+}
+.cb-btn.on { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.cb-btn:disabled { opacity: 0.35; cursor: default; }
+.cb-quality { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+.cb-quality .cb-btn { border-radius: 8px; }
+.cb-sizes { display: grid; grid-template-columns: repeat(5, 1fr); gap: 3px; }
+.cb-col { display: flex; flex-direction: column; gap: 2px; }
+.cb-col .cb-btn { border-radius: 6px; padding: 2px 0; font-size: 0.78rem; text-align: center; }
+.cb-col .cb-alt { border-color: var(--border); color: var(--ink-faint); }
+.cb-col .cb-alt.on { color: var(--bg); border-color: var(--ink); }
+.cb-seventh { display: flex; flex-wrap: wrap; gap: 4px; }

@@ -131,6 +131,8 @@
           <select id="chordRoot"></select>
         </div>
       </div>
+      <div id="chordButtons"></div>
+      <div class="hidden" id="chordSelects">
       <div class="controls">
         <label>Quality
           <select id="chordQuality">
@@ -169,6 +171,7 @@
           <select id="chordAlt13"></select>
         </label>
       </div>
+      </div>
       <div class="enharmonic-row">
         <label class="pill-toggle"><input type="checkbox" id="showTritoneSub"> Show Tritone Sub</label>
         <div class="options hidden" id="tritoneSubOptions"></div>
@@ -187,6 +190,7 @@
 <script>
 let currentRootName = "C", currentTones = [];
 let currentChordRootName = "C", currentChordTones = [];
+let refreshChordButtons = () => {};
 
 function render() {
   const rootName = document.getElementById("root").value;
@@ -280,6 +284,7 @@ function render() {
 
   currentRootName = rootName;
   currentTones = tones;
+  refreshChordButtons();
 }
 
 // The Tritone Sub / Resolution / Enharmonic Chords
@@ -391,6 +396,7 @@ function init() {
   // hidden state — see mountRootPicker in views.js).
   mountRootPicker(rootSel, { title: "Scale root" });
   mountRootPicker(document.getElementById("chordRoot"), { title: "Chord root" });
+  refreshChordButtons = mountChordButtons(document.getElementById("chordButtons"), "chord");
 
   // The overlay on/off toggle persists too, otherwise a restored chord
   // would sit hidden until you re-checked the box.

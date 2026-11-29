@@ -155,6 +155,63 @@ function buildChord({ quality, size, seventhKey, alt5, alt9, alt11, alt13, addTo
   return { label, symbol, tones };
 }
 
+// ---- Chord picker buttons (the ♯ / middle / ♭ grid) ----
+// The picker shows five columns (5th, 7th, 9th, 11th, 13th), each with a
+// ♯ button above, a plain button in the middle and a ♭ button below. The
+// grid is only a front for the builder's own fields (size, alt5, alt9-13,
+// seventhKey), so these two pure functions turn a press into the next
+// field values, and the field values into which buttons are lit.
+// Columns: "5" | "7" | "9" | "11" | "13"; rows: "s" (♯), "mid", "b" (♭).
+// The 7th column's ♭ is the ♭7 (interval 10: dominant / minor / half-dim
+// / aug), its middle is the natural 7 (interval 11: major / minor-major /
+// aug-major); there is no ♯7, so that button is disabled. Other 7th types
+// (the fully-diminished 6th-degree 7th) stay reachable from the 7th-type row.
+const PICKER_COLUMNS = ["5", "7", "9", "11", "13"];
+const PICKER_ALT = { s: "s", mid: "nat", b: "b" };
+function pickerColumnSizeIdx(col) { return col === "5" ? 0 : SIZE_ORDER.indexOf(`${col}th`); }
+function pickerSeventhFor(quality, row) {
+  const want = row === "mid" ? 11 : 10;
+  const opt = (SEVENTH_OPTIONS[quality] || []).find(o => o.interval === want);
+  return opt ? opt.key : null;
+}
+function chordPickerEnabled(s, col, row) {
+  if (col === "7") return row !== "s" && pickerSeventhFor(s.quality, row) !== null;
+  return true;
+}
+function chordPickerActive(s) {
+  const active = new Set();
+  const sizeIdx = SIZE_ORDER.indexOf(s.size);
+  if (s.alt5 === "b") active.add("5b"); else if (s.alt5 === "s") active.add("5s"); else active.add("5mid");
+  if (sizeIdx >= 1) {
+    const iv = (SEVENTH_OPTIONS[s.quality] || []).find(o => o.key === s.seventhKey)?.interval;
+    if (iv === 10) active.add("7b"); else if (iv === 11) active.add("7mid");
+  }
+  for (const col of ["9", "11", "13"]) {
+    if (sizeIdx < pickerColumnSizeIdx(col)) continue;
+    const alt = s[`alt${col}`];
+    if (alt === "b") active.add(`${col}b`); else if (alt === "s") active.add(`${col}s`); else if (alt === "nat") active.add(`${col}mid`);
+  }
+  return active;
+}
+// Pressing a lit middle button (or a lit 7th-column button) below the
+// chord's top size trims the chord back to that size (the way to make a
+// smaller chord); pressing a lit ♯/♭ turns it back to natural.
+function chordPickerPress(s, col, row) {
+  if (!chordPickerEnabled(s, col, row)) return { ...s };
+  const n = { ...s };
+  const idx = pickerColumnSizeIdx(col), sizeIdx = SIZE_ORDER.indexOf(s.size);
+  const lit = chordPickerActive(s).has(col + row);
+  if (lit && sizeIdx > idx && (row === "mid" || col === "7")) { n.size = SIZE_ORDER[idx]; return n; }
+  if (col === "5") {
+    n.alt5 = row === "mid" || lit ? "default" : row;
+    return n;
+  }
+  if (sizeIdx < idx) n.size = SIZE_ORDER[idx];
+  if (col === "7") { n.seventhKey = pickerSeventhFor(s.quality, row); return n; }
+  n[`alt${col}`] = lit ? "nat" : PICKER_ALT[row];
+  return n;
+}
+
 // ---- Ad hoc interval sets (Chords page's "Intervals" size option) ----
 // Unlike buildChord's stacked-3rds model, this isn't a chord at all — it's
 // a direct "show me the note that's exactly this interval above the root"
