@@ -935,9 +935,7 @@ function arcPath(p1, p2, bulge) {
 // get a line comes from circleEdges (theory.js); each line is colored by
 // the size of its interval.
 function drawArcs(svg, idx, tones, enabledGroups, wrap, weight) {
-  // A scale's closing octave tone repeats the root's pitch class; it is not
-  // a separate degree, so it's dropped here.
-  const pcs = tones.length > 1 && tones[tones.length - 1].interval >= 12 ? idx.slice(0, -1) : idx;
+  const pcs = arcPitchClasses(idx, tones);
   for (const e of circleEdges(pcs, enabledGroups, { wrap })) {
     const semis = ((e.to - e.from) % 12 + 12) % 12;
     const style = intervalStyle(semis);
@@ -1042,7 +1040,7 @@ function renderCircle(toneIdx, enabledGroups, wrap, backgroundToneIdx, backgroun
     }
     svg.appendChild(el("circle", attrs));
 
-    if ((solidBlack || state === "both") && degreeByPc.has(i)) {
+    if ((solidBlack || state === "both" || (state === "chord" && backgroundToneIdx.length === 0)) && degreeByPc.has(i)) {
       svg.appendChild(el("text", {
         x: p.x, y: p.y, "text-anchor": "middle", "dominant-baseline": "central",
         "font-size": 11, "font-weight": 700, fill: state ? "#fff" : "var(--bg)",

@@ -212,6 +212,15 @@ function chordPickerPress(s, col, row) {
   return n;
 }
 
+// The Scales page's three modes: the scale alone, the chord overlaid on the
+// scale, or the chord by itself (no scale context).
+const VIEW_MODES = ["scale", "both", "chord"];
+function viewModeFlags(mode) {
+  return { scale: mode !== "chord", chord: mode !== "scale", overlay: mode === "both" };
+}
+// Before the mode switch the page only remembered "chord overlay on/off".
+function legacyViewMode(overlayOn) { return overlayOn ? "both" : "scale"; }
+
 // Which of the overlay's three marked states a pitch class is in: in both
 // the scale and the chord, the chord only, or the scale only (null = neither).
 function overlayState(inScale, inChord) {
@@ -537,6 +546,15 @@ function buildScale(key) {
 // land on the same two pitch classes are likewise merged. Returns
 // [{ from, to, fromIdx, toIdx, groups }] (pitch classes + degree indices,
 // fromIdx < toIdx; the wrap edge is fromIdx 0 / toIdx n-1, groups incl. stepwise).
+// The pitch classes the circle joins with arcs. A scale's closing octave
+// tone (exactly 12 semitones, the root again) is not a separate degree, so
+// it is dropped. A chord's 9th/11th/13th (13+ semitones) are real tones and
+// must stay: they once got dropped with it, leaving no arcs to the top note.
+function arcPitchClasses(idx, tones) {
+  const last = tones[tones.length - 1];
+  return tones.length > 1 && last.interval === 12 ? idx.slice(0, -1) : idx;
+}
+
 const CIRCLE_EDGE_GROUPS = ["stepwise", "fromRoot", "internal"];
 
 function circleEdges(pcs, enabled, { wrap = false } = {}) {

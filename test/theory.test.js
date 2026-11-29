@@ -2,7 +2,7 @@ const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const { loadLyre, plain } = require("./helpers/load-lyre.js");
 
-const { overlayState, shortestSemitoneShift, chordSubstitutions, chordPickerPress, chordPickerActive, chordPickerEnabled, buildChord, buildScale, SCALES, buildIntervalSet, INTERVAL_ORDER, INTERVAL_DEFS } = loadLyre();
+const { arcPitchClasses, viewModeFlags, legacyViewMode, VIEW_MODES, overlayState, shortestSemitoneShift, chordSubstitutions, chordPickerPress, chordPickerActive, chordPickerEnabled, buildChord, buildScale, SCALES, buildIntervalSet, INTERVAL_ORDER, INTERVAL_DEFS } = loadLyre();
 
 test("chord extension naming: altered top extension falls back to the last natural rung", () => {
   // The exact bug fixed 2026-09-23 — a flatted/sharped extension must never
@@ -306,4 +306,23 @@ test("overlay marker states", () => {
   assert.equal(overlayState(false, true), "chord");
   assert.equal(overlayState(true, false), "scale");
   assert.equal(overlayState(false, false), null);
+});
+
+test("view modes: scale, scale + chord, chord only", () => {
+  assert.deepEqual(plain(viewModeFlags("scale")), { scale: true, chord: false, overlay: false });
+  assert.deepEqual(plain(viewModeFlags("both")), { scale: true, chord: true, overlay: true });
+  assert.deepEqual(plain(viewModeFlags("chord")), { scale: false, chord: true, overlay: false });
+  assert.deepEqual(plain(VIEW_MODES), ["scale", "both", "chord"]);
+  // The old on/off flag maps onto the new modes.
+  assert.equal(legacyViewMode(true), "both");
+  assert.equal(legacyViewMode(false), "scale");
+});
+
+test("circle arcs keep a chord's top extension and drop only a scale's closing octave", () => {
+  const e9 = buildChord({ quality: "major", size: "9th", seventhKey: "dominant7", alt9: "nat" });
+  const pcs = e9.tones.map(t => (4 + t.interval) % 12);
+  assert.deepEqual(plain(arcPitchClasses(pcs, e9.tones)), plain(pcs), "9th stays");
+  const major = buildScale("major");
+  const scalePcs = major.tones.map(t => t.interval % 12);
+  assert.equal(arcPitchClasses(scalePcs, major.tones).length, scalePcs.length - 1, "closing octave dropped");
 });
