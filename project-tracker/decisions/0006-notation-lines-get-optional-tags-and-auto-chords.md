@@ -6,7 +6,7 @@
 - **Review by:** (optional)
 
 ## Decision
-A notation voice line (`-` line) may start with a tag: `[Notes]`, `[Chords]` or `[Rhythm]`. `[Chords]` is required for a
+A notation voice line (`-` line) may start with a tag: `[Notes]`, `[Chords]`, `[Rhythm]` or `[Key]`. `-[Key] Ab` sets the block's key signature (same names as before) and is another spelling of the standalone `Key: Ab` line, which keeps working. `[Chords]` is required for a
 chord line written as bare names (`-[Chords] C | G@3 | Am7`), which removes the per-chord brackets. `[Notes]` and
 `[Rhythm]` are optional; untagged lines parse exactly as before. A `[Rhythm]` line applies to every pitch-only line
 below it until the next `[Rhythm]` line, so one rhythm serves several voices. `-[Chords] auto` names the chords from

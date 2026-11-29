@@ -469,3 +469,17 @@ test("MusicXML import output (untagged) is unaffected by tags", () => {
   const out = blockOf("- [C4,E4]@1 G4@2 r@3 C5@4\n- [C]@1");
   assert.ok(!out.error);
 });
+
+test("-[Key] sets the block key signature, same as a Key: line", () => {
+  const tagged = blockOf("-[Key] Ab\n- Ab4@1 C5@2").notationBlocks[0];
+  const legacy = parseSongText("Title: T\nBeats: 4\n\nBlk:\nKey: Ab\n- Ab4@1 C5@2\n").notationBlocks[0];
+  assert.equal(tagged.keySignature, -4);
+  assert.equal(legacy.keySignature, -4);
+  assert.equal(tagged.voices.length, 1); // the key line is not a voice
+});
+
+test("-[Key] errors: unknown key, missing name, or set twice", () => {
+  assert.ok(blockOf("-[Key] H\n- C4@1").error);
+  assert.ok(blockOf("-[Key]\n- C4@1").error);
+  assert.ok(parseSongText("Title: T\nBeats: 4\n\nBlk:\nKey: C\n-[Key] G\n- C4@1\n").error);
+});

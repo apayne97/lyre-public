@@ -715,9 +715,10 @@ function mergeRhythmAndPitchLines(rhythmTokens, pitchTokens) {
 //   -[Chords] C | G                       (bare chord names, no "[...]")
 //   -[Chords] auto                        (names the chords for you — below)
 //   -[Rhythm] (@1.1 @2.1 @2.3) | ...      (see below)
+//   -[Key] Ab                             (block key signature, same as a "Key: Ab" line)
 // No chord is named Notes/Chords/Rhythm, so a tag can't be confused with a
 // real "[C]"-style chord token.
-const LINE_TAG_RE = /^\[(notes|chords|rhythm)\]\s*/i;
+const LINE_TAG_RE = /^\[(notes|chords|rhythm|key)\]\s*/i;
 function splitLineTag(text) {
   const m = LINE_TAG_RE.exec(text);
   return m ? { tag: m[1].toLowerCase(), text: text.slice(m[0].length).trim() } : { tag: null, text };
@@ -954,9 +955,16 @@ function parseSongSections(text, beatsPerMeasure) {
       const tagged = s.lines.map(l => splitLineTag(l.slice(1).trim()));
       const items = []; // { text, auto? }
       let stickyRhythm = null;
+      let blockKey = s.key; // from a standalone "Key:" line, or a "-[Key]" line below
       for (let i = 0; i < tagged.length; i++) {
         const { tag, text } = tagged[i];
         const tokens = text.split(/\s+/).filter(Boolean);
+        if (tag === "key") {
+          if (!text) return { error: `Notation block "${s.name}": [Key] needs a key name, like "-[Key] Ab".` };
+          if (blockKey) return { error: `Notation block "${s.name}" sets its key twice (a Key: line and a [Key] line, or two [Key] lines).` };
+          blockKey = text;
+          continue;
+        }
         if (tag === "rhythm") {
           if (!isRhythmOnlyLine(tokens)) return { error: `Notation block "${s.name}": a [Rhythm] line must be only position pins like "(@1.1 @2.1) | @1" — no pitches.` };
           stickyRhythm = tokens;
@@ -997,8 +1005,8 @@ function parseSongSections(text, beatsPerMeasure) {
         return { error: `Percussion notation block "${s.name}" has ${contents.length} voices — at most 2 (one above, one below the line) are supported.` };
       }
       let keySignature = 0;
-      if (s.key) {
-        const parsedKey = parseKeySignature(s.key);
+      if (blockKey) {
+        const parsedKey = parseKeySignature(blockKey);
         if (parsedKey.error) return { error: parsedKey.error };
         keySignature = parsedKey.count;
       }
