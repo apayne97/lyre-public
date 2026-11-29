@@ -47,6 +47,26 @@ Feature work never goes straight to `main`. The flow (see the comment in
 Run the tests locally before opening the PR: `node --test` (plain
 `npm test` can fail on very new local Node versions; CI uses Node 20).
 
+## Cutting a release
+
+Releasing = tagging the `dev` state as a version and fast-forwarding `main`
+to it. Before tagging, in order:
+
+1. **Green dev.** CI passed on the `dev` head; `node --test` passes with
+   nothing skipped; skim the test list against the PRs merged since the last
+   tag and add tests for anything user-visible that has none.
+2. **Public songs file.** `songs-data.md` parses with no warnings (the
+   "parses cleanly" test enforces this) on the newest grammar (`-[Notes]`,
+   `-[Chords]`, `-[Key]`, `-[Perc]`...), and the Feature Tutorial song shows
+   every user-visible feature merged since the last tag. List them with
+   `gh pr list --state merged --search "merged:>YYYY-MM-DD"`; add a demo for
+   each gap, or a line in the tutorial's `Notes:` if it's UI-only.
+3. **Release notes.** Draft them from those PRs and show Alex before publishing.
+4. **Tag and publish** on the `dev` commit (`gh release create vX.Y.Z --target <sha>`),
+   then fast-forward `main` to the same SHA. `main` protection rejects the
+   push until push-CI for that `dev` commit has finished, so wait for it.
+5. `git pull` `dev` locally afterwards.
+
 ## Verification
 
 After a batch of frontend changes, start a local static server (e.g.
