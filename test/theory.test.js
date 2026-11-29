@@ -2,7 +2,7 @@ const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const { loadLyre, plain } = require("./helpers/load-lyre.js");
 
-const { pushHistory, arcPitchClasses, viewModeFlags, legacyViewMode, VIEW_MODES, overlayState, shortestSemitoneShift, chordSubstitutions, chordPickerPress, chordPickerActive, chordPickerEnabled, buildChord, buildScale, SCALES, buildIntervalSet, INTERVAL_ORDER, INTERVAL_DEFS } = loadLyre();
+const { chordLightSteps, scaleLightSteps, pushHistory, arcPitchClasses, viewModeFlags, legacyViewMode, VIEW_MODES, overlayState, shortestSemitoneShift, chordSubstitutions, chordPickerPress, chordPickerActive, chordPickerEnabled, buildChord, buildScale, SCALES, buildIntervalSet, INTERVAL_ORDER, INTERVAL_DEFS } = loadLyre();
 
 test("chord extension naming: altered top extension falls back to the last natural rung", () => {
   // The exact bug fixed 2026-09-23 — a flatted/sharped extension must never
@@ -356,4 +356,17 @@ test("circleEdges: Tension also joins the three major 3rds of an augmented triad
   assert.equal(circleEdges([0, 4, 7], ["tension"]).length, 0);
   // Any spelling of the cycle works (E G# C order, pitch classes 4 8 0).
   assert.equal(circleEdges([4, 8, 0], ["tension"]).length, 3);
+});
+
+test("playback steps: chord arpeggio then all together; scale up and down", () => {
+  const C7 = buildChord({ quality: "major", size: "7th", seventhKey: "dominant7" });
+  const steps = plain(chordLightSteps(0, C7.tones, 1));
+  assert.deepEqual(steps.slice(0, 4).map(s => s.pcs), [[0], [4], [7], [10]]);
+  assert.deepEqual(steps[4].pcs, [0, 4, 7, 10]);
+  assert.ok(Math.abs(steps[1].at - 0.5) < 1e-9 && Math.abs(steps[4].at - 2.2) < 1e-9);
+  // Faster rate shortens every time.
+  assert.ok(plain(chordLightSteps(0, C7.tones, 2))[1].at < steps[1].at);
+  // A scale: up through the closing octave, then back down without repeating it.
+  const sc = plain(scaleLightSteps(0, buildScale("major").tones, 1));
+  assert.deepEqual(sc.map(s => s.pcs[0]), [0, 2, 4, 5, 7, 9, 11, 0, 11, 9, 7, 5, 4, 2, 0]);
 });

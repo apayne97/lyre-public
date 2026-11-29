@@ -229,6 +229,25 @@ function pushHistory(stack, snapshot, max = 30) {
   return stack;
 }
 
+// What lights up while a chord or scale plays: a list of steps
+// {at, len, pcs} (seconds from the start, how long it rings, which pitch
+// classes), mirroring the audio in views.js (playTones / playScale): a chord
+// is an arpeggio, one note at a time, then all its notes together; a scale
+// runs up and back down. The numbers must match those two functions.
+function chordLightSteps(rootPC, tones, rate) {
+  const pcs = tones.map(t => (rootPC + t.interval) % 12);
+  const arpGap = 0.5 / rate, arpLen = 0.85 / rate;
+  const steps = pcs.map((pc, i) => ({ at: i * arpGap, len: arpLen, pcs: [pc] }));
+  steps.push({ at: tones.length * arpGap + 0.2, len: 2.2 / rate, pcs });
+  return steps;
+}
+function scaleLightSteps(rootPC, tones, rate) {
+  const up = tones.map(t => (rootPC + t.interval) % 12);
+  const seq = up.concat(up.slice(0, -1).reverse());
+  const gap = 0.28 / rate, len = 0.5 / rate;
+  return seq.map((pc, i) => ({ at: i * gap, len, pcs: [pc] }));
+}
+
 // Which of the overlay's three marked states a pitch class is in: in both
 // the scale and the chord, the chord only, or the scale only (null = neither).
 function overlayState(inScale, inChord) {

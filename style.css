@@ -1514,8 +1514,9 @@ svg .lit { filter: brightness(1.4); stroke: #ff9f1c; stroke-width: 5; }
 .key-circle-label.disabled { opacity: 0.4; }
 #enharmonicPicker .tp-empty { display: none; }
 .back-btn {
-  margin-top: 6px; font: inherit; font-size: 0.8rem; font-weight: 600; padding: 2px 10px;
-  border: 1.5px solid var(--ink); border-radius: 999px; background: var(--bg-elevated); color: var(--text); cursor: pointer;
+  position: absolute; top: 16px; left: 120px; height: 40px; padding: 0 18px;
+  font: inherit; font-size: 1rem; font-weight: 700; z-index: 50;
+  border: 2px solid var(--text); border-radius: 999px; background: var(--bg-elevated); color: var(--text); cursor: pointer;
 }
 .back-btn:disabled { opacity: 0.35; cursor: default; }
 

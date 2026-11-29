@@ -704,6 +704,31 @@ function freqsFor(rootName, tones) {
 // multiplier from the tempo slider (1 = normal, <1 slower, >1 faster).
 // Returns the total duration scheduled (seconds), so a caller looping this
 // knows when to fire the next pass.
+// Lights the circle / piano / fretboard / notation marks (their data-pc) for
+// each playback step (see chordLightSteps in theory.js). Everything rides
+// on scheduleTimeout, so Stop (clearAllTimeouts) cancels it, and clearLit()
+// takes the glow off. A later step takes over before an earlier one's
+// off-timer fires, so each off-timer only clears its own step.
+const PLAYBACK_SVGS = ["wheel", "piano", "fret", "staff"];
+let litToken = 0;
+function lightPitchClasses(pcs) {
+  for (const id of PLAYBACK_SVGS) if (document.getElementById(id)) setLit(id, "data-pc", pcs);
+}
+function clearLit() { litToken++; lightPitchClasses([]); }
+function schedulePlaybackLights(steps) {
+  steps.forEach(s => {
+    scheduleTimeout(() => {
+      const mine = ++litToken;
+      lightPitchClasses(s.pcs);
+      scheduleTimeout(() => { if (litToken === mine) lightPitchClasses([]); }, s.len * 1000);
+    }, s.at * 1000);
+  });
+}
+function pitchClassOfName(rootName) {
+  const info = noteInfoFromName(rootName);
+  return pitchClassOf(info.letter, info.acc);
+}
+
 function playTones(rootName, tones, rate) {
   const ctx = getAudioCtx();
   const freqs = freqsFor(rootName, tones);
@@ -711,6 +736,7 @@ function playTones(rootName, tones, rate) {
   const arpGap = 0.5 / rate, arpLen = 0.85 / rate;
   const chordStart = ctx.currentTime + tones.length * arpGap + 0.2;
   const chordLen = 2.2 / rate;
+  schedulePlaybackLights(chordLightSteps(pitchClassOfName(rootName), tones, rate));
 
   freqs.forEach((freq, i) => {
     playNote(ctx, freq, ctx.currentTime + i * arpGap, arpLen, 0.18);
@@ -730,6 +756,7 @@ function playScale(rootName, tones, rate) {
   const sequence = up.concat(down);
 
   const gap = 0.28 / rate, len = 0.5 / rate;
+  schedulePlaybackLights(scaleLightSteps(pitchClassOfName(rootName), tones, rate));
   sequence.forEach((freq, i) => {
     playNote(ctx, freq, ctx.currentTime + i * gap, len, 0.15);
   });
@@ -763,6 +790,7 @@ function makeLoopController(playFn) {
       timeoutId = null;
       stopAllNotes();
       clearAllTimeouts();
+      clearLit();
     },
   };
 }
@@ -1018,7 +1046,7 @@ function renderCircle(toneIdx, enabledGroups, wrap, backgroundToneIdx, backgroun
     const inEither = inChord || inScale;
     let solidBlack = false;
 
-    const attrs = { cx: p.x, cy: p.y };
+    const attrs = { cx: p.x, cy: p.y, "data-pc": i };
     const state = backgroundToneIdx ? overlayState(inScale, inChord) : null;
     if (state) {
       // Scale + chord overlay: the shared three-state markers.
@@ -1212,7 +1240,7 @@ function renderPiano(rootName, tones, toneIdx, toneColors, styles, svgId = "pian
     const label = labelFor(offset);
     svg.appendChild(el("rect", {
       x, y: 0, width: PIANO_WW, height: PIANO_WH, fill: label && !label.st ? label.color : "var(--paper)",
-      stroke: "#000", "stroke-width": 2, "data-offset": offset,
+      stroke: "#000", "stroke-width": 2, "data-offset": offset, "data-pc": (rootPC + offset) % 12,
     }));
     if (label && label.st) {
       addDisc(label, x + PIANO_WW / 2, PIANO_WH - 28, 14, "#04223a", 14);
@@ -1229,7 +1257,7 @@ function renderPiano(rootName, tones, toneIdx, toneColors, styles, svgId = "pian
     const label = labelFor(offset);
     svg.appendChild(el("rect", {
       x, y: 0, width: PIANO_BW, height: PIANO_BH, fill: label && !label.st ? label.color : "var(--paper-key-off)",
-      stroke: "#000", "stroke-width": 2, "data-offset": offset,
+      stroke: "#000", "stroke-width": 2, "data-offset": offset, "data-pc": (rootPC + offset) % 12,
     }));
     if (label && label.st) {
       addDisc(label, x + PIANO_BW / 2, PIANO_BH - 20, 11, "#eaf4f8", 10);
@@ -1453,7 +1481,7 @@ function renderNotation(rootName, tones, toneIdx, toneColors, styles) {
       })).textContent = symbol;
     }
 
-    const head = { cx: x, cy: y, rx: 13, ry: 10, fill: st ? stateFill(svg, st.fill) : color };
+    const head = { cx: x, cy: y, rx: 13, ry: 10, fill: st ? stateFill(svg, st.fill) : color, "data-pc": toneIdx[i] };
     if (st && st.ring) { head.stroke = st.ring; head["stroke-width"] = st.ringWidth; }
     svg.appendChild(el("ellipse", head));
     // Bare letter only — the accidental is already conveyed by the symbol
