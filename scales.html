@@ -33,19 +33,28 @@
 
   <div class="app-shell">
     <aside class="sidebar">
-      <div class="mode-switch" id="modeSwitch" role="group" aria-label="What to show">
-        <button type="button" data-mode="scale">Scale</button>
-        <button type="button" data-mode="both">Scale + chord</button>
-        <button type="button" data-mode="chord">Chord</button>
+      <div class="split-toggle" id="modeSwitch" role="group" aria-label="What to show: scale, chord, or both">
+        <button type="button" class="split-label" data-side="scale">Scale</button>
+        <svg viewBox="0 0 100 100" width="64" height="64" aria-hidden="false">
+          <path class="split-half split-scale" data-side="scale" d="M50 6 A44 44 0 0 0 50 94 Z"><title>Show the scale</title></path>
+          <path class="split-half split-chord" data-side="chord" d="M50 6 A44 44 0 0 1 50 94 Z"><title>Show the chord</title></path>
+          <circle cx="50" cy="50" r="44" class="split-ring"/>
+          <line x1="50" y1="6" x2="50" y2="94" class="split-ring"/>
+        </svg>
+        <button type="button" class="split-label" data-side="chord">Chord</button>
       </div>
       <select id="viewMode" class="hidden">
         <option value="scale">Scale</option>
         <option value="both">Scale + chord</option>
         <option value="chord">Chord</option>
       </select>
+      <div class="play-row">
+        <button id="playBtn" class="play-btn" type="button">&#9654; Play</button>
+        <button id="playChordBtn" class="play-btn hidden" type="button">&#9654; Play chord</button>
+        <span class="tempo"><label for="tempo">Speed</label><input type="range" id="tempo" min="0.5" max="2" step="0.25" value="1"></span>
+      </div>
       <div class="name-block">
         <div class="name-scale" id="scaleName"></div>
-        <div class="name-chord hidden" id="chordName"></div>
         <button type="button" class="back-btn" id="backBtn" disabled title="Back to where you were before the last jump">&#8592; Back</button>
       </div>
       <div class="rail-row" id="scaleControls">
@@ -55,11 +64,9 @@
       </div>
       <div class="chord-panel hidden" id="overlayControls">
         <h3 class="rail-title">Chord</h3>
-      <div class="controls">
-        <div class="field">
-          <span class="field-label">Chord Root</span>
-          <select id="chordRoot"></select>
-        </div>
+      <div class="rail-row chord-head">
+        <select id="chordRoot"></select>
+        <div class="name-chord" id="chordName"></div>
       </div>
       <div id="chordButtons"></div>
       <div class="hidden" id="chordSelects">
@@ -107,11 +114,6 @@
     </aside>
 
     <main>
-      <div class="chord-name">
-        <button id="playBtn" class="play-btn" type="button">&#9654; Play</button>
-        <button id="playChordBtn" class="play-btn hidden" type="button">&#9654; Play chord</button>
-        <span class="tempo"><label for="tempo">Speed</label><input type="range" id="tempo" min="0.5" max="2" step="0.25" value="1"></span>
-      </div>
 
       <div class="view-toolbar">
         <label class="view-select">View
@@ -260,7 +262,7 @@ function render() {
   let overlayView = null, chordView = null;
   const mode = document.getElementById("viewMode").value;
   const flags = viewModeFlags(mode);
-  document.querySelectorAll("#modeSwitch button").forEach(b => b.classList.toggle("on", b.dataset.mode === mode));
+  document.querySelectorAll("#modeSwitch [data-side]").forEach(el => el.classList.toggle("on", el.dataset.side === "scale" ? flags.scale : flags.chord));
   document.getElementById("overlayControls").classList.toggle("hidden", !flags.chord);
   document.getElementById("playChordBtn").classList.toggle("hidden", !flags.chord);
   document.getElementById("playBtn").classList.toggle("hidden", !flags.scale);
@@ -406,15 +408,23 @@ function init() {
 
   // The mode persists too, otherwise a restored chord would sit hidden.
   // Older visits stored only an on/off flag ("lyre-scale-overlay-on"), so
-  // that is read as a fallback: on = Scale + chord, off = Scale.
+  // that is read as a fallback: on = Scale + chord, off = Scale; with nothing stored, both.
   const modeSel = document.getElementById("viewMode");
   try {
     const savedMode = localStorage.getItem("lyre-scale-mode");
-    modeSel.value = VIEW_MODES.includes(savedMode) ? savedMode : legacyViewMode(localStorage.getItem("lyre-scale-overlay-on") === "1");
+    const legacyFlag = localStorage.getItem("lyre-scale-overlay-on");
+    // New visitors start on both (scale + chord); an old on/off flag is honoured.
+    modeSel.value = VIEW_MODES.includes(savedMode) ? savedMode : legacyFlag === null ? "both" : legacyViewMode(legacyFlag === "1");
   } catch (e) {}
   modeSel.addEventListener("change", () => { try { localStorage.setItem("lyre-scale-mode", modeSel.value); } catch (err) {} });
-  document.querySelectorAll("#modeSwitch button").forEach(b => b.addEventListener("click", () => {
-    modeSel.value = b.dataset.mode;
+  // Split circle: click the scale half (or label) and/or the chord half to
+  // show or hide that side; at least one stays on.
+  document.querySelectorAll("#modeSwitch [data-side]").forEach(el => el.addEventListener("click", () => {
+    const f = viewModeFlags(modeSel.value);
+    const next = { scale: f.scale, chord: f.chord };
+    next[el.dataset.side] = !next[el.dataset.side];
+    if (!next.scale && !next.chord) return;
+    modeSel.value = next.scale && next.chord ? "both" : next.scale ? "scale" : "chord";
     modeSel.dispatchEvent(new Event("change"));
   }));
 
