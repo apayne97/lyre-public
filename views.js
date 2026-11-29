@@ -1225,9 +1225,12 @@ function renderPiano(rootName, tones, toneIdx, toneColors, styles, svgId = "pian
   };
   // Overlay states leave the key as it is and sit a marker disc on it,
   // outlined dark on a white key and light on a black one.
-  const addDisc = (label, cx, cy, r, ring, textSize) => {
+  // An invisible ring where a plain (colour-filled) key's letter sits; it
+  // only shows while playback lights it, so the glow marks the note, not the key.
+  const addPlayMarker = (cx, cy, r, pc) => svg.appendChild(el("circle", { cx, cy, r, fill: "none", stroke: "none", "data-pc": pc }));
+  const addDisc = (label, cx, cy, r, ring, textSize, pc) => {
     svg.appendChild(el("circle", {
-      cx, cy, r, fill: stateFill(svg, label.st.fill), stroke: ring, "stroke-width": label.st.ringWidth,
+      "data-pc": pc, cx, cy, r, fill: stateFill(svg, label.st.fill), stroke: ring, "stroke-width": label.st.ringWidth,
     }));
     svg.appendChild(el("text", {
       x: cx, y: cy + textSize * 0.36, "text-anchor": "middle", "font-size": textSize,
@@ -1240,11 +1243,12 @@ function renderPiano(rootName, tones, toneIdx, toneColors, styles, svgId = "pian
     const label = labelFor(offset);
     svg.appendChild(el("rect", {
       x, y: 0, width: PIANO_WW, height: PIANO_WH, fill: label && !label.st ? label.color : "var(--paper)",
-      stroke: "#000", "stroke-width": 2, "data-offset": offset, "data-pc": (rootPC + offset) % 12,
+      stroke: "#000", "stroke-width": 2, "data-offset": offset,
     }));
     if (label && label.st) {
-      addDisc(label, x + PIANO_WW / 2, PIANO_WH - 28, 14, "#04223a", 14);
+      addDisc(label, x + PIANO_WW / 2, PIANO_WH - 28, 14, "#04223a", 14, (rootPC + offset) % 12);
     } else if (label) {
+      addPlayMarker(x + PIANO_WW / 2, PIANO_WH - 25, 14, (rootPC + offset) % 12);
       svg.appendChild(el("text", {
         x: x + PIANO_WW / 2, y: PIANO_WH - 20, "text-anchor": "middle", "font-size": 14,
         "font-weight": 700, fill: label.textFill,
@@ -1257,11 +1261,12 @@ function renderPiano(rootName, tones, toneIdx, toneColors, styles, svgId = "pian
     const label = labelFor(offset);
     svg.appendChild(el("rect", {
       x, y: 0, width: PIANO_BW, height: PIANO_BH, fill: label && !label.st ? label.color : "var(--paper-key-off)",
-      stroke: "#000", "stroke-width": 2, "data-offset": offset, "data-pc": (rootPC + offset) % 12,
+      stroke: "#000", "stroke-width": 2, "data-offset": offset,
     }));
     if (label && label.st) {
-      addDisc(label, x + PIANO_BW / 2, PIANO_BH - 20, 11, "#eaf4f8", 10);
+      addDisc(label, x + PIANO_BW / 2, PIANO_BH - 20, 11, "#eaf4f8", 10, (rootPC + offset) % 12);
     } else if (label) {
+      addPlayMarker(x + PIANO_BW / 2, PIANO_BH - 18, 11, (rootPC + offset) % 12);
       svg.appendChild(el("text", {
         x: x + PIANO_BW / 2, y: PIANO_BH - 14, "text-anchor": "middle", "font-size": 11,
         "font-weight": 700, fill: label.textFill,
