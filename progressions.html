@@ -41,6 +41,16 @@
         <span class="picker-edit-icon">&#9998;</span>
       </button>
     </div>
+    <div class="picker">
+      <button type="button" class="picker-value" id="keyPickerBtn">
+        <span class="picker-value-text">
+          <span class="picker-value-main" id="keyPickerValue">C</span>
+          <span class="picker-value-sub" id="keyPickerSub">Original: C</span>
+        </span>
+        <span class="picker-edit-icon">&#9998;</span>
+      </button>
+    </div>
+    <select id="transposeKey" class="hidden"></select>
     <button type="button" class="public-switch-btn hidden" id="usePublicSongsBtn" title="You're viewing your own saved songs — switch back to the public song list">&#8592; Public songs</button>
     <button type="button" class="public-switch-btn hidden" id="connectDriveToolbarBtn" title="Connect Google Drive to save and load your own progressions">Connect Google Drive</button>
     <button type="button" class="edit-song-btn" id="editSongBtn" aria-pressed="false" title="Show or hide the song editor (add, edit, save songs)">&#9998; Edit</button>
@@ -114,40 +124,6 @@ F | G | Em7 | A7"></textarea>
   <nav id="structureNav" class="structure-nav" aria-label="Song structure"></nav>
 
   <main>
-    <div class="chord-name">
-      <button id="playBtn" class="play-btn" type="button">&#9654; Play</button>
-      <label class="icon-toggle" id="metronomeToggle" title="Metronome">
-        <input type="checkbox" id="metronome" checked>
-        <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
-          <path d="M12 3 L18 20 L6 20 Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>
-          <line x1="12" y1="17" x2="15" y2="6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
-          <circle cx="12" cy="3" r="1.4" fill="currentColor"/>
-        </svg>
-      </label>
-      <span class="tempo">
-        <label for="bpm"><span id="bpmLabel">100</span> BPM</label>
-        <input type="range" id="bpm" min="60" max="200" step="5" value="100">
-      </span>
-      <span class="tempo">
-        <label for="beatWidth"><span id="beatWidthLabel">56</span> px/beat</label>
-        <input type="range" id="beatWidth" min="20" max="160" step="2" value="56">
-      </span>
-      <span class="tempo">
-        <label for="lyricSize"><span id="lyricSizeLabel">17</span>px lyrics</label>
-        <input type="range" id="lyricSize" min="10" max="32" step="1" value="17">
-      </span>
-      <div class="picker">
-        <button type="button" class="picker-value" id="keyPickerBtn">
-          <span class="picker-value-text">
-            <span class="picker-value-main" id="keyPickerValue">C</span>
-            <span class="picker-value-sub" id="keyPickerSub">Original: C</span>
-          </span>
-          <span class="picker-edit-icon">&#9998;</span>
-        </button>
-      </div>
-      <select id="transposeKey" class="hidden"></select>
-    </div>
-
     <section class="view-block hidden" id="pianoPanel">
     <div class="scale-tabs piano-mode-tabs" id="pianoModeTabs">
       <button type="button" class="scale-tab active" data-mode="chord">Chord</button>
@@ -161,6 +137,9 @@ F | G | Em7 | A7"></textarea>
           <span class="picker-value-main" id="instrumentTitle">Instrument</span>
           <span class="picker-edit-icon">&#9998;</span>
         </button>
+      </div>
+      <div class="picker-center sound-row">
+        <label>Sound <select id="sound"></select></label>
       </div>
       <select id="instrument" class="hidden">
         <option value="piano">Piano</option>
@@ -186,6 +165,29 @@ F | G | Em7 | A7"></textarea>
 
     <div class="notation-blocks-row hidden" id="notationBlocksRow"></div>
     <div class="lyrics-blocks-row hidden" id="lyricsBlocksRow"></div>
+    <div class="chord-name">
+      <button id="playBtn" class="play-btn" type="button">&#9654; Play</button>
+      <label class="icon-toggle" id="metronomeToggle" title="Metronome">
+        <input type="checkbox" id="metronome" checked>
+        <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+          <path d="M12 3 L18 20 L6 20 Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>
+          <line x1="12" y1="17" x2="15" y2="6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+          <circle cx="12" cy="3" r="1.4" fill="currentColor"/>
+        </svg>
+      </label>
+      <span class="tempo">
+        <label for="bpm"><span id="bpmLabel">100</span> BPM</label>
+        <input type="range" id="bpm" min="60" max="200" step="5" value="100">
+      </span>
+      <span class="tempo">
+        <label for="beatWidth"><span id="beatWidthLabel">56</span> px/beat</label>
+        <input type="range" id="beatWidth" min="20" max="160" step="2" value="56">
+      </span>
+      <span class="tempo">
+        <label for="lyricSize"><span id="lyricSizeLabel">17</span>px lyrics</label>
+        <input type="range" id="lyricSize" min="10" max="32" step="1" value="17">
+      </span>
+    </div>
     <div class="leadsheet" id="leadsheet"></div>
   </main>
 </div>
@@ -1194,7 +1196,9 @@ function playProgression(song, bpm, startBeat) {
   const allChordEls = [...document.querySelectorAll(".chord-event")];
   events.filter(ev => ev.absBeat >= start).forEach((ev, i, arr) => {
     const nextAbsBeat = i + 1 < arr.length ? arr[i + 1].absBeat : totalBeats;
-    const durationSec = (nextAbsBeat - ev.absBeat) * beatDuration * 1.84;
+    // Each chord rings until a 16th note (a quarter of a beat) before the
+    // next one, then is cut (playTone fades the last few ms, so no click).
+    const durationSec = Math.max(0.1, (nextAbsBeat - ev.absBeat) * beatDuration - beatDuration / 4);
     const relBeat = ev.absBeat - start;
     const startTime = ctx.currentTime + relBeat * beatDuration;
 

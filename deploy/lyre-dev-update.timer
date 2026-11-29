@@ -1,0 +1,12 @@
+# Runs lyre-dev-update.service about once a minute.
+
+[Unit]
+Description=poll origin/dev for lyre dev server
+
+[Timer]
+OnBootSec=30s
+OnUnitActiveSec=1min
+AccuracySec=10s
+
+[Install]
+WantedBy=timers.target

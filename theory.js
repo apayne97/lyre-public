@@ -635,3 +635,99 @@ function scalePlaybackSteps(rootName, tones) {
   const steps = offsets.map((o, i) => ({ start: i * gap, dur: len, midis: [rootMidi + o] }));
   return { rootMidi, steps, total: offsets.length * gap + 0.4 };
 }
+
+// ---- Timbres (pure parameter tables; views.js turns them into Web Audio) ----
+// Each timbre is a stack of sine partials (ratio to the fundamental, relative
+// amplitude, decay time constant in seconds at middle C), so a piano's bright
+// attack is just upper partials that die fast, and an organ is partials that
+// never decay. Everything here is plain data/arithmetic so it can be tested
+// without an AudioContext; playTone() in views.js is the only consumer.
+//   inharm: stiff-string stretch, ratio_n = n*sqrt(1 + inharm*n^2)
+//   pitchDecay: how strongly decay time shrinks as pitch rises (0 = none)
+//   decay: multiplier on decay times for free-decaying (chord/scale) notes
+//   holdScale: decay-time multiplier when the note holds its written length
+//     (notation); Infinity = sustain at full level until the release
+//   release: seconds of fade-out at the end of a note (capped by its length)
+//   noise: optional pick/hammer click {amp, dur, cutoff} (relative to gain)
+const TIMBRES = {
+  classic: {
+    label: "Classic (triangle)", wave: "triangle", attack: 0.02, release: 0.08,
+    holdScale: Infinity, pitchDecay: 0,
+    partials: [{ ratio: 1, amp: 1, tau: 0 }], // tau 0 = old behaviour: decay to silence across the note
+  },
+  piano: {
+    label: "Piano", attack: 0.004, release: 0.15, holdScale: 2.5, pitchDecay: 0.6, decay: 0.6, inharm: 0.0004,
+    partials: [
+      { ratio: 1, amp: 1, tau: 1.6 }, { ratio: 1.0015, amp: 0.35, tau: 1.7 },
+      { ratio: 2, amp: 0.7, tau: 1.0 }, { ratio: 3, amp: 0.45, tau: 0.7 },
+      { ratio: 4, amp: 0.3, tau: 0.5 }, { ratio: 5, amp: 0.2, tau: 0.35 },
+      { ratio: 6, amp: 0.14, tau: 0.25 }, { ratio: 7, amp: 0.1, tau: 0.18 },
+      { ratio: 8, amp: 0.07, tau: 0.12 }, { ratio: 10, amp: 0.04, tau: 0.08 },
+    ],
+  },
+  epiano: {
+    label: "Electric piano", attack: 0.006, release: 0.2, holdScale: 2.5, pitchDecay: 0.4, decay: 0.6,
+    partials: [
+      { ratio: 1, amp: 1, tau: 2.0 }, { ratio: 1.004, amp: 0.5, tau: 2.0 }, // detuned pair = chorus shimmer
+      { ratio: 2, amp: 0.35, tau: 1.2 }, { ratio: 3, amp: 0.12, tau: 0.8 },
+      { ratio: 7, amp: 0.22, tau: 0.12 }, // the tine "ping"
+    ],
+  },
+  pluck: {
+    label: "Plucked string", attack: 0.002, release: 0.12, holdScale: 2, pitchDecay: 0.5, decay: 0.6, inharm: 0.0001,
+    noise: { amp: 0.25, dur: 0.02, cutoff: 3000 },
+    partials: [1, 2, 3, 4, 5, 6, 7, 8].map(n => ({ ratio: n, amp: 1 / Math.pow(n, 1.1), tau: 0.9 / (1 + 0.7 * (n - 1)) })),
+  },
+  pluckBass: {
+    label: "Bass pluck", attack: 0.004, release: 0.15, holdScale: 2, pitchDecay: 0.3, decay: 0.6,
+    noise: { amp: 0.12, dur: 0.03, cutoff: 1200 },
+    partials: [
+      { ratio: 1, amp: 1, tau: 1.3 }, { ratio: 2, amp: 0.8, tau: 0.8 }, { ratio: 3, amp: 0.45, tau: 0.5 },
+      { ratio: 4, amp: 0.25, tau: 0.35 }, { ratio: 5, amp: 0.12, tau: 0.25 }, { ratio: 6, amp: 0.06, tau: 0.18 },
+    ],
+  },
+  organ: {
+    label: "Organ", attack: 0.02, release: 0.12, holdScale: Infinity, pitchDecay: 0,
+    partials: [
+      { ratio: 1, amp: 1, tau: 0.6 }, { ratio: 2, amp: 0.7, tau: 0.6 },
+      { ratio: 3, amp: 0.35, tau: 0.6 }, { ratio: 4, amp: 0.5, tau: 0.6 },
+      { ratio: 6, amp: 0.2, tau: 0.6 }, { ratio: 8, amp: 0.12, tau: 0.6 },
+    ],
+  },
+};
+const TIMBRE_ORDER = ["piano", "epiano", "pluck", "pluckBass", "organ", "classic"];
+const TIMBRE_FALLBACK = "classic";
+const TIMBRE_MAX_FREQ = 9000; // partials above this add only aliasing/harshness
+
+function resolveTimbre(name) { return TIMBRES[name] ? name : TIMBRE_FALLBACK; }
+
+// What "Auto" sound means: each instrument's own tone.
+function defaultTimbreFor(instrument) {
+  return { piano: "piano", guitar: "pluck", bass: "pluckBass" }[instrument] || TIMBRE_FALLBACK;
+}
+
+// Partials actually sounded for one note: absolute frequency, amplitude
+// normalized so they sum to 1 (so `gain` is the note's peak level whatever
+// the timbre), and decay time (Infinity = steady, shorter for higher notes
+// and longer when `hold`ing a notation note's written length).
+function timbrePartials(name, freq, duration, hold) {
+  const t = TIMBRES[resolveTimbre(name)];
+  const pitchScale = t.pitchDecay ? Math.min(2.5, Math.max(0.35, Math.pow(261.63 / freq, t.pitchDecay))) : 1;
+  const list = [];
+  for (const p of t.partials) {
+    const ratio = t.inharm ? p.ratio * Math.sqrt(1 + t.inharm * p.ratio * p.ratio) : p.ratio;
+    if (freq * ratio > TIMBRE_MAX_FREQ) continue;
+    let tau = p.tau === 0 ? (hold ? Infinity : duration / 9.2) : p.tau * pitchScale * (hold ? 1 : (t.decay || 1));
+    if (hold && p.tau !== 0) tau *= t.holdScale;
+    list.push({ freq: freq * ratio, amp: p.amp, tau });
+  }
+  const sum = list.reduce((s, p) => s + p.amp, 0) || 1;
+  list.forEach(p => { p.amp /= sum; });
+  return list;
+}
+
+// attack/release in seconds, clamped so a very short note still fits both.
+function timbreEnvelope(name, duration) {
+  const t = TIMBRES[resolveTimbre(name)];
+  return { attack: Math.min(t.attack, duration * 0.3), release: Math.min(t.release, duration * 0.3) };
+}

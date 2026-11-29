@@ -1234,6 +1234,28 @@ svg {
 .notation-block-play:hover {
   background: var(--bg-elevated);
 }
+.notation-block-play.playing {
+  background: var(--coral);
+  border-color: var(--coral);
+  color: #fff;
+}
+/* Notes-only / notes+chords toggle on a block that has chord symbols. */
+.notation-block-chords {
+  border: 1.5px solid var(--border);
+  background: var(--bg);
+  color: var(--ink-muted);
+  border-radius: 999px;
+  height: 26px;
+  padding: 0 10px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  font-family: inherit;
+  cursor: pointer;
+}
+.notation-block-chords[aria-pressed="true"] {
+  border-color: var(--ocean-deep);
+  color: var(--ocean-deep);
+}
 /* Standalone lyrics blocks (a section with no chord row of its own —
    see parseSongSections/renderLyricsBlocks) — one column per block,
    plain text, no chord grid. */
@@ -1349,3 +1371,7 @@ svg {
 
 /* Key/fret currently sounding during the Instrument panel's Play. */
 svg .lit { filter: brightness(1.4); stroke: #ff9f1c; stroke-width: 5; }
+
+/* Sound picker (next to the instrument): quiet, one small select. */
+.sound-row { margin: 4px 0 8px; font-size: 0.85rem; color: var(--muted, inherit); text-align: center; }
+.sound-row select { font: inherit; margin-left: 4px; }

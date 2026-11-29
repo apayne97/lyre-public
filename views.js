@@ -379,47 +379,120 @@ function clearAllTimeouts() {
   pendingTimeouts = [];
 }
 
-function playNote(ctx, freq, startTime, duration, peakGain) {
-  const osc = ctx.createOscillator();
-  const gain = ctx.createGain();
-  osc.type = "triangle";
-  osc.frequency.value = freq;
-  osc.connect(gain);
-  gain.connect(ctx.destination);
-  gain.gain.setValueAtTime(0, startTime);
-  gain.gain.linearRampToValueAtTime(peakGain, startTime + 0.02);
-  gain.gain.exponentialRampToValueAtTime(0.0001, startTime + duration);
-  osc.start(startTime);
-  osc.stop(startTime + duration + 0.05);
-  registerOscillator(osc);
+// Everything pitched goes through playTone, so adding a timbre (or later a
+// sampled instrument) means touching only the TIMBRES table in theory.js and
+// this one function. Each partial is a sine through its own gain (attack, then
+// its own exponential decay); a per-note gain adds the end-of-note fade so no
+// note is cut off with a click. All notes share one gentle compressor so a
+// 7-note chord can't clip the output.
+//   hold=false: chord/scale notes — decay naturally across `duration`
+//   hold=true:  notation notes — keep the written length (slower decay)
+function getMasterBus(ctx) {
+  if (!ctx._lyreBus) {
+    const comp = ctx.createDynamicsCompressor();
+    comp.threshold.value = -14; comp.knee.value = 18; comp.ratio.value = 4;
+    comp.attack.value = 0.005; comp.release.value = 0.25;
+    comp.connect(ctx.destination);
+    ctx._lyreBus = comp;
+  }
+  return ctx._lyreBus;
 }
 
-// Like playNote, but holds at peak volume until near the very end of
-// `duration` instead of decaying continuously from the start. playNote's
-// exponential ramp drops most of its audible loudness in the first
-// fraction of its own window — fine for the chord/scale views' long fixed
-// durations (2+ seconds, plenty of sustain left over even after the early
-// drop), but for notation playback, where `duration` IS the actual
-// note-value length (a quarter note might be well under a second), that
-// same curve made a quarter note sound more like a 16th. Used only by
-// playNotationBlock — left playNote itself alone so chord/scale playback
-// keeps its existing feel.
+function getNoiseBuffer(ctx) {
+  if (!ctx._lyreNoise) {
+    const len = Math.floor(ctx.sampleRate * 0.1);
+    const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+    ctx._lyreNoise = buf;
+  }
+  return ctx._lyreNoise;
+}
+
+// The page's chosen sound: the #sound picker if it has one ("auto" = the
+// current instrument's own tone), else the instrument's default.
+function currentTimbre() {
+  const sound = document.getElementById("sound");
+  if (sound && sound.value !== "auto") return resolveTimbre(sound.value);
+  const inst = document.getElementById("instrument");
+  return defaultTimbreFor(inst ? inst.value : "piano");
+}
+
+// Fills the page's #sound <select> (if it has one): "Auto" follows the
+// instrument, then every timbre; the choice persists across pages/reloads.
+function wireSoundPicker() {
+  const sel = document.getElementById("sound");
+  if (!sel) return;
+  const add = (value, text) => {
+    const o = document.createElement("option");
+    o.value = value; o.textContent = text; sel.appendChild(o);
+  };
+  add("auto", "Auto (follows instrument)");
+  TIMBRE_ORDER.forEach(name => add(name, TIMBRES[name].label));
+  try {
+    const saved = localStorage.getItem("lyre-sound");
+    if (saved && [...sel.options].some(o => o.value === saved)) sel.value = saved;
+  } catch (e) {}
+  sel.addEventListener("change", () => {
+    try { localStorage.setItem("lyre-sound", sel.value); } catch (e) {}
+  });
+}
+wireSoundPicker();
+
+function playTone(ctx, { freq, start, duration, gain, timbre, hold }) {
+  const name = resolveTimbre(timbre || currentTimbre());
+  const def = TIMBRES[name];
+  const { attack, release } = timbreEnvelope(name, duration);
+  const end = start + duration;
+  const noteGain = ctx.createGain();
+  noteGain.connect(getMasterBus(ctx));
+  noteGain.gain.setValueAtTime(1, start);
+  noteGain.gain.setValueAtTime(1, end - release);
+  noteGain.gain.exponentialRampToValueAtTime(0.0001, end);
+
+  const partials = timbrePartials(name, freq, duration, !!hold);
+  for (const p of partials) {
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.type = def.wave || "sine";
+    osc.frequency.value = p.freq;
+    osc.connect(g);
+    g.connect(noteGain);
+    const peak = gain * p.amp;
+    g.gain.setValueAtTime(0, start);
+    g.gain.linearRampToValueAtTime(peak, start + attack);
+    if (isFinite(p.tau)) g.gain.setTargetAtTime(0, start + attack, p.tau);
+    osc.start(start);
+    osc.stop(end + 0.05);
+    registerOscillator(osc);
+  }
+
+  if (def.noise) {
+    const src = ctx.createBufferSource();
+    const filt = ctx.createBiquadFilter();
+    const g = ctx.createGain();
+    src.buffer = getNoiseBuffer(ctx);
+    filt.type = "bandpass";
+    filt.frequency.value = Math.min(def.noise.cutoff, freq * 6);
+    src.connect(filt); filt.connect(g); g.connect(noteGain);
+    g.gain.setValueAtTime(gain * def.noise.amp, start);
+    g.gain.exponentialRampToValueAtTime(0.0001, start + def.noise.dur);
+    src.start(start);
+    src.stop(start + def.noise.dur + 0.02);
+    registerOscillator(src);
+  }
+}
+
+function playNote(ctx, freq, startTime, duration, peakGain) {
+  playTone(ctx, { freq, start: startTime, duration, gain: peakGain, hold: false });
+}
+
+// Like playNote, but holds its level until near the end of `duration`
+// instead of decaying across it. For notation playback `duration` IS the
+// note-value length (a quarter note can be well under a second), and the
+// chord/scale decay made a quarter note sound like a 16th.
 function playNotationNote(ctx, freq, startTime, duration, peakGain) {
-  const osc = ctx.createOscillator();
-  const gain = ctx.createGain();
-  osc.type = "triangle";
-  osc.frequency.value = freq;
-  osc.connect(gain);
-  gain.connect(ctx.destination);
-  const attack = 0.015;
-  const release = Math.min(0.08, duration * 0.25);
-  gain.gain.setValueAtTime(0, startTime);
-  gain.gain.linearRampToValueAtTime(peakGain, startTime + attack);
-  gain.gain.setValueAtTime(peakGain, startTime + duration - release);
-  gain.gain.exponentialRampToValueAtTime(0.0001, startTime + duration);
-  osc.start(startTime);
-  osc.stop(startTime + duration + 0.05);
-  registerOscillator(osc);
+  playTone(ctx, { freq, start: startTime, duration, gain: peakGain, hold: true });
 }
 
 // Root's own octave chosen so a plain triad sits comfortably mid-keyboard.
@@ -1595,10 +1668,34 @@ function buildNotationBlockEl(block, beatsPerMeasure, getBpm) {
   const playBtn = document.createElement("button");
   playBtn.type = "button";
   playBtn.className = "notation-block-play";
-  playBtn.textContent = "▶";
-  playBtn.title = `Play ${block.name || "this"}`;
-  playBtn.addEventListener("click", () => playNotationBlock(block, beatsPerMeasure, getBpm()));
+  setNotationPlayBtn(playBtn, block, false);
+  // A block with chord symbols gets a notes-only / notes+chords toggle
+  // (default notes+chords — how playback always worked). Remembered per
+  // block name so a transpose re-render doesn't reset it.
+  const hasChords = block.voices.some(events => events.some(ev => ev.chordSymbol));
+  const blockKey = block.name || "";
+  const chordsBtn = hasChords ? document.createElement("button") : null;
+  if (chordsBtn) {
+    chordsBtn.type = "button";
+    chordsBtn.className = "notation-block-chords";
+    const paint = () => {
+      const on = !notationChordsOff.has(blockKey);
+      chordsBtn.textContent = on ? "♪ + chords" : "♪ only";
+      chordsBtn.setAttribute("aria-pressed", String(on));
+      chordsBtn.title = on ? "Playing notes and chords — click for notes only" : "Playing notes only — click to add the chords";
+    };
+    paint();
+    chordsBtn.addEventListener("click", () => {
+      if (notationChordsOff.has(blockKey)) notationChordsOff.delete(blockKey); else notationChordsOff.add(blockKey);
+      paint();
+    });
+  }
+  playBtn.addEventListener("click", () => {
+    if (notationPlayback && notationPlayback.btn === playBtn) { stopNotationPlayback(); return; }
+    playNotationBlock(block, beatsPerMeasure, getBpm(), !notationChordsOff.has(blockKey), playBtn);
+  });
   header.append(title, playBtn);
+  if (chordsBtn) header.appendChild(chordsBtn);
   wrap.appendChild(header);
 
   const svg = el("svg", {});
@@ -1663,15 +1760,45 @@ function playClaveHit(ctx, startTime, peakGain) {
   registerOscillator(osc);
 }
 
+// Block names whose "play chords too" toggle is off (see buildNotationBlockEl).
+const notationChordsOff = new Set();
+// The one notation block currently sounding, if any: { btn, oscs, timer }.
+let notationPlayback = null;
+
+function setNotationPlayBtn(btn, block, playing) {
+  btn.textContent = playing ? "■" : "▶";
+  btn.title = `${playing ? "Stop" : "Play"} ${block.name || "this"}`;
+  btn.classList.toggle("playing", playing);
+}
+
+// Cuts off the sounding notation block (only its own oscillators — the
+// chord-chart engine's are left alone) and resets its button.
+function stopNotationPlayback() {
+  if (!notationPlayback) return;
+  const { btn, oscs, timer, block } = notationPlayback;
+  notationPlayback = null;
+  clearTimeout(timer);
+  const now = getAudioCtx().currentTime;
+  oscs.forEach(osc => { try { osc.stop(now); } catch (e) { /* already ended */ } });
+  activeOscillators = activeOscillators.filter(o => !oscs.includes(o));
+  setNotationPlayBtn(btn, block, false);
+}
+
 // Plays every voice of one notation block together — independent of the
 // song's own chord/lyric playback engine (a deliberate scope cut: this
 // isn't synced to the main Play button's timeline, just its own thing).
-function playNotationBlock(block, beatsPerMeasure, bpm) {
+// `withChords` false skips the chord-symbol events (notes only). Starting
+// one block stops whichever was already playing; `btn` flips to ■ until
+// the block ends or is stopped.
+function playNotationBlock(block, beatsPerMeasure, bpm, withChords = true, btn = null) {
+  stopNotationPlayback();
   const ctx = getAudioCtx();
   const secPerUnit = (60 / bpm) / 4; // a beat (quarter) = 4 units
   const startTime = ctx.currentTime + 0.05;
+  const before = new Set(activeOscillators);
   block.voices.forEach(events => {
     events.forEach(ev => {
+      if (ev.chordSymbol && !withChords) return;
       if (ev.hit) { playClaveHit(ctx, startTime + ev.pos * secPerUnit, 0.2); return; }
       const pitches = eventPitches(ev);
       if (!pitches) return; // rest
@@ -1688,21 +1815,30 @@ function playNotationBlock(block, beatsPerMeasure, bpm) {
     });
   });
 
+  const allEvents = block.voices.flat();
+  const endPos = Math.max(...allEvents.map(ev => ev.pos + ev.dur));
   // Same click/toggle as the main chord-chart playback (see playProgression)
   // — reuses playClick and the #metronome checkbox rather than its own.
   if (document.getElementById("metronome").checked) {
-    const allEvents = block.voices.flat();
-    const endPos = Math.max(...allEvents.map(ev => ev.pos + ev.dur));
     const totalBeats = Math.ceil(endPos / 4);
     for (let b = 0; b < totalBeats; b++) {
       playClick(ctx, startTime + b * secPerUnit * 4, b % beatsPerMeasure === 0);
     }
   }
+
+  if (!btn) return;
+  setNotationPlayBtn(btn, block, true);
+  notationPlayback = {
+    btn, block,
+    oscs: activeOscillators.filter(o => !before.has(o)),
+    timer: setTimeout(() => stopNotationPlayback(), (0.05 + endPos * secPerUnit + 0.1) * 1000),
+  };
 }
 
 // Renders every notation block in `container` (a flex row — see style.css),
 // or hides it entirely when the song has none.
 function renderNotationBlocks(container, notationBlocks, beatsPerMeasure, getBpm) {
+  stopNotationPlayback(); // its button is about to be replaced
   container.innerHTML = "";
   if (!notationBlocks || notationBlocks.length === 0) {
     container.classList.add("hidden");
