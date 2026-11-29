@@ -379,47 +379,120 @@ function clearAllTimeouts() {
   pendingTimeouts = [];
 }
 
-function playNote(ctx, freq, startTime, duration, peakGain) {
-  const osc = ctx.createOscillator();
-  const gain = ctx.createGain();
-  osc.type = "triangle";
-  osc.frequency.value = freq;
-  osc.connect(gain);
-  gain.connect(ctx.destination);
-  gain.gain.setValueAtTime(0, startTime);
-  gain.gain.linearRampToValueAtTime(peakGain, startTime + 0.02);
-  gain.gain.exponentialRampToValueAtTime(0.0001, startTime + duration);
-  osc.start(startTime);
-  osc.stop(startTime + duration + 0.05);
-  registerOscillator(osc);
+// Everything pitched goes through playTone, so adding a timbre (or later a
+// sampled instrument) means touching only the TIMBRES table in theory.js and
+// this one function. Each partial is a sine through its own gain (attack, then
+// its own exponential decay); a per-note gain adds the end-of-note fade so no
+// note is cut off with a click. All notes share one gentle compressor so a
+// 7-note chord can't clip the output.
+//   hold=false: chord/scale notes — decay naturally across `duration`
+//   hold=true:  notation notes — keep the written length (slower decay)
+function getMasterBus(ctx) {
+  if (!ctx._lyreBus) {
+    const comp = ctx.createDynamicsCompressor();
+    comp.threshold.value = -14; comp.knee.value = 18; comp.ratio.value = 4;
+    comp.attack.value = 0.005; comp.release.value = 0.25;
+    comp.connect(ctx.destination);
+    ctx._lyreBus = comp;
+  }
+  return ctx._lyreBus;
 }
 
-// Like playNote, but holds at peak volume until near the very end of
-// `duration` instead of decaying continuously from the start. playNote's
-// exponential ramp drops most of its audible loudness in the first
-// fraction of its own window — fine for the chord/scale views' long fixed
-// durations (2+ seconds, plenty of sustain left over even after the early
-// drop), but for notation playback, where `duration` IS the actual
-// note-value length (a quarter note might be well under a second), that
-// same curve made a quarter note sound more like a 16th. Used only by
-// playNotationBlock — left playNote itself alone so chord/scale playback
-// keeps its existing feel.
+function getNoiseBuffer(ctx) {
+  if (!ctx._lyreNoise) {
+    const len = Math.floor(ctx.sampleRate * 0.1);
+    const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+    ctx._lyreNoise = buf;
+  }
+  return ctx._lyreNoise;
+}
+
+// The page's chosen sound: the #sound picker if it has one ("auto" = the
+// current instrument's own tone), else the instrument's default.
+function currentTimbre() {
+  const sound = document.getElementById("sound");
+  if (sound && sound.value !== "auto") return resolveTimbre(sound.value);
+  const inst = document.getElementById("instrument");
+  return defaultTimbreFor(inst ? inst.value : "piano");
+}
+
+// Fills the page's #sound <select> (if it has one): "Auto" follows the
+// instrument, then every timbre; the choice persists across pages/reloads.
+function wireSoundPicker() {
+  const sel = document.getElementById("sound");
+  if (!sel) return;
+  const add = (value, text) => {
+    const o = document.createElement("option");
+    o.value = value; o.textContent = text; sel.appendChild(o);
+  };
+  add("auto", "Auto (follows instrument)");
+  TIMBRE_ORDER.forEach(name => add(name, TIMBRES[name].label));
+  try {
+    const saved = localStorage.getItem("lyre-sound");
+    if (saved && [...sel.options].some(o => o.value === saved)) sel.value = saved;
+  } catch (e) {}
+  sel.addEventListener("change", () => {
+    try { localStorage.setItem("lyre-sound", sel.value); } catch (e) {}
+  });
+}
+wireSoundPicker();
+
+function playTone(ctx, { freq, start, duration, gain, timbre, hold }) {
+  const name = resolveTimbre(timbre || currentTimbre());
+  const def = TIMBRES[name];
+  const { attack, release } = timbreEnvelope(name, duration);
+  const end = start + duration;
+  const noteGain = ctx.createGain();
+  noteGain.connect(getMasterBus(ctx));
+  noteGain.gain.setValueAtTime(1, start);
+  noteGain.gain.setValueAtTime(1, end - release);
+  noteGain.gain.exponentialRampToValueAtTime(0.0001, end);
+
+  const partials = timbrePartials(name, freq, duration, !!hold);
+  for (const p of partials) {
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.type = def.wave || "sine";
+    osc.frequency.value = p.freq;
+    osc.connect(g);
+    g.connect(noteGain);
+    const peak = gain * p.amp;
+    g.gain.setValueAtTime(0, start);
+    g.gain.linearRampToValueAtTime(peak, start + attack);
+    if (isFinite(p.tau)) g.gain.setTargetAtTime(0, start + attack, p.tau);
+    osc.start(start);
+    osc.stop(end + 0.05);
+    registerOscillator(osc);
+  }
+
+  if (def.noise) {
+    const src = ctx.createBufferSource();
+    const filt = ctx.createBiquadFilter();
+    const g = ctx.createGain();
+    src.buffer = getNoiseBuffer(ctx);
+    filt.type = "bandpass";
+    filt.frequency.value = Math.min(def.noise.cutoff, freq * 6);
+    src.connect(filt); filt.connect(g); g.connect(noteGain);
+    g.gain.setValueAtTime(gain * def.noise.amp, start);
+    g.gain.exponentialRampToValueAtTime(0.0001, start + def.noise.dur);
+    src.start(start);
+    src.stop(start + def.noise.dur + 0.02);
+    registerOscillator(src);
+  }
+}
+
+function playNote(ctx, freq, startTime, duration, peakGain) {
+  playTone(ctx, { freq, start: startTime, duration, gain: peakGain, hold: false });
+}
+
+// Like playNote, but holds its level until near the end of `duration`
+// instead of decaying across it. For notation playback `duration` IS the
+// note-value length (a quarter note can be well under a second), and the
+// chord/scale decay made a quarter note sound like a 16th.
 function playNotationNote(ctx, freq, startTime, duration, peakGain) {
-  const osc = ctx.createOscillator();
-  const gain = ctx.createGain();
-  osc.type = "triangle";
-  osc.frequency.value = freq;
-  osc.connect(gain);
-  gain.connect(ctx.destination);
-  const attack = 0.015;
-  const release = Math.min(0.08, duration * 0.25);
-  gain.gain.setValueAtTime(0, startTime);
-  gain.gain.linearRampToValueAtTime(peakGain, startTime + attack);
-  gain.gain.setValueAtTime(peakGain, startTime + duration - release);
-  gain.gain.exponentialRampToValueAtTime(0.0001, startTime + duration);
-  osc.start(startTime);
-  osc.stop(startTime + duration + 0.05);
-  registerOscillator(osc);
+  playTone(ctx, { freq, start: startTime, duration, gain: peakGain, hold: true });
 }
 
 // Root's own octave chosen so a plain triad sits comfortably mid-keyboard.

@@ -1346,3 +1346,7 @@ svg {
 .root-picker-btn .picker-value-main {
   font-size: 1.15rem;
 }
+
+/* Sound picker (next to the instrument): quiet, one small select. */
+.sound-row { margin: 4px 0 8px; font-size: 0.85rem; color: var(--muted, inherit); text-align: center; }
+.sound-row select { font: inherit; margin-left: 4px; }
