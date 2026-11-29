@@ -9,7 +9,7 @@
   --tritone: #f74598;
   --half: #f590bf;
   --whole: #853993;
-  --dot: #333;
+  --dot: #0a3552;
   /* Scale+chord overlay marks: same in light and dark. */
   --state-chord: #f74598;
   --state-scale: #2694ab;
@@ -29,15 +29,15 @@
      black/white, so dark mode (see [data-theme="dark"] below) only has to
      override them in one place. */
   --bg: #fff;
-  --bg-elevated: #fafafa;
-  --bg-hover: #f0f0f0;
-  --text: #111;
-  --border: #ddd;
-  --ink: #000;
-  --ink-muted: #bbb;
-  --ink-faint: #666;
+  --bg-elevated: #eef6fa;
+  --bg-hover: #dcecf4;
+  --text: #0a3552;
+  --border: #b4d0de;
+  --ink: #0a3552;
+  --ink-muted: #9fc3d6;
+  --ink-faint: #3d6a85;
   --paper: #fff;
-  --paper-key-off: #222;
+  --paper-key-off: #0a3552;
   --scale-accent: #8fa6b8;
 }
 /* Dark mode — toggled via the sun/moon button in the top nav (see
