@@ -221,6 +221,14 @@ function viewModeFlags(mode) {
 // Before the mode switch the page only remembered "chord overlay on/off".
 function legacyViewMode(overlayOn) { return overlayOn ? "both" : "scale"; }
 
+// A bounded "back" stack for jumps (substitutions, enharmonic picks): adds a
+// snapshot, dropping the oldest past `max`. Returns the stack.
+function pushHistory(stack, snapshot, max = 30) {
+  stack.push(snapshot);
+  while (stack.length > max) stack.shift();
+  return stack;
+}
+
 // Which of the overlay's three marked states a pitch class is in: in both
 // the scale and the chord, the chord only, or the scale only (null = neither).
 function overlayState(inScale, inChord) {

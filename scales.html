@@ -46,6 +46,7 @@
       <div class="name-block">
         <div class="name-scale" id="scaleName"></div>
         <div class="name-chord hidden" id="chordName"></div>
+        <button type="button" class="back-btn" id="backBtn" disabled title="Back to where you were before the last jump">&#8592; Back</button>
       </div>
       <div class="rail-row" id="scaleControls">
         <select id="root"></select>
@@ -192,6 +193,26 @@ let currentRootName = "C", currentTones = [];
 let currentChordRootName = "C", currentChordTones = [];
 let refreshChordButtons = () => {};
 
+// "Back": a jump (a substitution, resolution, enharmonic chord or scale)
+// saves where you were first; Back restores it, several steps deep.
+const HISTORY_FIELDS = ["root", "scale", "chordRoot", "chordQuality", "chordSize", "chordSeventh", "chordAlt5", "chordAlt9", "chordAlt11", "chordAlt13"];
+const jumpHistory = [];
+function rememberForBack() {
+  pushHistory(jumpHistory, Object.fromEntries(HISTORY_FIELDS.map(id => [id, document.getElementById(id).value])));
+  document.getElementById("backBtn").disabled = false;
+}
+function goBack() {
+  const snap = jumpHistory.pop();
+  if (!snap) return;
+  for (const id of HISTORY_FIELDS) {
+    const el = document.getElementById(id);
+    el.value = snap[id];
+    el.dispatchEvent(new Event("change"));
+  }
+  document.getElementById("backBtn").disabled = jumpHistory.length === 0;
+  render();
+}
+
 function render() {
   const rootName = document.getElementById("root").value;
   const rootInfo = noteInfoFromName(rootName);
@@ -217,6 +238,7 @@ function render() {
       return {
         pc, label: `${NOTE_LABELS[pc].join("/")} ${SCALES[key].label}`,
         onPick: () => {
+          rememberForBack();
           document.getElementById("root").value = NOTE_LABELS[pc][0];
           document.getElementById("scale").value = key;
           document.getElementById("scale").dispatchEvent(new Event("change"));
@@ -313,6 +335,7 @@ function renderChordHelpers(chordRootIdx, chordToneIdx) {
   const sel = (id) => document.getElementById(id);
   const setSelect = (id, value) => { sel(id).value = value; sel(id).dispatchEvent(new Event("change")); };
   const jump = ({ pc, quality, size, seventhKey }) => {
+    rememberForBack();
     setSelect("chordRoot", NOTE_LABELS[pc][0]);
     setSelect("chordQuality", quality);
     setSelect("chordSize", size);
@@ -460,6 +483,7 @@ function init() {
   // Pasting a share link into a tab already on this page only changes the hash (no reload).
   window.addEventListener("hashchange", () => { legacyHash(); applyShareHash(shareIds); });
 
+  document.getElementById("backBtn").addEventListener("click", goBack);
   applyView();
 }
 init();

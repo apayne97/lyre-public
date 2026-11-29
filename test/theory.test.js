@@ -2,7 +2,7 @@ const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const { loadLyre, plain } = require("./helpers/load-lyre.js");
 
-const { arcPitchClasses, viewModeFlags, legacyViewMode, VIEW_MODES, overlayState, shortestSemitoneShift, chordSubstitutions, chordPickerPress, chordPickerActive, chordPickerEnabled, buildChord, buildScale, SCALES, buildIntervalSet, INTERVAL_ORDER, INTERVAL_DEFS } = loadLyre();
+const { pushHistory, arcPitchClasses, viewModeFlags, legacyViewMode, VIEW_MODES, overlayState, shortestSemitoneShift, chordSubstitutions, chordPickerPress, chordPickerActive, chordPickerEnabled, buildChord, buildScale, SCALES, buildIntervalSet, INTERVAL_ORDER, INTERVAL_DEFS } = loadLyre();
 
 test("chord extension naming: altered top extension falls back to the last natural rung", () => {
   // The exact bug fixed 2026-09-23 — a flatted/sharped extension must never
@@ -325,4 +325,11 @@ test("circle arcs keep a chord's top extension and drop only a scale's closing o
   const major = buildScale("major");
   const scalePcs = major.tones.map(t => t.interval % 12);
   assert.equal(arcPitchClasses(scalePcs, major.tones).length, scalePcs.length - 1, "closing octave dropped");
+});
+
+test("back history is a bounded stack", () => {
+  const s = [];
+  pushHistory(s, "a", 2); pushHistory(s, "b", 2); pushHistory(s, "c", 2);
+  assert.deepEqual(plain(s), ["b", "c"]);
+  assert.equal(s.pop(), "c");
 });
