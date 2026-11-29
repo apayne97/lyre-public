@@ -234,7 +234,7 @@ function openKeyCirclePopup({ anchorEl, selectedKey, onSelect, title = "Transpos
 // button's text is kept in sync even when code assigns `select.value`
 // directly (which fires no event), by wrapping the element's own `value`
 // setter.
-function mountRootPicker(selectEl, { title = "Root" } = {}) {
+function mountRootPicker(selectEl, { title = "Root", size = 44 } = {}) {
   const btn = document.createElement("button");
   btn.type = "button";
   btn.className = "picker-value root-picker-btn";
@@ -246,7 +246,7 @@ function mountRootPicker(selectEl, { title = "Root" } = {}) {
 
   const refresh = () => {
     const name = selectEl.value;
-    btn.innerHTML = wheelSvg(44, wheelPitchClass(name), name.replace("#", "\u266F").replace(/^([A-G])b$/, "$1\u266D"));
+    btn.innerHTML = wheelSvg(size, wheelPitchClass(name), name.replace("#", "\u266F").replace(/^([A-G])b$/, "$1\u266D"));
     btn.title = `${title}: ${name}`;
   };
   const proto = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value");
@@ -505,9 +505,9 @@ function wireShareButton(btn, ids) {
   btn.addEventListener("click", async () => {
     const url = buildShareUrl(ids);
     const flash = (text) => {
-      const prev = btn.textContent;
+      const prev = btn.innerHTML;
       btn.textContent = text;
-      setTimeout(() => { btn.textContent = prev; }, 1500);
+      setTimeout(() => { btn.innerHTML = prev; }, 1500);
     };
     // Native share sheet on phones; a plain clipboard copy elsewhere.
     if (navigator.share && matchMedia("(pointer: coarse)").matches) {
