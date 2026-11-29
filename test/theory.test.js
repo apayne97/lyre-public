@@ -2,7 +2,7 @@ const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const { loadLyre, plain } = require("./helpers/load-lyre.js");
 
-const { chordPickerPress, chordPickerActive, chordPickerEnabled, buildChord, buildScale, SCALES, buildIntervalSet, INTERVAL_ORDER, INTERVAL_DEFS } = loadLyre();
+const { shortestSemitoneShift, chordPickerPress, chordPickerActive, chordPickerEnabled, buildChord, buildScale, SCALES, buildIntervalSet, INTERVAL_ORDER, INTERVAL_DEFS } = loadLyre();
 
 test("chord extension naming: altered top extension falls back to the last natural rung", () => {
   // The exact bug fixed 2026-09-23 — a flatted/sharped extension must never
@@ -268,4 +268,13 @@ test("chord picker grid: presses map to builder fields", () => {
   const lit = chordPickerActive({ ...base, size: "13th", alt9: "b", alt11: "s" });
   for (const k of ["5mid", "7b", "9b", "11s", "13mid"]) assert.ok(lit.has(k), k);
   assert.ok(!lit.has("9mid"));
+});
+
+test("transpose shift is the shortest way round", () => {
+  assert.equal(shortestSemitoneShift(0, 4), 4);
+  assert.equal(shortestSemitoneShift(0, 7), -5);
+  assert.equal(shortestSemitoneShift(0, 6), 6);
+  assert.equal(shortestSemitoneShift(0, 0), 0);
+  assert.equal(shortestSemitoneShift(11, 1), 2);
+  assert.equal(shortestSemitoneShift(2, 0), -2);
 });
