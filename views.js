@@ -1412,7 +1412,7 @@ function renderCombinedStaff(svg, noteVoices, chordVoices, beatsPerMeasure, cfg)
     events.forEach(ev => {
       const built = buildChord(ev.chordSymbol.chord);
       svg.appendChild(el("text", {
-        x: xMap.get(ev.pos), y: cfg.topY - 10, "text-anchor": "middle", "font-size": 20, "font-weight": 700, fill: "var(--ink)",
+        x: xMap.get(ev.pos), y: cfg.topY - 10, "text-anchor": "middle", "font-size": CHORD_LABEL_FONT_SIZE, "font-weight": 700, fill: "var(--ink)",
       })).textContent = `${ev.chordSymbol.root}${built.symbol}`;
     });
   });
@@ -1435,7 +1435,7 @@ function renderCombinedStaff(svg, noteVoices, chordVoices, beatsPerMeasure, cfg)
       if (ev.chordSymbol) {
         const built = buildChord(ev.chordSymbol.chord);
         svg.appendChild(el("text", {
-          x, y: cfg.topY - 10, "text-anchor": "middle", "font-size": 20, "font-weight": 700, fill: "var(--ink)",
+          x, y: cfg.topY - 10, "text-anchor": "middle", "font-size": CHORD_LABEL_FONT_SIZE, "font-weight": 700, fill: "var(--ink)",
         })).textContent = `${ev.chordSymbol.root}${built.symbol}`;
         continue;
       }
@@ -1544,6 +1544,11 @@ function voiceHalfSpacesRange(events) {
   return { min, max };
 }
 
+// Chord labels are drawn at (staff top - 10) in a CHORD_LABEL_FONT_SIZE font;
+// reserve room for the glyph height above that baseline.
+const CHORD_LABEL_FONT_SIZE = 20;
+const CHORD_LABEL_HEADROOM = 10 + Math.ceil(CHORD_LABEL_FONT_SIZE * 0.8);
+
 function buildNotationBlockEl(block, beatsPerMeasure, getBpm) {
   const wrap = document.createElement("div");
   wrap.className = "notation-block";
@@ -1584,7 +1589,10 @@ function buildNotationBlockEl(block, beatsPerMeasure, getBpm) {
     const chordVoices = block.voices.filter(events => events.every(ev => ev.chordSymbol));
     const noteVoices = block.voices.filter(events => !events.every(ev => ev.chordSymbol));
     const range = voiceHalfSpacesRange(noteVoices.flat());
-    const topY = topPad + Math.max(0, range.max - 8) * (STAFF_LINE_SPACING / 2) + (chordVoices.length ? 24 : 0);
+    // Chord labels sit above the staff whether they come from an all-chord
+    // voice or are mixed into a melodic one, so check every event.
+    const hasLabels = block.voices.some(events => events.some(ev => ev.chordSymbol));
+    const topY = topPad + Math.max(0, range.max - 8) * (STAFF_LINE_SPACING / 2) + (hasLabels ? CHORD_LABEL_HEADROOM : 0);
     const keySigWidth = keySignatureWidth(block.keySignature);
     const cfg = {
       topY, x0: STAFF_LINES_X0, notesX0: STAFF_LINES_X0 + 85 + keySigWidth, drawClef: true,
