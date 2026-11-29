@@ -172,14 +172,7 @@
         </label>
       </div>
       </div>
-      <div class="enharmonic-row">
-        <label class="pill-toggle"><input type="checkbox" id="showTritoneSub"> Show Tritone Sub</label>
-        <div class="options hidden" id="tritoneSubOptions"></div>
-        <label class="pill-toggle"><input type="checkbox" id="showResolution"> Show Resolution</label>
-        <div class="options hidden" id="resolutionOptions"></div>
-        <label class="pill-toggle"><input type="checkbox" id="showChordEnharmonic"> Show Enharmonic Chords</label>
-        <div class="options hidden" id="chordEnharmonicOptions"></div>
-      </div>
+      <div class="sub-wheels" id="subWheels"></div>
     </aside>
   </div>
 </div>
@@ -287,60 +280,26 @@ function render() {
   refreshChordButtons();
 }
 
-// The Tritone Sub / Resolution / Enharmonic Chords
-// pills (moved over from the old Chords page). Every pill "jumps" the chord
-// builder: it sets the real <select>s and dispatches "change" so the
-// builder's own listeners (7th-type options, row visibility, persistence)
-// run, then renders once.
+// The substitution wheels (Tritone sub / Resolves to / Same notes). Tapping
+// a target "jumps" the chord builder: it sets the real <select>s and
+// dispatches "change" so the builder's own listeners (7th-type options, row
+// visibility, persistence) run, then renders once.
+let resolutionQuality = "major";
 function renderChordHelpers(chordRootIdx, chordToneIdx) {
   const sel = (id) => document.getElementById(id);
   const setSelect = (id, value) => { sel(id).value = value; sel(id).dispatchEvent(new Event("change")); };
-  const jumpTo = ({ pc, quality, size, seventhKey }) => {
+  const jump = ({ pc, quality, size, seventhKey }) => {
     setSelect("chordRoot", NOTE_LABELS[pc][0]);
     setSelect("chordQuality", quality);
     setSelect("chordSize", size);
     if (seventhKey) setSelect("chordSeventh", seventhKey);
     render();
   };
-  const addPill = (container, text, onClick) => {
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.textContent = text;
-    btn.addEventListener("click", onClick);
-    container.appendChild(btn);
-  };
-
-  const tritoneBox = sel("tritoneSubOptions"), resBox = sel("resolutionOptions"), enhBox = sel("chordEnharmonicOptions");
-  for (const box of [tritoneBox, resBox, enhBox]) box.innerHTML = "";
-  tritoneBox.classList.toggle("hidden", !sel("showTritoneSub").checked);
-  resBox.classList.toggle("hidden", !sel("showResolution").checked);
-  enhBox.classList.toggle("hidden", !sel("showChordEnharmonic").checked);
-
-  const quality = sel("chordQuality").value, size = sel("chordSize").value, seventh = sel("chordSeventh").value;
-  const isSelf = (pc, q, s) => pc === chordRootIdx && q === quality && s === seventh;
-  const subPills = new Map();
-  const resolutionRoots = new Set();
-  for (const domPc of tritoneDominantRoots(chordToneIdx)) {
-    resolutionRoots.add(domPc);
-    if (!isSelf(domPc, "major", "dominant7")) {
-      subPills.set(`major|${domPc}`, { pc: domPc, quality: "major", seventhKey: "dominant7", symbol: DOMINANT7_SYMBOL });
-    }
-    const dimPc = diminishedSubRoot(domPc);
-    if (!isSelf(dimPc, "diminished", "dim7")) {
-      subPills.set(`diminished|${dimPc}`, { pc: dimPc, quality: "diminished", seventhKey: "dim7", symbol: DIM7_SYMBOL });
-    }
-  }
-  for (const { pc, quality: q, seventhKey, symbol } of subPills.values()) {
-    addPill(tritoneBox, `Tritone Sub: ${NOTE_LABELS[pc].join("/")}${symbol}`, () => jumpTo({ pc, quality: q, size: "7th", seventhKey }));
-  }
-  for (const pc of resolutionRoots) {
-    const resIdx = dominantResolutionRoot(pc);
-    addPill(resBox, `Resolves to ${NOTE_LABELS[resIdx].join("/")} Major`, () => jumpTo({ pc: resIdx, quality: "major", size: "triad" }));
-    addPill(resBox, `Resolves to ${NOTE_LABELS[resIdx].join("/")} Minor`, () => jumpTo({ pc: resIdx, quality: "minor", size: "triad" }));
-  }
-  for (const { pc, quality: q, size: sz, seventhKey, symbol } of enharmonicChordsOf(chordRootIdx, quality, size, seventh)) {
-    addPill(enhBox, `Enharmonic: ${NOTE_LABELS[pc].join("/")}${symbol}`, () => jumpTo({ pc, quality: q, size: sz, seventhKey }));
-  }
+  const subs = chordSubstitutions({
+    rootIdx: chordRootIdx, toneIdx: chordToneIdx,
+    quality: sel("chordQuality").value, size: sel("chordSize").value, seventhKey: sel("chordSeventh").value,
+  });
+  renderSubWheels(sel("subWheels"), chordRootIdx, subs, jump, resolutionQuality, (q) => { resolutionQuality = q; render(); });
 }
 
 function init() {
@@ -411,7 +370,6 @@ function init() {
 
   [
     "root", "scale", "instrument", "showCircle", "showInstrument", "showNotation", "showEnharmonic",
-    "showTritoneSub", "showResolution", "showChordEnharmonic",
     "cat-stepwise", "cat-fromRoot", "cat-internal", "cat-wrap",
   ].forEach(id => {
     document.getElementById(id).addEventListener("change", render);
@@ -453,7 +411,7 @@ function init() {
     "root", "scale", "showEnharmonic",
     "cat-stepwise", "cat-fromRoot", "cat-internal", "cat-wrap",
     "showCircle", "showInstrument", "showNotation",
-    "overlayChord", "showTritoneSub", "showResolution", "showChordEnharmonic", "chordRoot", "chordQuality", "chordSize", "chordSeventh",
+    "overlayChord", "chordRoot", "chordQuality", "chordSize", "chordSeventh",
     "chordAlt5", "chordAlt9", "chordAlt11", "chordAlt13",
   ];
   wireShareButton(document.getElementById("shareBtn"), shareIds);

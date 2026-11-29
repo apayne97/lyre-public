@@ -2,7 +2,7 @@ const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const { loadLyre, plain } = require("./helpers/load-lyre.js");
 
-const { chordPickerPress, chordPickerActive, chordPickerEnabled, buildChord, buildScale, SCALES, buildIntervalSet, INTERVAL_ORDER, INTERVAL_DEFS } = loadLyre();
+const { chordSubstitutions, chordPickerPress, chordPickerActive, chordPickerEnabled, buildChord, buildScale, SCALES, buildIntervalSet, INTERVAL_ORDER, INTERVAL_DEFS } = loadLyre();
 
 test("chord extension naming: altered top extension falls back to the last natural rung", () => {
   // The exact bug fixed 2026-09-23 — a flatted/sharped extension must never
@@ -268,4 +268,26 @@ test("chord picker grid: presses map to builder fields", () => {
   const lit = chordPickerActive({ ...base, size: "13th", alt9: "b", alt11: "s" });
   for (const k of ["5mid", "7b", "9b", "11s", "13mid"]) assert.ok(lit.has(k), k);
   assert.ok(!lit.has("9mid"));
+});
+
+test("substitution wheel targets", () => {
+  const C7 = { rootIdx: 0, toneIdx: [0, 4, 7, 10], quality: "major", size: "7th", seventhKey: "dominant7" };
+  const s = plain(chordSubstitutions(C7));
+  // C7's tritone (E-Bb) is shared with F#7; each dominant also offers its dim7 stand-in a half step above (Db and G).
+  const has = (list, pc, q) => list.some(c => c.pc === pc && c.quality === q);
+  assert.ok(has(s.tritone, 6, "major") && has(s.tritone, 1, "diminished") && has(s.tritone, 7, "diminished"));
+  assert.ok(!has(s.tritone, 0, "major"), "the chord itself is not offered");
+  assert.deepEqual(s.resolution.slice().sort((a, b) => a - b), [5, 11]);
+  assert.deepEqual(s.enharmonic, []);
+  // The chord itself is never offered as its own substitute: F#7 sees C7 and Db-dim7... not F#7.
+  const f = plain(chordSubstitutions({ ...C7, rootIdx: 6, toneIdx: [6, 10, 1, 4] }));
+  assert.ok(f.tritone.some(c => c.pc === 0 && c.quality === "major"));
+  assert.ok(!f.tritone.some(c => c.pc === 6 && c.quality === "major"));
+  // Diminished 7th: three enharmonic roots, and up to four implied dominants.
+  const d = plain(chordSubstitutions({ rootIdx: 0, toneIdx: [0, 3, 6, 9], quality: "diminished", size: "7th", seventhKey: "dim7" }));
+  assert.deepEqual(d.enharmonic.map(c => c.pc).sort((a, b) => a - b), [3, 6, 9]);
+  assert.equal(d.resolution.length, 4);
+  // Cm7 = Eb6 needs a 6th the builder cannot make, so it is not offered.
+  const m = plain(chordSubstitutions({ rootIdx: 0, toneIdx: [0, 3, 7, 10], quality: "minor", size: "7th", seventhKey: "minor7" }));
+  assert.deepEqual(m.enharmonic, []);
 });

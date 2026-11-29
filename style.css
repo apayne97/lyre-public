@@ -1425,3 +1425,22 @@ svg .lit { filter: brightness(1.4); stroke: #ff9f1c; stroke-width: 5; }
 .cb-col .cb-alt { border-color: var(--border); color: var(--ink-faint); }
 .cb-col .cb-alt.on { color: var(--bg); border-color: var(--ink); }
 .cb-seventh { display: flex; flex-wrap: wrap; gap: 4px; }
+
+/* Substitution wheels (renderSubWheels in views.js) */
+.sub-wheels { display: flex; gap: 6px; justify-content: space-between; margin-top: 6px; }
+.sub-fig { margin: 0; flex: 1; text-align: center; min-width: 0; }
+.sub-fig figcaption { font-size: 0.68rem; font-weight: 700; text-transform: uppercase; color: var(--ink-faint); }
+.sub-caption { font-size: 0.66rem; color: var(--ink-faint); line-height: 1.2; min-height: 1.6em; }
+.sub-empty { opacity: 0.4; }
+.sub-wheel { width: 100%; max-width: 110px; height: auto; }
+.sw-ring { fill: none; stroke: var(--border); stroke-width: 1.5; }
+.sw-dot { fill: var(--ink-muted); }
+.sw-root { fill: var(--ink); }
+.sw-root-text, .sw-target-text { font-size: 7px; font-weight: 700; }
+.sw-root-text { fill: var(--bg); }
+.sw-target { cursor: pointer; }
+.sw-target-dot { fill: var(--fifth); stroke: var(--ink); stroke-width: 1.5; }
+.sw-target-text { fill: #fff; pointer-events: none; }
+.sw-target:hover .sw-target-dot, .sw-target:focus .sw-target-dot { stroke-width: 2.5; }
+.sub-seg { display: flex; gap: 2px; justify-content: center; margin-top: 2px; }
+.sub-seg .cb-btn { font-size: 0.68rem; padding: 0 6px; }

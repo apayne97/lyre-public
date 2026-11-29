@@ -468,6 +468,33 @@ function enharmonicChordsOf(rootIdx, quality, size, seventhKey) {
   return ENHARMONIC_PARTNERS[shape].map(p => ({ ...p, pc: (rootIdx + p.offset) % 12 }));
 }
 
+// Everything the three substitution wheels show for the chord being viewed.
+// tritone: dominant 7th and diminished 7th stand-ins (not the chord itself);
+// resolution: pitch classes a dominant implicated here resolves to (a fifth
+// down; the wheel's major/minor toggle picks the chord quality there);
+// enharmonic: same-notes chords the builder can actually make (a "6th" size
+// has no builder setting, so Cm7 = Eb6 is left out).
+function chordSubstitutions({ rootIdx, toneIdx, quality, size, seventhKey }) {
+  const tritone = [], resolution = [];
+  const seen = new Set();
+  const isSelf = (pc, q, sk) => pc === rootIdx && q === quality && size === "7th" && sk === seventhKey;
+  for (const domPc of tritoneDominantRoots(toneIdx)) {
+    if (!resolution.includes(dominantResolutionRoot(domPc))) resolution.push(dominantResolutionRoot(domPc));
+    const dimPc = diminishedSubRoot(domPc);
+    for (const c of [
+      { pc: domPc, quality: "major", seventhKey: "dominant7", symbol: DOMINANT7_SYMBOL },
+      { pc: dimPc, quality: "diminished", seventhKey: "dim7", symbol: DIM7_SYMBOL },
+    ]) {
+      const key = `${c.quality}|${c.pc}`;
+      if (seen.has(key) || isSelf(c.pc, c.quality, c.seventhKey)) continue;
+      seen.add(key);
+      tritone.push({ ...c, size: "7th" });
+    }
+  }
+  const enharmonic = enharmonicChordsOf(rootIdx, quality, size, seventhKey).filter(c => SIZE_ORDER.includes(c.size));
+  return { tritone, resolution, enharmonic };
+}
+
 // One octave (like buildChord's tones, {interval, letterStep} pairs), plus
 // the root repeated an octave up so the run actually closes (e.g. C D E F G
 // A B C, not stopping dangling on B) — that closing tone also matters for

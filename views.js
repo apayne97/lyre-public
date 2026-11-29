@@ -371,6 +371,87 @@ function mountChordButtons(container, prefix) {
   return refresh;
 }
 
+// ---------- Substitution wheels ----------
+// One 12-position circle (chromatic, C at the top) per substitution type:
+// the chord's root is the filled dot, targets are tappable dots. `targets`
+// is [{pc, label, onPick}]. Returns the <svg>.
+function buildSubWheelSvg(rootPc, targets, name) {
+  const size = 100, c = 50, R = 38;
+  const svg = document.createElementNS(ns, "svg");
+  svg.setAttribute("viewBox", `0 0 ${size} ${size}`);
+  svg.setAttribute("class", "sub-wheel");
+  const add = (tag, attrs, parent = svg) => {
+    const el = document.createElementNS(ns, tag);
+    for (const k in attrs) el.setAttribute(k, attrs[k]);
+    parent.appendChild(el);
+    return el;
+  };
+  add("circle", { cx: c, cy: c, r: R, class: "sw-ring" });
+  for (let pc = 0; pc < 12; pc++) {
+    const a = (pc * 30 - 90) * Math.PI / 180;
+    const x = c + R * Math.cos(a), y = c + R * Math.sin(a);
+    const target = targets.find(t => t.pc === pc);
+    if (pc === rootPc) {
+      add("circle", { cx: x, cy: y, r: 7, class: "sw-root" });
+      add("text", { x, y: y + 2.8, "text-anchor": "middle", class: "sw-root-text" }).textContent = NOTE_LABELS[pc][0];
+    } else if (target) {
+      const g = add("g", { class: "sw-target", tabindex: 0, role: "button", "aria-label": `${name}: ${target.label}` });
+      add("circle", { cx: x, cy: y, r: 8, class: "sw-target-dot" }, g);
+      add("text", { x, y: y + 2.8, "text-anchor": "middle", class: "sw-target-text" }, g).textContent = NOTE_LABELS[pc][0];
+      g.addEventListener("click", target.onPick);
+      g.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); target.onPick(); } });
+    } else {
+      add("circle", { cx: x, cy: y, r: 2, class: "sw-dot" });
+    }
+  }
+  return svg;
+}
+
+// Fills `container` with the three wheels. `subs` is chordSubstitutions()'s
+// result; jump({pc, quality, size, seventhKey}) moves the chord builder.
+// `resolutionQuality` ("major" | "minor") and setResolutionQuality drive the
+// small toggle under the Resolves-to wheel.
+function renderSubWheels(container, rootPc, subs, jump, resolutionQuality, setResolutionQuality) {
+  container.innerHTML = "";
+  const fig = (title, svg, caption, empty) => {
+    const f = document.createElement("figure");
+    f.className = "sub-fig" + (empty ? " sub-empty" : "");
+    const cap = document.createElement("figcaption");
+    cap.textContent = title;
+    const sub = document.createElement("div");
+    sub.className = "sub-caption";
+    sub.textContent = caption;
+    f.append(cap, svg, sub);
+    container.appendChild(f);
+    return f;
+  };
+  const spell = (pc) => NOTE_LABELS[pc].join("/");
+  const tri = subs.tritone.map(c => ({ pc: c.pc, label: spell(c.pc) + c.symbol, onPick: () => jump(c) }));
+  fig("Tritone sub", buildSubWheelSvg(rootPc, tri, "Tritone sub"),
+    tri.length ? tri.map(t => t.label).join(" \u00B7 ") : "none", !tri.length);
+  const res = subs.resolution.map(pc => ({
+    pc, label: spell(pc) + (resolutionQuality === "minor" ? " Minor" : " Major"),
+    onPick: () => jump({ pc, quality: resolutionQuality, size: "triad" }),
+  }));
+  const resFig = fig("Resolves to", buildSubWheelSvg(rootPc, res, "Resolves to"),
+    res.length ? res.map(t => t.label).join(" \u00B7 ") : "none", !res.length);
+  if (res.length) {
+    const seg = document.createElement("div");
+    seg.className = "sub-seg";
+    for (const [q, text] of [["major", "maj"], ["minor", "min"]]) {
+      const b = document.createElement("button");
+      b.type = "button"; b.textContent = text;
+      b.className = "cb-btn" + (q === resolutionQuality ? " on" : "");
+      b.addEventListener("click", () => setResolutionQuality(q));
+      seg.appendChild(b);
+    }
+    resFig.appendChild(seg);
+  }
+  const enh = subs.enharmonic.map(c => ({ pc: c.pc, label: spell(c.pc) + c.symbol, onPick: () => jump(c) }));
+  fig("Same notes", buildSubWheelSvg(rootPc, enh, "Same notes"),
+    enh.length ? enh.map(t => t.label).join(" \u00B7 ") : "none", !enh.length);
+}
+
 // ---------- Share links ----------
 // A shareable link is just the page URL plus a #hash of the controls'
 // current values (id=value, checkboxes as 1/0) — a hash rather than a
