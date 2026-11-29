@@ -55,7 +55,7 @@ to it. Before tagging, in order:
 1. **Green dev.** CI passed on the `dev` head; `node --test` passes with
    nothing skipped; skim the test list against the PRs merged since the last
    tag and add tests for anything user-visible that has none.
-2. **Public songs file.** `songs-data.md` parses with no warnings (the
+2. **Public songs file.** `songs-data.txt` parses with no warnings (the
    "parses cleanly" test enforces this) on the newest grammar (`-[Notes]`,
    `-[Chords]`, `-[Key]`, `-[Perc]`...), and the Feature Tutorial song shows
    every user-visible feature merged since the last tag. List them with

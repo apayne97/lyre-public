@@ -11,7 +11,7 @@
 # Restart after `git pull`:  systemctl --user restart lyre.service
 # Logs:                      journalctl --user -u lyre.service -f
 #
-# Progressions' "Add your own" Save/Delete write to ~/lyre/songs-data.md on
+# Progressions' "Add your own" Save/Delete write to ~/lyre/songs-data.txt on
 # the box itself — that file is gitignored in this repo (it's your own
 # personal song data, not meant to be pushed here); back it up some other
 # way if you want it durable, or use the Google Drive backend instead.

@@ -7,7 +7,7 @@
 // Safari) — feature-detected via localFileSupported() below; the UI in
 // progressions.html hides itself entirely when it's false.
 //
-// Same "\n---\n" block format as songs-data.md/a Drive file — reuses
+// Same "\n---\n" block format as songs-data.txt/a Drive file — reuses
 // splitDriveBlocks/joinDriveBlocks/driveBlockMatches from drive.js as-is,
 // since those are plain text helpers with nothing Drive-specific in them
 // (drive.js loads before this file — see progressions.html's script tags).
