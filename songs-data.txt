@@ -19,6 +19,7 @@ Notes: Playback features (not in the chart, try them here):
   Scales page: one left rail switches Scale, Scale + chord and Chord modes; the chord picker, substitution wheels (tritone, resolves to, same notes) and enharmonic scales open the circle with only valid targets lit; Back undoes a jump; the circle has a Tension option.
   Chords written once: a "-[Chords]" line in a notation block also makes that section's chord-chart row, and it has exactly the grammar of a chart line: "|" bars, "@beat" pins, unpinned chords spread evenly across the bar (the staff and the chart agree), "%" and "%N" repeat bars, "-" holds the chord (no new label on the staff), "N.C." is a no-chord bar (an "N.C." label on the staff), "||" breaks the chart row (a repeat can't cross it), and "|: ... :|xN" repeats bars just as in a chart section. "(3)" per-bar beat counts are not supported in a block yet, and an empty bar ("| |") is skipped with a warning. "-[Chords] auto" feeds the chart when there is no written line. Chart Bars, Chart Rows ("%1", "||", "|: :|x2"), Ode to Joy and Repeat Signs show it. Writing a separate chart section with the same name warns.
   Lyrics in a block: ">" lines in a notation block are lyrics for the chart rows its "-[Chords]" line makes (also "auto"), shown in the chart only, not on the staff. Each ">" line is one verse; "||" in it moves to the next chart row, and "@beat" pins, "(V1)" tags and "|" bar splits work as in a chart. The "Lyrics in a block" section shows it; ">" lines with no "-[Chords]" line warn and are ignored.
+  Lyric lines: split a lyric line into bars with "|" (one segment per bar) and pin a word with word@beat (or word@beat.16th, "@3.3" = the "&" of beat 3), the same as a chord pin; a line with no "|" and no pins just flows across the row. A pin without "|" (the old word@bar.beat) is an error that shows the converted line. An extra segment out front is a pickup left of bar 1. A crowded bar's text shrinks (down to 60%, then a dotted underline) instead of overprinting, and a word pinned in a bar's last beat that would cross the barline ends at it. See Lyrics Demo.
   Long notation lines: an indented line continues the "-" line above it (join with a space, bars still separated by "|"), so a voice can be wrapped, e.g. 4 bars per line; the MusicXML importer writes voices this way.
   Accidentals: sharps and flats are drawn centred on their line or space; a key signature from a non-standard scale (E byzantine) puts its accidentals inside the staff.
   MusicXML import: repeat barlines in a score become |: and :| (with the count) in the imported notation.
@@ -49,11 +50,11 @@ Cmaj7 | (3) Am7 | Dm7 G7
 
 Lyrics Demo:
 Cmaj7 | Am7 | Dm7 | G7
-> a lyric line@1.1 with a pin@2.1 on beat one@3.1 of each bar@4.1
-> a second verse@1.1 sharing the@2.1 same four bars@3.1 of chords@4.1
+> hey | first bar | second bar@3 | on@1 the@2 beat@3 now@4 | late in the bar wonderfully@4
+> a very crowded bar of small words | short | tail words@3 | end@4
 
 Cmaj7 | Am7
-> and then@1.1 words can land off@2.3.3 the beat too
+> and then | words land off@3.3 the beat
 
 Bridge:
 Fmaj7 | G7

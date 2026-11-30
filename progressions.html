@@ -508,81 +508,38 @@ function splitPinnedBarSegment(text) {
 // narrow screens, instead of all the chords wrapping as one block and all
 // the lyrics as a separate one.
 //
-// A line containing "|" is split on it first, same delimiter a chord row
-// uses — each segment is one bar's own words, positioned by its own
-// "@<beat>[.<16th>]" pins (see splitPinnedBarSegment above). Segments are
-// matched to bars from the END, not the start, so the segment landing in
-// bar 1 is always the row's actual first bar of chords — never a pickup —
-// guaranteeing it starts right on beat 1. That's what makes a pickup
-// (anacrusis) easy to write: one extra segment out front, past the row's
-// own bar count, is everything that hangs BEFORE bar 1 rather than a bar
-// of its own — "hello | world" on a single-bar row puts "world" right on
-// beat 1 and "hello" hanging left of it, no explicit pin needed either
-// side. More than one extra leading segment is folded into that same
-// single pickup phrase. A bar with no segment of its own (more bars than
-// "|"s) just gets no lyrics.
+// A line containing "|" is split on it first (splitLyricSegments, songs.js),
+// each segment one bar's own words, positioned by its own
+// "@<beat>[.<16th>]" pins (see splitPinnedBarSegment above). Segment i is
+// bar i+1; one extra segment out front, past the row's own bar count, is a
+// pickup hung left of bar 1 — "hello | world" on a single-bar row puts
+// "world" on beat 1 and "hello" hanging left of it. More than one extra
+// leading segment is folded into that same single pickup phrase. A bar
+// with no segment of its own just gets no lyrics.
 //
-// A line with no "|" and no pins at all has no positional info to go on
-// either, so its words are just split evenly by count across the row's
-// bars — the same "evenly spaced by count" fallback the chord parser
-// itself uses for an unpinned bar. Otherwise its pins use the older
-// "@<measure>.<beat>[.<16th>]" form (measure = 1-based bar number within
-// the whole row) instead of the bar-relative one above, since there's no
-// "|" split to already scope each pin to one bar.
-const LYRIC_PIN_RE = /(\S+)@(\d+)\.(\d+)(?:\.(\d+))?/g;
+// A line with no "|" has no positional info (a pin there is a parse
+// error, ADR 0018), so its words are split evenly by count across the
+// row's bars — the same "evenly spaced by count" fallback the chord parser
+// itself uses for an unpinned bar.
 function splitLyricByBar(text, numBars) {
   if (text.includes("|")) {
-    const segments = text.split("|").map(s => s.trim());
+    const segments = splitLyricSegments(text);
     const pickupCount = Math.max(0, segments.length - numBars);
     const placements = Array.from({ length: numBars }, (_, i) => splitPinnedBarSegment(segments[pickupCount + i] || ""));
-    const pickupText = segments.slice(0, pickupCount).join(" ").trim();
+    const pickupText = segments.slice(0, pickupCount).join(" ").replace(/@\d+(?:\.\d+)*/g, "").trim();
     if (pickupText) placements[0].unshift({ text: pickupText, beatNum: 1, sixteenth: 1, isPickup: true });
     return placements;
   }
 
   const placements = Array.from({ length: numBars }, () => []);
-
-  LYRIC_PIN_RE.lastIndex = 0;
-  if (!LYRIC_PIN_RE.test(text)) {
-    const words = text.trim().split(/\s+/).filter(Boolean);
-    words.forEach((word, i) => {
-      const barIdx = Math.min(numBars - 1, Math.floor((i * numBars) / words.length));
-      placements[barIdx].push({ word, isPickup: false });
-    });
-    // Merge each bar's words back into one fragment, all landing on beat 1.
-    return placements.map(words => words.length
-      ? [{ text: words.map(w => w.word).join(" "), beatNum: 1, sixteenth: 1, isPickup: false }]
-      : []);
-  }
-
-  const pins = [];
-  LYRIC_PIN_RE.lastIndex = 0;
-  let m;
-  while ((m = LYRIC_PIN_RE.exec(text))) {
-    pins.push({
-      start: m.index, word: m[1],
-      measureNum: Number(m[2]), beatNum: Number(m[3]), sixteenth: m[4] !== undefined ? Number(m[4]) : 1,
-      afterMarker: m.index + m[0].length,
-    });
-  }
-
-  // Text before the first pin is only a pickup (anacrusis) — hanging left
-  // past the barline — when that first pin actually claims the row's very
-  // first position, @1.1 (there's nowhere else for the lead text to go).
-  // Otherwise it's just an ordinary line whose first pin happens to land
-  // later (e.g. "duty they@2.3 keep trying to") — the lead text ("duty")
-  // belongs at bar 1's own start, flowing normally from there.
-  const isPickup = pins[0].measureNum === 1 && pins[0].beatNum === 1 && pins[0].sixteenth === 1;
-  const leadText = text.slice(0, pins[0].start).trim();
-  if (leadText) placements[0].push({ text: leadText, beatNum: 1, sixteenth: 1, isPickup });
-
-  pins.forEach((pin, i) => {
-    const segEnd = i + 1 < pins.length ? pins[i + 1].start : text.length;
-    const segText = (pin.word + text.slice(pin.afterMarker, segEnd)).trim();
-    const barIdx = Math.min(numBars - 1, pin.measureNum - 1);
-    placements[barIdx].push({ text: segText, beatNum: pin.beatNum, sixteenth: pin.sixteenth, isPickup: false });
+  const words = text.trim().split(/\s+/).filter(Boolean);
+  words.forEach((word, i) => {
+    placements[Math.min(numBars - 1, Math.floor((i * numBars) / words.length))].push(word);
   });
-  return placements;
+  // Merge each bar's words back into one fragment, all landing on beat 1.
+  return placements.map(ws => ws.length
+    ? [{ text: ws.join(" "), beatNum: 1, sixteenth: 1, isPickup: false }]
+    : []);
 }
 
 // One bar's caption for one lyric line — positioned with the exact same
@@ -599,7 +556,10 @@ function buildBarCaptionEl(fragments, beatsPerMeasure) {
   el.classList.add("bar-caption-pinned");
   fragments.forEach((f) => {
     const span = document.createElement("span");
-    const pct = ((f.beatNum - 1) + (f.sixteenth - 1) / 4) / beatsPerMeasure * 100;
+    // A pin past the bar is clamped to the bar's last 16th (songs.js warns).
+    let beatNum = f.beatNum, sixteenth = Math.min(f.sixteenth, 4);
+    if (beatNum > beatsPerMeasure) { beatNum = beatsPerMeasure; sixteenth = 4; }
+    const pct = ((beatNum - 1) + (sixteenth - 1) / 4) / beatsPerMeasure * 100;
     span.textContent = f.text;
     if (f.isPickup) {
       // Anchored at its own beat position, then shifted left by its own
@@ -611,10 +571,42 @@ function buildBarCaptionEl(fragments, beatsPerMeasure) {
     } else {
       span.className = "lyric-pin";
       span.style.left = `calc(${pct}% + 10px)`;
+      // Read by fitAllLyrics (ADR 0018).
+      span.dataset.left = span.style.left;
+      span.dataset.pct = pct;
+      if (beatNum === beatsPerMeasure) span.dataset.lastBeat = "1";
     }
     el.appendChild(span);
   });
   return el;
+}
+
+// ADR 0018: lays out every visible pinned caption so words stay on their
+// beats and nothing overprints — shrinks crowded text (floor 60%) and
+// right-aligns a last-beat word that would cross the barline. Measures at
+// full size first, then applies, so it can run again after any layout or
+// size change (render, resize, lyric size, a variant becoming visible).
+function fitAllLyrics() {
+  const caps = [...document.querySelectorAll("#leadsheet .bar-caption-pinned")].filter(c => c.offsetParent !== null);
+  const jobs = caps.map(cap => {
+    const spans = [...cap.querySelectorAll(".lyric-pin")];
+    spans.forEach(sp => { sp.style.fontSize = ""; sp.style.left = sp.dataset.left; sp.style.right = ""; sp.classList.remove("lyric-crowded"); sp.removeAttribute("title"); });
+    return { cap, spans };
+  });
+  const measured = jobs.map(({ cap, spans }) => ({
+    W: cap.clientWidth,
+    items: spans.map(sp => ({ sp, w: sp.offsetWidth, x: Number(sp.dataset.pct) / 100 * cap.clientWidth + 10, lastBeat: sp.dataset.lastBeat === "1" })),
+  }));
+  measured.forEach(({ W, items }) => {
+    const order = items.slice().sort((a, b) => a.x - b.x);
+    const res = fitLyricFragments(order, W);
+    order.forEach((it, i) => {
+      const r = res[i];
+      it.sp.style.fontSize = r.scale < 1 ? `${r.scale}em` : "";
+      if (r.right) { it.sp.style.left = "auto"; it.sp.style.right = `${LYRIC_PAD}px`; }
+      if (r.crowded) { it.sp.classList.add("lyric-crowded"); it.sp.title = "Too crowded: shorten it or move the pin"; }
+    });
+  });
 }
 
 // One bar: its chord box, then — if lyrics are on — one caption line per
@@ -855,6 +847,7 @@ function renderLeadsheet(song) {
   }
 
   renderStructureNav(song);
+  fitAllLyrics();
 }
 
 // abbreviateSectionName now lives in songs.js — parseSongText needs it too,
@@ -976,6 +969,7 @@ function applyLyricVariant(name, sel) {
   // multiple variants are actually stacked together; once filtered down
   // to one, there's nothing left to divide or label.
   sectionEl.classList.toggle("lyrics-all-variants", wanted === null);
+  fitAllLyrics();
 }
 
 function renderStructureNav(song) {
@@ -2260,7 +2254,19 @@ async function init() {
     document.getElementById("lyricSizeLabel").textContent = e.target.value;
     document.documentElement.style.setProperty("--lyric-size", `${e.target.value}px`);
     try { localStorage.setItem("lyre-lyric-size", e.target.value); } catch (err) {}
+    fitAllLyrics();
   });
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(fitAllLyrics);
+  // Bar widths can settle after a render (scrollbar, webfont, rotation), so
+  // refit whenever the lead sheet's own size changes.
+  if (window.ResizeObserver) {
+    let fitQueued = false;
+    new ResizeObserver(() => {
+      if (fitQueued) return;
+      fitQueued = true;
+      requestAnimationFrame(() => { fitQueued = false; fitAllLyrics(); });
+    }).observe(document.getElementById("leadsheet"));
+  }
 
   // Wrap: re-flow chord rows and notation blocks; remembered per browser.
   const wrapSel = document.getElementById("wrapSel"), wrapCustom = document.getElementById("wrapCustom");
@@ -2305,6 +2311,7 @@ async function init() {
     // for renderLeadsheet to touch, so "Lyrics" hides it the same
     // independent-override way "Notation" hides notationBlocksRow below.
     document.getElementById("lyricsBlocksRow").classList.toggle("lyrics-toggled-off", !e.target.checked);
+    fitAllLyrics();
   });
 
   // Just a CSS toggle — the boxes stay in the DOM (still needed for
