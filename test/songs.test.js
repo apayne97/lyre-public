@@ -580,3 +580,49 @@ test("transposeSong keeps the repeats", () => {
   const song = blockOf("-[Notes] |: C4@1 | E4@1 :|x2");
   assert.deepEqual(plain(transposeSong(song, 2, true).notationBlocks[0].repeats), [{ from: 0, to: 2, times: 2 }]);
 });
+
+// ---- Continuation lines: an indented line continues the "-" line above ----
+test("an indented line continues the line above, even mid-bar", () => {
+  const whole = blockOf("-[Notes] (C4 D4) | (E4 F4) | G4@1");
+  const split = blockOf("-[Notes] (C4 D4) | (E4\n    F4) | G4@1");
+  assert.deepEqual(plain(split.warnings), []);
+  assert.deepEqual(plain(split.notationBlocks[0].voices), plain(whole.notationBlocks[0].voices));
+});
+
+test("a tag on the first line applies to every continuation line", () => {
+  const v = blockOf("-[Chords] C | G\n  | Am7 | F").notationBlocks[0].voices[0];
+  assert.deepEqual(labels(v), ["0:C", "16:G", "32:A", "48:F"]);
+});
+
+test("continuations work with a [Rhythm] line and its pitch line", () => {
+  const whole = blockOf("-[Rhythm] @1 @2 | @1 @3\n-[Notes] C4 D4 | E4 F4").notationBlocks[0].voices[0];
+  const split = blockOf("-[Rhythm] @1 @2\n   | @1 @3\n-[Notes] C4 D4\n   | E4 F4");
+  assert.deepEqual(plain(split.warnings), []);
+  assert.deepEqual(plain(split.notationBlocks[0].voices[0]), plain(whole));
+});
+
+test("a blank line or a new '-' line ends a continuation", () => {
+  const two = blockOf("-[Notes] C4 | D4\n-[Notes] E4 | F4\n  | G4").notationBlocks[0].voices;
+  const ref = blockOf("-[Notes] C4 | D4\n-[Notes] E4 | F4 | G4").notationBlocks[0].voices;
+  assert.equal(two.length, 2);
+  assert.deepEqual(plain(two), plain(ref), "continuation went to the second line only");
+});
+
+test("an indented line with nothing to continue warns", () => {
+  const song = blockOf("-[Notes] C4 | D4\n\n  | E4");
+  assert.equal(song.warnings.length, 1);
+  assert.match(song.warnings[0], /continues nothing/);
+});
+
+test("indented chart lines outside notation blocks don't warn", () => {
+  const song = parseSongText("Title: T\nBeats: 4\n\nV:\n  C | G\n  Am | F");
+  assert.deepEqual(plain(song.warnings), []);
+});
+
+test("a repeat can span indented continuation lines", () => {
+  const wrapped = repeatsOf("-[Notes] |: C4@1 | E4@1\n  | G4@1 :|x3 | A4@1");
+  const oneLine = repeatsOf("-[Notes] |: C4@1 | E4@1 | G4@1 :|x3 | A4@1");
+  assert.deepEqual(wrapped, [{ from: 0, to: 3, times: 3 }]);
+  assert.deepEqual(wrapped, oneLine);
+  assert.deepEqual(playedPositions("-[Notes] |: C4@1 | E4@1\n  | G4@1 :|x3 | A4@1"), playedPositions("-[Notes] |: C4@1 | E4@1 | G4@1 :|x3 | A4@1"));
+});

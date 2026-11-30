@@ -1017,10 +1017,27 @@ const NOTATION_KEY_RE = /^Key:\s*(.+)$/i;
 function parseSongSections(text, beatsPerMeasure) {
   const lines = text.split("\n");
   const rawSections = [];
+  const continuationWarnings = [];
   let current = { name: "", abbr: null, key: null, lines: [] };
+  let afterBlank = false; // a blank line since the last chart line ends a continuation
   for (const raw of lines) {
     const trimmed = raw.trim();
-    if (trimmed === "") continue;
+    if (trimmed === "") { afterBlank = true; continue; }
+    // Continuation line (ADR 0010): an indented line extends the "-" line
+    // above it, joined with a space, so a long voice can be wrapped.
+    if (/^[ \t]/.test(raw) && !trimmed.endsWith(":")) {
+      const prev = current.lines.length ? current.lines[current.lines.length - 1] : null;
+      if (prev !== null && prev.startsWith("-") && !afterBlank) {
+        current.lines[current.lines.length - 1] = prev + " " + trimmed;
+        continue;
+      }
+      if (current.lines.some(l => l.startsWith("-"))) {
+        continuationWarnings.push(`Section "${current.name}": the indented line "${trimmed.length > 30 ? trimmed.slice(0, 30) + "…" : trimmed}" continues nothing and is ignored — an indented line must directly follow a "-" line (no blank line between).`);
+        afterBlank = false;
+        continue;
+      }
+    }
+    afterBlank = false;
     const headingMatch = !trimmed.includes("|") && !trimmed.startsWith(">") && /^(.+):$/.exec(trimmed);
     const keyMatch = current.lines.length === 0 && current.key === null && NOTATION_KEY_RE.exec(trimmed);
     if (headingMatch) {
@@ -1037,7 +1054,7 @@ function parseSongSections(text, beatsPerMeasure) {
   if (current.lines.length > 0 || current.name) rawSections.push(current);
   if (rawSections.length === 0) return { error: "No chords found." };
 
-  const sections = [], notationBlocks = [], lyricsBlocks = [], warnings = [];
+  const sections = [], notationBlocks = [], lyricsBlocks = [], warnings = [...continuationWarnings];
   for (const s of rawSections) {
     if (s.lines.length === 0) continue; // a heading with no chart lines under it
     if (s.lines.every(l => l.startsWith(">"))) {
