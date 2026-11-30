@@ -62,6 +62,7 @@ const SECTION_FEATURES = {
   "lyrics: pickup (words before the first |)": [T2, pickup],
   "lyrics: leading | means no pickup": [T2, anyLine(lyricLines, /^>\s*(\(\w+\)\s*)?\|/)],
   "lyrics: one line per pass of a repeat": [T2, sec => chartLines(sec).some(l => /:\|x\d/.test(l)) && lyricLines(sec).length >= 2],
+  "lyrics: empty segments (| |) leave bars blank": [T2, anyLine(lyricLines, /\|\s*\|/)],
   "lyrics: last-beat pin": [T2, anyLine(lyricLines, /@4\s*(\||$)/)],
   "lyrics: shrink to fit (crowded bar)": [T2, crowded],
   "lyrics: (B1)/(B2) verse tags": [T2, anyLine(lyricLines, /^>\s*\(\w+\)/)],
