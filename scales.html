@@ -110,6 +110,26 @@
       </div>
       </div>
       <div class="sub-wheels" id="subWheels"></div>
+      <div class="chord-set" id="chordSetTray">
+        <h3 class="rail-title">Chord set</h3>
+        <div class="rail-row">
+          <select id="chordSetSelect" aria-label="Chord set"></select>
+          <button type="button" id="chordSetRename" title="Rename this set" aria-label="Rename set">&#9998;</button>
+          <button type="button" id="chordSetDelete" title="Delete this set" aria-label="Delete set">&#10005;</button>
+        </div>
+        <div class="chord-set-chips" id="chordSetChips"></div>
+        <div class="rail-row">
+          <button type="button" id="chordSetAdd" title="Add the chord shown above to the end of the set">+ Add this chord</button>
+          <button type="button" id="chordSetPrev" title="Previous chord in the set">&#9664; Prev</button>
+          <button type="button" id="chordSetNext" title="Next chord in the set">Next &#9654;</button>
+        </div>
+        <div class="rail-row">
+          <button type="button" id="chordSetPlay" class="play-btn">&#9654; Play set</button>
+          <button type="button" id="chordSetCopy" title="Copy the set as text: Name: Dm7 G7 Cmaj7">Copy text</button>
+          <button type="button" id="chordSetPaste" title="Add a set from text: Name: Dm7 G7 Cmaj7">Paste&hellip;</button>
+        </div>
+        <div class="hint" id="chordSetMsg" role="status"></div>
+      </div>
       </div>
     </aside>
 
@@ -203,6 +223,8 @@
 <script src="version.js"></script>
 <script src="theory.js"></script>
 <script src="views.js"></script>
+<script src="songs.js"></script>
+<script src="chordsets.js"></script>
 <script>
 let currentRootName = "C", currentTones = [];
 let currentChordRootName = "C", currentChordTones = [];
@@ -484,6 +506,201 @@ function init() {
   wirePlay(playBtn, scaleLoop, chordLoop, playChordBtn, "▶ Play", () => [currentRootName, currentTones, tempo()]);
   wirePlay(playChordBtn, chordLoop, scaleLoop, playBtn, "▶ Play chord", () => [currentChordRootName, currentChordTones, tempo()]);
 
+
+  // ---------- Chord set tray (ADR 0019) ----------
+  // A named, ordered list of chord symbols kept in this browser. Clicking a
+  // chip loads that chord into the chord picker; the standing scale is left
+  // alone. Stepping does not touch the Back history (Back is for jumps).
+  const CHORD_FIELDS = ["chordRoot", "chordQuality", "chordSize", "chordSeventh", "chordAlt5", "chordAlt9", "chordAlt11", "chordAlt13"];
+  const chordFieldValues = () => Object.fromEntries(CHORD_FIELDS.map(id => [id, document.getElementById(id).value]));
+  let chordSets = [];
+  try { chordSets = loadChordSets(localStorage.getItem(CHORD_SET_STORAGE_KEY)); } catch (e) {}
+  let activeSetName = null, sharedSet = null, setPos = -1;
+  try { activeSetName = localStorage.getItem("lyre-chord-set-active"); } catch (e) {}
+  const $ = id => document.getElementById(id);
+  const setMsg = text => { $("chordSetMsg").textContent = text || ""; };
+  const activeSet = () => sharedSet && activeSetName === "__shared__" ? sharedSet : chordSets.find(s => s.name === activeSetName) || null;
+  function persistSets() {
+    try {
+      localStorage.setItem(CHORD_SET_STORAGE_KEY, storeChordSets(chordSets));
+      localStorage.setItem("lyre-chord-set-active", activeSetName && activeSetName !== "__shared__" ? activeSetName : "");
+    } catch (e) {}
+  }
+  function loadChip(i) {
+    const set = activeSet();
+    if (!set || !set.chords[i]) return;
+    const f = chordSymbolToFields(set.chords[i]);
+    if (!f) return;
+    setPos = i;
+    for (const id of CHORD_FIELDS) {
+      const el = $(id);
+      if (el.value !== f[id] && [...el.options].some(o => o.value === f[id])) el.value = f[id];
+      el.dispatchEvent(new Event("change"));
+    }
+    render();
+  }
+  function renderChordSets() {
+    const sel = $("chordSetSelect");
+    sel.innerHTML = "";
+    if (sharedSet) {
+      const o = document.createElement("option");
+      o.value = "__shared__"; o.textContent = `Shared: ${sharedSet.name} (unsaved)`;
+      sel.appendChild(o);
+    }
+    for (const s of chordSets) {
+      const o = document.createElement("option");
+      o.value = s.name; o.textContent = s.name;
+      sel.appendChild(o);
+    }
+    if (!activeSet()) activeSetName = sharedSet ? "__shared__" : chordSets.length ? chordSets[0].name : null;
+    if (activeSetName) sel.value = activeSetName;
+    sel.disabled = !activeSetName;
+    const set = activeSet();
+    const chips = $("chordSetChips");
+    chips.innerHTML = "";
+    if (!set) {
+      chips.textContent = "No chord set yet: add this chord to start one.";
+    } else {
+      set.chords.forEach((sym, i) => {
+        const chip = document.createElement("span");
+        chip.className = "chord-chip" + (i === setPos ? " cur" : "");
+        chip.draggable = true;
+        const label = document.createElement("button");
+        label.type = "button"; label.className = "chip-label"; label.textContent = sym;
+        label.title = "Load this chord";
+        label.addEventListener("click", () => { loadChip(i); renderChordSets(); });
+        const x = document.createElement("button");
+        x.type = "button"; x.className = "chip-x"; x.textContent = "\u00d7";
+        x.title = "Remove from the set"; x.setAttribute("aria-label", `Remove ${sym}`);
+        x.addEventListener("click", () => {
+          set.chords.splice(i, 1);
+          if (setPos >= set.chords.length) setPos = set.chords.length - 1;
+          persistSets(); renderChordSets();
+        });
+        chip.append(label, x);
+        chip.addEventListener("dragstart", e => { e.dataTransfer.setData("text/plain", String(i)); e.dataTransfer.effectAllowed = "move"; });
+        chip.addEventListener("dragover", e => e.preventDefault());
+        chip.addEventListener("drop", e => {
+          e.preventDefault();
+          const from = Number(e.dataTransfer.getData("text/plain"));
+          if (!Number.isInteger(from) || from === i || !set.chords[from]) return;
+          const [moved] = set.chords.splice(from, 1);
+          set.chords.splice(i, 0, moved);
+          if (setPos === from) setPos = i;
+          persistSets(); renderChordSets();
+        });
+        chips.appendChild(chip);
+      });
+      if (!set.chords.length) chips.textContent = "Empty: add this chord.";
+    }
+    const n = set ? set.chords.length : 0;
+    for (const id of ["chordSetPrev", "chordSetNext", "chordSetPlay", "chordSetCopy"]) $(id).disabled = n === 0;
+    $("chordSetRename").disabled = !set;
+    $("chordSetRename").title = set === sharedSet ? "Save this shared set under a name" : "Rename this set";
+    $("chordSetDelete").disabled = !set;
+    $("chordSetDelete").title = set === sharedSet ? "Dismiss the shared set" : "Delete this set";
+  }
+  function saveShared() {
+    if (!sharedSet) return;
+    const name = uniqueChordSetName(chordSets, sharedSet.name);
+    chordSets.push({ name, chords: sharedSet.chords.slice() });
+    sharedSet = null; activeSetName = name;
+    persistSets();
+  }
+  $("chordSetSelect").addEventListener("change", e => {
+    activeSetName = e.target.value; setPos = -1; setMsg(""); persistSets(); renderChordSets();
+  });
+  $("chordSetAdd").addEventListener("click", () => {
+    setMsg("");
+    const symbol = savableChordSymbol(chordFieldValues());
+    if (!symbol) { setMsg("This chord can't be written in the chart grammar (a flat/sharp 5th triad, a minor with a sharp 5th, or +\u0394), so it can't go in a set."); return; }
+    if (sharedSet && activeSetName === "__shared__") saveShared();
+    let set = activeSet();
+    if (!set) { const name = uniqueChordSetName(chordSets, "Chord set"); set = { name, chords: [] }; chordSets.push(set); activeSetName = name; }
+    if (set.chords.length >= CHORD_SET_MAX_CHORDS) { setMsg(`A set holds at most ${CHORD_SET_MAX_CHORDS} chords.`); return; }
+    set.chords.push(symbol);
+    setPos = set.chords.length - 1;
+    persistSets(); renderChordSets();
+  });
+  $("chordSetRename").addEventListener("click", () => {
+    let set = activeSet();
+    if (!set) return;
+    const wanted = prompt("Name for this set:", set.name);
+    if (wanted === null || !wanted.trim()) return;
+    if (set === sharedSet) { saveShared(); set = activeSet(); }
+    if (wanted.trim() === set.name) { persistSets(); renderChordSets(); return; }
+    const name = uniqueChordSetName(chordSets.filter(s => s !== set), wanted);
+    set.name = name; activeSetName = name;
+    persistSets(); renderChordSets();
+  });
+  $("chordSetDelete").addEventListener("click", () => {
+    const set = activeSet();
+    if (!set) return;
+    if (set === sharedSet) { sharedSet = null; activeSetName = null; }
+    else {
+      if (!confirm(`Delete the set "${set.name}"?`)) return;
+      chordSets = chordSets.filter(s => s !== set); activeSetName = null;
+    }
+    setPos = -1; persistSets(); renderChordSets();
+  });
+  const stepSet = d => {
+    const set = activeSet();
+    if (!set || !set.chords.length) return;
+    loadChip(((setPos < 0 ? (d > 0 ? -1 : 0) : setPos) + d + set.chords.length) % set.chords.length);
+    renderChordSets();
+  };
+  $("chordSetPrev").addEventListener("click", () => stepSet(-1));
+  $("chordSetNext").addEventListener("click", () => stepSet(1));
+  // Play set: each chord in turn (loaded into the circle as it sounds), looping.
+  const setLoop = makeLoopController(() => {
+    const set = activeSet();
+    if (!set || !set.chords.length) return 0.5;
+    loadChip((setPos + 1) % set.chords.length);
+    renderChordSets();
+    return playTones(currentChordRootName, currentChordTones, tempo());
+  });
+  const setPlayBtn = $("chordSetPlay");
+  const stopSetPlay = () => { if (setLoop.isPlaying()) { setLoop.stop(); } setPlayBtn.textContent = "\u25b6 Play set"; };
+  setPlayBtn.addEventListener("click", () => {
+    if (setLoop.isPlaying()) { stopSetPlay(); return; }
+    for (const [loop, btn] of [[scaleLoop, playBtn], [chordLoop, playChordBtn]]) if (loop.isPlaying()) { loop.stop(); btn.textContent = btn.dataset.idle; }
+    setPos = -1;
+    setLoop.start(() => []);
+    setPlayBtn.textContent = "\u25a0 Stop";
+  });
+  playBtn.addEventListener("click", stopSetPlay);
+  playChordBtn.addEventListener("click", stopSetPlay);
+  $("chordSetCopy").addEventListener("click", async () => {
+    const set = activeSet();
+    if (!set) return;
+    const text = serializeChordSet(set);
+    try { await navigator.clipboard.writeText(text); setMsg("Copied: " + text); }
+    catch (e) { prompt("Copy this set:", text); }
+  });
+  $("chordSetPaste").addEventListener("click", () => {
+    const text = prompt("Paste a set, e.g.  ii-V-I in C: Dm7 G7 Cmaj7");
+    if (text === null) return;
+    const parsed = parseChordSetLine(text);
+    if (!parsed) { setMsg("Couldn't read that: use  Name: Dm7 G7 Cmaj7"); return; }
+    const name = uniqueChordSetName(chordSets, parsed.name);
+    chordSets.push({ name, chords: parsed.chords });
+    activeSetName = name; sharedSet = null; setPos = -1;
+    persistSets(); renderChordSets();
+    setMsg(parsed.skipped.length ? `Added; skipped: ${parsed.skipped.join(" ")}` : "");
+  });
+  // A share link carries the set as chordset=Name: Dm7 G7 ... and opens it as an unsaved set.
+  const chordSetFromHash = () => {
+    const raw = new URLSearchParams(location.hash.slice(1)).get("chordset");
+    const parsed = raw && parseChordSetLine(raw);
+    if (!parsed) return;
+    sharedSet = { name: parsed.name, chords: parsed.chords };
+    activeSetName = "__shared__"; setPos = -1;
+    renderChordSets();
+  };
+  renderChordSets();
+  chordSetFromHash();
+  window.addEventListener("hashchange", chordSetFromHash);
+
   // One view at a time: the dropdown ticks exactly one of the three
   // (hidden) show checkboxes, which render() already reads, and sets the
   // data-tab the phone layout's CSS uses.
@@ -508,7 +725,10 @@ function init() {
     "viewMode", "chordRoot", "chordQuality", "chordSize", "chordSeventh",
     "chordAlt5", "chordAlt9", "chordAlt11", "chordAlt13",
   ];
-  wireShareButton(document.getElementById("shareBtn"), shareIds);
+  wireShareButton(document.getElementById("shareBtn"), shareIds, () => {
+    const set = activeSet();
+    return set && set.chords.length ? { chordset: serializeChordSet(set) } : {};
+  });
   // Share links made before the mode switch carry overlayChord=1/0.
   const legacyHash = () => {
     const legacy = new URLSearchParams(location.hash.slice(1)).get("overlayChord");

@@ -476,12 +476,13 @@ function renderSubPickers(container, rootName, subs, jump, getResQuality, setRes
 // ?query so it needs no server support. `ids` order matters on apply:
 // controls are set and "change"-dispatched one at a time, so a select
 // whose options depend on another (Seventh on Quality) must come after it.
-function buildShareUrl(ids) {
+function buildShareUrl(ids, extra = {}) {
   const params = new URLSearchParams();
   for (const id of ids) {
     const el = document.getElementById(id);
     params.set(id, el.type === "checkbox" ? (el.checked ? "1" : "0") : el.value);
   }
+  for (const [k, v] of Object.entries(extra)) params.set(k, v);
   return location.origin + location.pathname + location.search + "#" + params.toString();
 }
 
@@ -501,9 +502,9 @@ function applyShareHash(ids) {
   }
 }
 
-function wireShareButton(btn, ids) {
+function wireShareButton(btn, ids, extraFn = () => ({})) {
   btn.addEventListener("click", async () => {
-    const url = buildShareUrl(ids);
+    const url = buildShareUrl(ids, extraFn());
     const flash = (text) => {
       const prev = btn.innerHTML;
       btn.textContent = text;

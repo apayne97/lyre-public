@@ -138,12 +138,13 @@ function parseChordSymbol(text) {
   const root = m[1].toUpperCase() + (m[2] || "");
   let rest = m[3];
 
+  // (?!\d), not \b: back-to-back alterations like "7b5b9" have no word boundary between 5 and b.
   let alt5 = "default";
   const altLevel = {};
-  rest = rest.replace(/(b|#)5\b/, (_, s) => { alt5 = s === "b" ? "b" : "s"; return ""; });
-  rest = rest.replace(/(b|#)13\b/, (_, s) => { altLevel[13] = s === "b" ? "b" : "s"; return ""; });
-  rest = rest.replace(/(b|#)11\b/, (_, s) => { altLevel[11] = s === "b" ? "b" : "s"; return ""; });
-  rest = rest.replace(/(b|#)9\b/, (_, s) => { altLevel[9] = s === "b" ? "b" : "s"; return ""; });
+  rest = rest.replace(/(b|#)5(?!\d)/, (_, s) => { alt5 = s === "b" ? "b" : "s"; return ""; });
+  rest = rest.replace(/(b|#)13(?!\d)/, (_, s) => { altLevel[13] = s === "b" ? "b" : "s"; return ""; });
+  rest = rest.replace(/(b|#)11(?!\d)/, (_, s) => { altLevel[11] = s === "b" ? "b" : "s"; return ""; });
+  rest = rest.replace(/(b|#)9(?!\d)/, (_, s) => { altLevel[9] = s === "b" ? "b" : "s"; return ""; });
 
   const QUALITY_PREFIXES = [
     { re: /^(maj|M|Δ)/, quality: "major", seventhKey: "major7" },
