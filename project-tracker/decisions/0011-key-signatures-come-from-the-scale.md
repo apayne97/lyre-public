@@ -1,6 +1,6 @@
 # 0011: A notation block's key signature is the accidentals of a spelled scale
 
-- **Status:** proposed
+- **Status:** accepted
 - **Date:** 2026-11-30
 - **Supersedes:** (none; extends 0006, `-[Key]` keeps its names)
 - **Review by:** (optional)
