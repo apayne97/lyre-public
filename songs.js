@@ -1085,6 +1085,7 @@ function parseSongSections(text, beatsPerMeasure) {
   if (rawSections.length === 0) return { error: "No chords found." };
 
   const sections = [], notationBlocks = [], lyricsBlocks = [], warnings = [...continuationWarnings];
+  const fromNotationSections = [];
   for (const s of rawSections) {
     if (s.lines.length === 0) continue; // a heading with no chart lines under it
     if (s.lines.every(l => l.startsWith(">"))) {
@@ -1139,7 +1140,7 @@ function parseSongSections(text, beatsPerMeasure) {
         if (tag === "perc") { items.push({ text, perc: true }); continue; }
         if (tag === "chords") {
           if (tokens.length === 1 && tokens[0].toLowerCase() === "auto") items.push({ text: "", auto: true });
-          else items.push({ text: bracketChordTokens(text), chords: true });
+          else items.push({ text: bracketChordTokens(text), chords: true, chartText: text.replace(/\[([^\],]+)\]/g, "$1") });
           continue;
         }
         if (!tag) warnUntagged(text);
@@ -1205,6 +1206,11 @@ function parseSongSections(text, beatsPerMeasure) {
         }
       }
       notationBlocks.push({ name: s.name, percussion, keySignature, voices, repeats });
+      // ADR 0012: the block's chords also fill the chart — a hand-written
+      // line is read with the chart grammar, "auto" from its named chords.
+      const fed = chordsFeedingChart(items, voices, repeats, beatsPerMeasure);
+      if (fed.error) return { error: `Notation block "${s.name}": ${fed.error}` };
+      if (fed.rows) { const sec = { name: s.name, abbr: s.abbr, rows: fed.rows, fromNotation: true }; sections.push(sec); fromNotationSections.push(sec); }
       continue;
     }
     const result = parseSectionLines(s.lines, beatsPerMeasure);
@@ -1214,7 +1220,67 @@ function parseSongSections(text, beatsPerMeasure) {
   if (sections.length === 0 && notationBlocks.length === 0 && lyricsBlocks.length === 0) {
     return { error: "No chords found." };
   }
+  for (const fs of fromNotationSections) {
+    if (sections.some(o => o !== fs && !o.fromNotation && (o.name || "").trim().toLowerCase() === fs.name.trim().toLowerCase())) {
+      warnings.push(`Section "${fs.name}" is written twice: once as a chart section and once as the -[Chords] line of a notation block. Both are kept and play one after the other; delete one.`);
+    }
+  }
   return { sections, notationBlocks, lyricsBlocks, warnings };
+}
+
+// Chart rows for the chords of one notation block (ADR 0012): the first
+// hand-written "-[Chords]" line (read by parseSectionLines, so it means what
+// the same text means in a chart section), else the "-[Chords] auto" voice.
+// A "|: :|xN" span becomes its own row with repeatCount N, so chart playback
+// matches expandNotationRepeats. Returns { rows } (undefined when the block
+// has no chords) or { error }.
+function chordsFeedingChart(items, voices, repeats, beatsPerMeasure) {
+  let rows;
+  const written = items.findIndex(it => it.chords);
+  const auto = items.findIndex(it => it.auto);
+  if (written >= 0) {
+    const r = parseSectionLines([items[written].chartText], beatsPerMeasure);
+    if (r.error) return { error: r.error };
+    rows = r.rows;
+  } else if (auto >= 0) {
+    const barLen = beatsPerMeasure * 4;
+    const evs = voices[auto];
+    const bars = Math.ceil(Math.max(...evs.map(e => e.pos + e.dur)) / barLen);
+    const measures = [];
+    let last = null;
+    for (let b = 0; b < bars; b++) {
+      const inBar = evs.filter(e => e.pos >= b * barLen && e.pos < (b + 1) * barLen).map(e => {
+        const o = e.pos - b * barLen;
+        return { root: e.chordSymbol.root, chord: e.chordSymbol.chord, beat: Math.floor(o / 4) + 1, sixteenth: o % 4 + 1 };
+      });
+      const m = inBar.length ? inBar : [{ ...last, beat: 1, sixteenth: 1, hold: true }];
+      if (m[0].root === undefined) { m.length = 0; m.push({ rest: true, beat: 1, sixteenth: 1 }); }
+      m.beatsPerMeasure = beatsPerMeasure;
+      measures.push(m);
+      last = inBar.length ? inBar[inBar.length - 1] : last;
+    }
+    rows = [{ measures, lyrics: [], repeatCount: 1 }];
+  } else return {};
+  if (!repeats.length) return { rows };
+  const out = [];
+  let start = 0;
+  for (const row of rows) {
+    const end = start + row.measures.length;
+    const cuts = new Set([start, end]);
+    for (const r of repeats) {
+      if ((r.from > start && r.from < end) || (r.to > start && r.to < end) || ((r.from < start && r.to > start) || (r.from < end && r.to > end))) {
+        if (r.from < start || r.to > end) return { error: 'a repeat can\'t cross a "||" row break in the chords line.' };
+        cuts.add(r.from); cuts.add(r.to);
+      }
+    }
+    const pts = [...cuts].filter(c => c >= start && c <= end).sort((a, b) => a - b);
+    for (let i = 0; i + 1 < pts.length; i++) {
+      const rep = repeats.find(r => r.from === pts[i] && r.to === pts[i + 1]);
+      out.push({ measures: row.measures.slice(pts[i] - start, pts[i + 1] - start), lyrics: [], repeatCount: rep ? rep.times : row.repeatCount });
+    }
+    start = end;
+  }
+  return { rows: out };
 }
 
 // Warnings (strings, not errors — the chart still renders) for distinct

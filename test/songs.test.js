@@ -700,3 +700,53 @@ test("a repeat can span indented continuation lines", () => {
   assert.deepEqual(wrapped, oneLine);
   assert.deepEqual(playedPositions("-[Notes] |: C4@1 | E4@1\n  | G4@1 :|x3 | A4@1"), playedPositions("-[Notes] |: C4@1 | E4@1 | G4@1 :|x3 | A4@1"));
 });
+
+// ---- ADR 0012: a -[Chords] line in a notation block also fills the chart ----
+const chartOf = body => parseSongText("Title: T\nArtist: A\nBeats: 4\n\n" + body);
+const beatsOf = row => row.measures.map(m => m.map(e => `${e.root}${e.beat}.${e.sixteenth}`));
+
+test("chords feed the chart: same rows as the same text in a chart section", () => {
+  const both = chartOf("Intro:\n-[Chords] | Dm F@1.4 | F G@2 Dm7@3 |\n-[Notes] C4@1");
+  const plainChart = chartOf("Intro:\n| Dm F@1.4 | F G@2 Dm7@3 |");
+  assert.equal(both.sections.length, 1);
+  assert.equal(both.sections[0].name, "Intro");
+  assert.deepEqual(plain(both.sections[0].rows), plain(plainChart.sections[0].rows));
+  assert.equal(both.notationBlocks.length, 1);
+  assert.deepEqual(plain(both.warnings), []);
+});
+
+test("unpinned chords spread evenly in the chart row (successive beats in the staff voice)", () => {
+  const s = chartOf("Intro:\n-[Chords] | Dm F | G7 |\n-[Notes] C4@1");
+  assert.deepEqual(plain(beatsOf(s.sections[0].rows[0])), [["D1.1", "F3.1"], ["G1.1"]]);
+});
+
+test("a bracketed chord line feeds the chart too", () => {
+  const s = chartOf("Intro:\n-[Chords] [C] | [G]@3\n-[Notes] C4@1");
+  assert.deepEqual(plain(beatsOf(s.sections[0].rows[0])), [["C1.1"], ["G3.1"]]);
+});
+
+test("a |: :|xN repeat becomes a row repeated N times", () => {
+  const s = chartOf("Intro:\n-[Chords] A | |: B | C :|x3 | D\n-[Notes] C4@1 | D4 | E4 | F4");
+  assert.deepEqual(plain(s.sections[0].rows.map(r => [r.repeatCount, r.measures.length])), [[1, 1], [3, 2], [1, 1]]);
+});
+
+test("transposing moves the chart row too", () => {
+  const s = transposeSong(chartOf("Intro:\n-[Chords] C | G\n-[Notes] C4@1"), 2);
+  assert.deepEqual(plain(s.sections[0].rows[0].measures.map(m => m[0].root)), ["D", "A"]);
+});
+
+test("-[Chords] auto feeds the chart when there is no hand-written line", () => {
+  const s = chartOf("Auto:\n-[Rhythm] (@1 @3) | (@1 @3)\n-[Notes] [E4,G4] [F4,A4] [E4,G4] [D4,F4,B4]\n-[Notes] C4 D4 C3 G3\n-[Chords] auto");
+  assert.equal(s.sections.length, 1);
+  assert.equal(s.sections[0].rows[0].measures.length, 2);
+});
+
+test("a same-name chart section warns, and both are kept", () => {
+  const s = chartOf("Intro:\n-[Chords] C | G\n-[Notes] C4\n\nIntro:\nC | G");
+  assert.equal(s.sections.length, 2);
+  assert.equal(s.warnings.filter(w => /written twice/.test(w)).length, 1);
+});
+
+test("a notation block with no chords adds no chart section", () => {
+  assert.equal(chartOf("Intro:\n-[Notes] C4@1\n\nVerse:\nC | G").sections.length, 1);
+});
