@@ -1926,7 +1926,7 @@ function voiceHalfSpacesRange(events) {
 const CHORD_LABEL_FONT_SIZE = 20;
 const CHORD_LABEL_HEADROOM = 10 + Math.ceil(CHORD_LABEL_FONT_SIZE * 0.8);
 
-function buildNotationBlockEl(block, beatsPerMeasure, getBpm) {
+function buildNotationBlockEl(block, beatsPerMeasure, getBpm, wrapBars = 0) {
   const wrap = document.createElement("div");
   wrap.className = "notation-block";
 
@@ -1971,39 +1971,56 @@ function buildNotationBlockEl(block, beatsPerMeasure, getBpm) {
   const svg = el("svg", {});
   const topPad = 20;
   let maxX = 0, totalHeight;
+  // Wrap: each system of `wrapBars` bars is drawn one below the other (clef
+  // and key signature repeat per system); playback still uses block.voices.
+  const systems = splitVoicesIntoSystems(block.voices, beatsPerMeasure, wrapBars);
 
-  // A repeat opening at the very first bar needs room before the first note.
-  const startRepeatRoom = (block.repeats || []).some(r => r.from === 0) ? 30 : 0;
+  // Repeat signs follow their bars: each system gets the repeats re-based to
+  // its own first bar. A repeat opening at a system's first bar needs room
+  // before that system's first note.
+  const barsPerSystem = wrapBars > 0 ? wrapBars : Infinity;
+  const sysRepeats = si => repeatsForSystem(block.repeats, si * barsPerSystem, barsPerSystem);
+  const roomFor = reps => reps.some(r => r.from === 0) ? 30 : 0;
   if (block.percussion) {
-    block.voices.forEach((events, i) => {
-      const cfg = {
-        topY: topPad, x0: STAFF_LINES_X0, notesX0: STAFF_LINES_X0 + 20 + startRepeatRoom,
-        percussionOffset: block.voices.length === 1 ? 0 : (i === 0 ? -1 : 1),
-        repeats: block.repeats,
-      };
-      maxX = Math.max(maxX, renderPercussionVoice(svg, events, beatsPerMeasure, cfg));
+    const sysHeight = topPad + 60;
+    systems.forEach((sysVoices, si) => {
+      const repeats = sysRepeats(si);
+      sysVoices.forEach((events, i) => {
+        if (!events.length) return;
+        const cfg = {
+          topY: si * sysHeight + topPad, x0: STAFF_LINES_X0, notesX0: STAFF_LINES_X0 + 20 + roomFor(repeats),
+          percussionOffset: sysVoices.length === 1 ? 0 : (i === 0 ? -1 : 1),
+          repeats,
+        };
+        maxX = Math.max(maxX, renderPercussionVoice(svg, events, beatsPerMeasure, cfg));
+      });
     });
-    totalHeight = topPad + 60;
+    totalHeight = systems.length * sysHeight;
   } else {
     // A voice that's ENTIRELY chord symbols is a chord label row, not
     // spelled out onto its own staff; every other voice (even if it also
     // has some chord symbols mixed in — see renderCombinedStaff) shares
     // ONE staff together, real multi-voice notation instead of one staff
     // per voice — see the "combine into a single staff" discussion.
-    const chordVoices = block.voices.filter(events => events.every(ev => ev.chordSymbol));
-    const noteVoices = block.voices.filter(events => !events.every(ev => ev.chordSymbol));
-    const range = voiceHalfSpacesRange(noteVoices.flat());
+    const isChordVoice = events => events.every(ev => ev.chordSymbol);
+    const range = voiceHalfSpacesRange(block.voices.filter(e => !isChordVoice(e)).flat());
     // Chord labels sit above the staff whether they come from an all-chord
     // voice or are mixed into a melodic one, so check every event.
     const hasLabels = block.voices.some(events => events.some(ev => ev.chordSymbol));
-    const topY = topPad + Math.max(0, range.max - 8) * (STAFF_LINE_SPACING / 2) + (hasLabels ? CHORD_LABEL_HEADROOM : 0);
+    const topOffset = topPad + Math.max(0, range.max - 8) * (STAFF_LINE_SPACING / 2) + (hasLabels ? CHORD_LABEL_HEADROOM : 0);
     const keySigWidth = keySignatureWidth(block.keySignature);
-    const cfg = {
-      topY, x0: STAFF_LINES_X0, notesX0: STAFF_LINES_X0 + 85 + keySigWidth + startRepeatRoom, drawClef: true,
-      keySignature: block.keySignature, keySigX0: STAFF_LINES_X0 + 85, repeats: block.repeats,
-    };
-    maxX = renderCombinedStaff(svg, noteVoices, chordVoices, beatsPerMeasure, cfg);
-    totalHeight = topY + 4 * STAFF_LINE_SPACING + Math.max(0, -range.min) * (STAFF_LINE_SPACING / 2) + 30;
+    const sysHeight = topOffset + 4 * STAFF_LINE_SPACING + Math.max(0, -range.min) * (STAFF_LINE_SPACING / 2) + 30;
+    systems.forEach((sysVoices, si) => {
+      const chordVoices = sysVoices.filter((events, i) => isChordVoice(block.voices[i]) && events.length);
+      const noteVoices = sysVoices.filter((events, i) => !isChordVoice(block.voices[i]) && events.length);
+      const repeats = sysRepeats(si);
+      const cfg = {
+        topY: si * sysHeight + topOffset, x0: STAFF_LINES_X0, notesX0: STAFF_LINES_X0 + 85 + keySigWidth + roomFor(repeats), drawClef: true,
+        keySignature: block.keySignature, keySigX0: STAFF_LINES_X0 + 85, repeats,
+      };
+      maxX = Math.max(maxX, renderCombinedStaff(svg, noteVoices, chordVoices, beatsPerMeasure, cfg));
+    });
+    totalHeight = systems.length * sysHeight;
   }
 
   svg.setAttribute("viewBox", `0 0 ${maxX} ${totalHeight}`);
@@ -2111,7 +2128,7 @@ function playNotationBlock(block, beatsPerMeasure, bpm, withChords = true, btn =
 
 // Renders every notation block in `container` (a flex row — see style.css),
 // or hides it entirely when the song has none.
-function renderNotationBlocks(container, notationBlocks, beatsPerMeasure, getBpm) {
+function renderNotationBlocks(container, notationBlocks, beatsPerMeasure, getBpm, wrapBars = 0) {
   stopNotationPlayback(); // its button is about to be replaced
   container.innerHTML = "";
   if (!notationBlocks || notationBlocks.length === 0) {
@@ -2119,7 +2136,7 @@ function renderNotationBlocks(container, notationBlocks, beatsPerMeasure, getBpm
     return;
   }
   container.classList.remove("hidden");
-  notationBlocks.forEach(block => container.appendChild(buildNotationBlockEl(block, beatsPerMeasure, getBpm)));
+  notationBlocks.forEach(block => container.appendChild(buildNotationBlockEl(block, beatsPerMeasure, getBpm, wrapBars)));
 }
 
 // A standalone lyrics block (see parseSongSections' "every line starts
