@@ -2,13 +2,11 @@ Title: Start here
 Artist: Lyre Demo
 Beats: 4
 BPM: 90
-Notes: Four short tutorial songs, each owns one theme; open them in this order (they are in the song list right after this one):
-  1. Tutorial 1: Chart basics - chords, chart rows, repeat signs, odd meter, new chords, and the chord tools (Transpose, Wrap, Scales page, Circle of Fifths, Theme).
-  2. Tutorial 2: Lyrics - ">" lines, verse tags, beat pins, shrink-to-fit, row segments.
-  3. Tutorial 3: Notation - "-[Notes]", durations, key signatures, accidentals, "-[Chords]", lyrics in a block, MusicXML import.
-  4. Tutorial 4: Rhythm and playback - "-[Rhythm]", "-[Perc]", montuno and tumbao, Play from a bar, playback options.
-  Google Drive: saving to a file that is in the Trash or no longer shared shows a clear message instead of failing silently; restore it in Drive or pick another file.
-  Dev site: the self-hosted dev copy shows a small badge with the commit it is serving, and keeps song storage read-only so updating it can never be blocked by local edits (not on the public site).
+Notes: Open the four tutorials in order, they follow this song in the list.
+  1. Tutorial 1: Chart basics
+  2. Tutorial 2: Lyrics
+  3. Tutorial 3: Notation
+  4. Tutorial 4: Rhythm and playback
 
 Start:
 (S)
@@ -21,17 +19,6 @@ Beats: 4
 BPM: 90
 BeatWidth: 70
 Original Key: C
-Notes: Chart basics: chords in bars, chart rows, repeat signs, odd meter, new chords. Next: Tutorial 2 (lyrics).
-  Bars and pins: bars are separated by "|"; chords in a bar spread evenly across it. "@3" pins a chord to beat 3, "@3.3" to the "&" of beat 3 (the 16th after it).
-  Repeats and holds: "%" repeats the previous bar, "%1" repeats just its last chord, "-" holds the chord through a bar, "N.C." is a no-chord bar, "||" breaks the chart row.
-  Repeat signs: "|: ... :|x2" repeats those bars (x2 = 2 plays in all) in a plain chord line ("|: Em7 | A7 :|x6"; the old trailing-count suffix is gone).
-  Odd meter: "(3)" before a bar's chords gives just that bar 3 beats.
-  New chords: the chord parser reads sus, add, 6, minor-major, augmented, diminished and altered names.
-  Transpose: the key menu beside the title shifts the whole chart.
-  Wrap: the Wrap menu (Off / 4 / 8 / custom bars) breaks long chord rows into lines of N bars; a viewer setting, the song text is untouched.
-  Theme: dark is the default; the light theme is panel blue. Notation blocks always keep the light look, in both themes.
-  Scales page: one left rail switches Scale, Scale + chord and Chord modes; the chord picker, substitution wheels (tritone, resolves to, same notes) and enharmonic scales open the circle with only valid targets lit; Back undoes a jump; the circle has a Tension option; the Chord set tray (in the chord panel) saves an ordered, named list of chords in this browser: add the current chord, click a chip or Prev/Next to load it into the circle and piano, drag to reorder, Play set, and Copy text / Paste as `Name: Dm7 G7 Cmaj7`.
-  Circle of Fifths: the Scales page View menu has a Circle of Fifths view, C at the top, majors outside and relative minors inside, each key with its Camelot code (C major 8B, A minor 8A) and the current scale lit; modes take their relative major's code, and exotic scales have none.
 
 Basics:
 Cmaj7 | Dm7 G7 | Em7 A7@3 | Dm7@1 G7@3.3
@@ -56,14 +43,9 @@ Title: Tutorial 2: Lyrics
 Artist: Lyre Demo
 Beats: 4
 BPM: 90
-BeatWidth: 70
+BeatWidth: 46
 Original Key: C
 Structure: Verse, Pins, Bridge, Bridge
-Notes: Lyrics: ">" lines under a chord line. Next: Tutorial 3 (notation, where lyrics in a block also use "||" to span chart rows).
-  Lyric lines: split a lyric line into bars with "|" (one segment per bar) and pin a word with word@beat (or word@beat.16th, "@3.3" = the "&" of beat 3), the same as a chord pin; a line with no "|" and no pins just flows across the row. A pin without "|" (the old word@bar.beat) is an error that shows the converted line. See Verse and Pins.
-  Pickup: an extra segment out front is a pickup left of bar 1.
-  Shrink to fit: a crowded bar's text shrinks (down to 60%, then a dotted underline) instead of overprinting, and a word pinned in a bar's last beat that would cross the barline ends at it.
-  Lyrics with repeats: a section sung twice can carry one ">" line per verse, tagged (B1), (B2); the Structure line lists the section twice and each pass shows its own words. See Bridge.
 
 Verse:
 Cmaj7 | Am7 | Dm7 | G7
@@ -89,19 +71,6 @@ Beats: 4
 BPM: 90
 BeatWidth: 70
 Original Key: C
-Notes: Notation: "-[Notes]" blocks draw a staff. Next: Tutorial 4 (rhythm and playback).
-  Notes and chords: "[E4,G4]" is a chord on the staff, "C4@1.1" pins a note to beat 1, 16th 1; a "-[Chords]" line labels the bars.
-  Note durations: "C4:8 D E F G A B C5" is eight eighth notes. ":N" after a note, chord or rest sets its length (:1 whole, :2 half, :4 quarter, :8 eighth, :16 sixteenth, a trailing "." dots it: ":8.") and stays in force for the following notes of that line, across bars, until the next ":N". With a duration set, notes follow each other without "@" pins; a pin still sets where a note starts. See Note durations.
-  Key signatures: a "-[Key]" line sets the signature ("-[Key] Ab", "-[Key] Cm"); transposing re-spells it for the new tonic.
-  Key signature from a scale: "-[Key] E byzantine" or "-[Key] D dorian" draws the accidentals of that scale (G# and D# for E byzantine; none for D dorian) instead of a circle-of-fifths key.
-  Accidentals: sharps and flats are drawn centred on their line or space; a key signature from a non-standard scale (E byzantine) puts its accidentals inside the staff.
-  Repeat signs in a block: |: ... :| repeats those bars in a notation block (:|x3 = 3 plays in all). Notes are listed once per written bar; Play expands the repeat. See Block repeats.
-  Auto chords: "-[Chords] auto" names the chords from the notes, and feeds the chart when there is no written line.
-  Chords written once: a "-[Chords]" line in a notation block also makes that section's chart row, and it has exactly the grammar of a chart line: "|" bars, "@beat" pins, unpinned chords spread evenly across the bar (the staff and the chart agree), "%" and "%N" repeat bars, "-" holds the chord (no new label on the staff), "N.C." is a no-chord bar (an "N.C." label on the staff), "||" breaks the chart row (a repeat can't cross it), and "|: ... :|xN" repeats bars just as in a chart section. "(3)" per-bar beat counts are not supported in a block yet, and an empty bar ("| |") is skipped with a warning. Writing a separate chart section with the same name warns.
-  Lyrics in a block: ">" lines in a notation block are lyrics for the chart rows its "-[Chords]" line makes (also "auto"), shown in the chart only, not on the staff. Each ">" line is one verse; "||" in it moves to the next chart row, and "@beat" pins, "(V1)" tags and "|" bar splits work as in a chart. ">" lines with no "-[Chords]" line warn and are ignored.
-  Long notation lines: an indented line continues the "-" line above it (join with a space, bars still separated by "|"), so a voice can be wrapped, e.g. 4 bars per line; the MusicXML importer writes voices this way.
-  MusicXML import: repeat barlines in a score become |: and :| (with the count) in the imported notation.
-  Import panel: the Close button (top right) dismisses it without importing; it no longer grabs the keyboard when it opens.
 
 Ode to Joy:
 -[Notes] [E4,G4]@1.1 [E,G] [F,A] [G,B] | [G,B] [F,A] [E,G] [D,F]
@@ -146,25 +115,16 @@ Beats: 4
 BPM: 100
 BeatWidth: 70
 Original Key: Cm
-Notes: Rhythm and playback: "-[Rhythm]" and "-[Perc]" lines, and everything Play does. Back to Start here for the list.
-  Rhythm lines: "-[Rhythm]" gives the attack times of a bar and "-[Notes]" gives the pitches, matched in order; the Montuno section pairs a one-bar rhythm with its notes. "(@1 @2.3)" are beats and 16ths.
-  Tumbao: "(C4@1 F3@2.3 G3@4) | D4@2.3-C4@4" writes one voice in parentheses and ties the next bar's note across.
-  Percussion: "-[Perc]" lists hits per bar ("1.1 2.3 4"), no pitch: the Clave section. A blank bar ("|") is rest.
-  Play / Stop: the bar above the chart plays the progression; the same button stops it.
-  Notation blocks (Montuno, Tumbao, Clave) have their own Play/Stop.
-  Bar numbers and Play from a bar: every bar of a notation block has a small number above it (repeats count once). Click one to start Play from that bar (marked with a flag; click again to clear); while playing, the sounding bar's number lights up.
-  Playback options: "+ chords" / "only" on a notation block plays the notes with or without its chords.
-  Sound: pick a timbre (piano, e-piano, pluck, organ...) in the Instrument panel.
-  Instrument Play: plays the chord shown as an arpeggio then a block, or the scale ascending. Chords are voiced low to high from one base octave, so a chord's notes always ascend in the arpeggio, the block and the piano.
+Notes: Load this song in the editor (Edit) to see the text behind each example.
 
-Montuno:
+Montuno (click a bar number to play from there):
 -[Rhythm] (@1.1 @2.1 @2.3 @3.3 @4.3) | (@1.3 @2.3 @3.1 @4) | (@1.1 @2.1 @2.3 @3.3 @4.3) | (@1.3 @2.3 @3.1 @4)
 -[Notes] [G3,G4] [C4,Eb4] [Ab3,Ab4] [C4,Eb4] [G3,G4] [C4,Eb4] [Ab3,Ab4] [Ab3,Ab4] [C4,Eb4] [G3,G4] [B3,D4] [F3,F4] [F#3,F#4] [G3,G4] [B3,D4] [G3,G4] B3 D4
 
-Tumbao:
+Tumbao (a rhythm and a tie, see Edit):
 -[Notes] (C4@1 F3@2.3 G3@4) | D4@2.3-C4@4
 
-Clave:
+Clave (-[Perc] hits have no pitch):
 -[Perc] 1.1 2.3 4 | 2 3
 
 Chords:

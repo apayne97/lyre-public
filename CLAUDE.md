@@ -62,8 +62,7 @@ to it. Before tagging, in order:
    `test/tutorials.test.js` fails if a feature is demoed in none or in more
    than one). List the features merged since the last tag with
    `gh pr list --state merged --search "merged:>YYYY-MM-DD"`; add a demo to the
-   song that owns its theme and a row in the test's feature map, or a `Notes:`
-   entry there (and a row in `HEADER_FEATURES`) if it's UI-only.
+   song that owns its theme and a row in the test's feature map, or a line in the release notes if it's UI-only (the tutorials keep `Notes:` out of the way).
 3. **Release notes.** Draft them from those PRs and show Alex before publishing.
 4. **Tag and publish** on the `dev` commit (`gh release create vX.Y.Z --target <sha>`),
    then fast-forward `main` to the same SHA. `main` protection rejects the

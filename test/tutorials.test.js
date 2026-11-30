@@ -75,19 +75,7 @@ const SECTION_FEATURES = {
   "rhythm: -[Perc] lines": [T4, anyLine(sec => sec.lines, /^-\[Perc\]/)],
   "rhythm: tumbao voices and ties": [T4, anyLine(noteLines, /^-\[Notes\]\s*\(/)],
 };
-// Header-level (UI/playback) features: the first word(s) of a "Label:" entry in a Notes: header.
-const HEADER_FEATURES = {
-  "Transpose": T1, "Wrap": T1, "Theme": T1, "Scales page": T1, "Circle of Fifths": T1,
-  "Bars and pins": T1, "Repeats and holds": T1, "Repeat signs": T1, "Odd meter": T1, "New chords": T1,
-  "Lyric lines": T2, "Pickup": T2, "Shrink to fit": T2, "Lyrics with repeats": T2,
-  "Notes and chords": T3, "Note durations": T3, "Key signatures": T3, "Key signature from a scale": T3, "Accidentals": T3,
-  "Repeat signs in a block": T3, "Auto chords": T3, "Chords written once": T3, "Lyrics in a block": T3,
-  "Long notation lines": T3, "MusicXML import": T3, "Import panel": T3,
-  "Rhythm lines": T4, "Tumbao": T4, "Percussion": T4, "Play / Stop": T4,
-  "Bar numbers and Play from a bar": T4, "Playback options": T4, "Sound": T4, "Instrument Play": T4,
-  "Google Drive": INDEX, "Dev site": INDEX,
-};
-const headerLabels = title => [...PARSED[title].header.matchAll(/^ {2}([A-Za-z][^:\n]*):/gm)].map(m => m[1]);
+const headerNotes = title => PARSED[title].header.split("\n").filter(l => /^Notes:/.test(l));
 
 test("the tutorial is five songs, Start here first, in order, and no old Feature Tutorial", () => {
   assert.deepEqual(blocks.slice(0, 5).map(titleOf), TUTORIALS);
@@ -122,15 +110,12 @@ test("Structure: lines are only in the lyrics tutorial (verse tags need them)", 
   assert.deepEqual(where, [T2]);
 });
 
-test("every Notes: feature entry lives in exactly one tutorial song, its owner", () => {
-  for (const [label, owner] of Object.entries(HEADER_FEATURES)) {
-    const where = TUTORIALS.filter(t => headerLabels(t).includes(label));
-    assert.deepEqual(where, [owner], `Notes entry "${label}": expected only in "${owner}", found in ${JSON.stringify(where)}`);
-  }
+test("Notes: stays out of the way: only the index and Tutorial 4 have one, and it is short", () => {
+  for (const title of [T1, T2, T3]) assert.equal(headerNotes(title).length, 0, `${title}: no Notes:`);
+  assert.match(PARSED[T4].header, /\nNotes: [^\n]*Edit[^\n]*$/, "Tutorial 4's Notes: is one line pointing at the editor");
+  assert.ok(PARSED[INDEX].header.length < 400, "the index stays a short list");
 });
 
-test("no Notes: entry is unmapped (a new entry needs a row in HEADER_FEATURES)", () => {
-  for (const t of TUTORIALS) {
-    for (const label of headerLabels(t)) assert.ok(label in HEADER_FEATURES, `${t}: unmapped Notes entry "${label}"`);
-  }
+test("Tutorial 2 is narrow (BeatWidth 46) so crowded lyrics visibly squeeze", () => {
+  assert.match(SONGS[T2], /^BeatWidth:\s*46\s*$/m);
 });
