@@ -57,10 +57,13 @@ to it. Before tagging, in order:
    tag and add tests for anything user-visible that has none.
 2. **Public songs file.** `songs-data.txt` parses with no warnings (the
    "parses cleanly" test enforces this) on the newest grammar (`-[Notes]`,
-   `-[Chords]`, `-[Key]`, `-[Perc]`...), and the Feature Tutorial song shows
-   every user-visible feature merged since the last tag. List them with
-   `gh pr list --state merged --search "merged:>YYYY-MM-DD"`; add a demo for
-   each gap, or a line in the tutorial's `Notes:` if it's UI-only.
+   `-[Chords]`, `-[Key]`, `-[Perc]`...), and every feature is mapped to one
+   tutorial song (the four themed `Tutorial N:` songs after `Start here`;
+   `test/tutorials.test.js` fails if a feature is demoed in none or in more
+   than one). List the features merged since the last tag with
+   `gh pr list --state merged --search "merged:>YYYY-MM-DD"`; add a demo to the
+   song that owns its theme and a row in the test's feature map, or a `Notes:`
+   entry there (and a row in `HEADER_FEATURES`) if it's UI-only.
 3. **Release notes.** Draft them from those PRs and show Alex before publishing.
 4. **Tag and publish** on the `dev` commit (`gh release create vX.Y.Z --target <sha>`),
    then fast-forward `main` to the same SHA. `main` protection rejects the

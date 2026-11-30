@@ -2034,7 +2034,7 @@ Progression:
 C | G | A- | F [4x]`,
 };
 
-// No more hardcoded built-in songs here — the "Feature Tutorial" demo and
+// No more hardcoded built-in songs here — the tutorial demo songs ("Start here" and Tutorials 1-4) and
 // the 8 seed progressions above now live in songs-data.txt (a tracked file
 // in this repo, not gitignored — see .gitignore), loaded the exact same
 // way any saved song is: via devserver.py's /api/songs locally, or a
