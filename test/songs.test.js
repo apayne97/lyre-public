@@ -986,3 +986,55 @@ test(":N notes work beside a -[Chords] line and count bars like any other voice"
   assert.equal(notationBarCount(block, 4), 2);
   assert.equal(song.sections.length, 1, "the chords line still fills the chart");
 });
+
+// ---- ADR 0016: a notation block's ">" lines are lyrics for its chart rows ----
+const lyr = row => plain(row.lyrics.map(l => `${l.variant || ""}:${l.text}`));
+const blockSong = body => parseSongText(`Title: T\nArtist: A\nBeats: 4\n\n${body}`);
+
+test("block lyrics: '||' splits a verse across chart rows, one segment per row", () => {
+  const s = blockSong("Intro:\n-[Chords] C | G || F | C\n-[Notes] C4@1\n> one | two || three\n> four");
+  assert.deepEqual(plain(s.warnings), []);
+  assert.equal(s.notationBlocks.length, 1);
+  assert.equal(s.lyricsBlocks.length, 0);
+  const rows = s.sections[0].rows;
+  assert.deepEqual(lyr(rows[0]), [":one | two", ":four"]);
+  assert.deepEqual(lyr(rows[1]), [":three"]);
+});
+
+test("block lyrics: (V1)/(V2) tags cover every segment of the line", () => {
+  const s = blockSong("Intro:\n-[Chords] C || G\n-[Notes] C4@1\n> (V1) a || b\n> (V2) c || d");
+  assert.deepEqual(lyr(s.sections[0].rows[0]), ["V1:a", "V2:c"]);
+  assert.deepEqual(lyr(s.sections[0].rows[1]), ["V1:b", "V2:d"]);
+});
+
+test("block lyrics: a [Nx] row takes one segment; repeat signs cut rows", () => {
+  const a = blockSong("Intro:\n-[Chords] C | G [2x]\n-[Notes] C4@1\n> once");
+  assert.equal(a.sections[0].rows[0].repeatCount, 2);
+  assert.deepEqual(lyr(a.sections[0].rows[0]), [":once"]);
+  const b = blockSong("Intro:\n-[Chords] |: C :|x2 | G\n-[Notes] C4@1\n> first || second");
+  assert.deepEqual(plain(b.sections[0].rows.map(r => lyr(r))), [[":first"], [":second"]]);
+});
+
+test("block lyrics: pins stay in the text and -[Chords] auto rows take lyrics", () => {
+  const s = blockSong("Intro:\n-[Notes] [C4,E4,G4]@1 [D4,F4,A4]@1\n-[Chords] auto\n> la@1.1 la@3.1");
+  assert.deepEqual(plain(s.warnings), []);
+  assert.deepEqual(lyr(s.sections[0].rows[0]), [":la@1.1 la@3.1"]);
+});
+
+test("block lyrics: no -[Chords] line warns and drops the lyrics", () => {
+  const s = blockSong("Intro:\n-[Notes] C4@1 | D4@1\n> words");
+  assert.deepEqual(plain(s.warnings), [`Notation block "Intro": lyrics need a -[Chords] line to attach to, so its ">" lines are ignored — add "-[Chords] ..." or "-[Chords] auto".`]);
+  assert.equal(s.notationBlocks.length, 1);
+});
+
+test("block lyrics: more segments than rows warns", () => {
+  const s = blockSong("Intro:\n-[Chords] C | G\n-[Notes] C4@1\n> a || b || c");
+  assert.deepEqual(plain(s.warnings), [`Notation block "Intro": a ">" lyric line has 3 row segments (split by "||") but the -[Chords] line makes only 1 chart row; the extra segments are ignored.`]);
+  assert.deepEqual(lyr(s.sections[0].rows[0]), [":a"]);
+});
+
+test("block lyrics: all-'>' sections stay lyrics blocks; chart sections stay charts", () => {
+  const s = blockSong("Bridge:\n> just words\n\nVerse:\nC | G\n> chart words");
+  assert.equal(s.lyricsBlocks.length, 1);
+  assert.deepEqual(lyr(s.sections[0].rows[0]), [":chart words"]);
+});
