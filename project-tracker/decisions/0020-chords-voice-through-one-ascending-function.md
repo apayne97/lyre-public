@@ -1,6 +1,6 @@
 # 0020: Chords get their pitches from one function that voices them low to high
 
-- **Status:** proposed
+- **Status:** accepted
 - **Date:** 2026-11-30
 - **Supersedes:** (none)
 

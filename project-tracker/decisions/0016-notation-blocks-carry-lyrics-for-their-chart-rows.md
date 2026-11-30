@@ -1,6 +1,6 @@
 # 0016: A notation block's `>` lines are lyrics for the chart rows its `-[Chords]` line makes
 
-- **Status:** proposed
+- **Status:** accepted
 - **Date:** 2026-11-30
 - **Supersedes:** (none; extends 0012 and 0014)
 - **Review by:** (optional)

@@ -1,6 +1,6 @@
 # 0018: One lyric grammar: bars split with `|`, pins are `word@beat[.16th]`, crowded text shrinks, a last-beat word ends at the barline
 
-- **Status:** proposed
+- **Status:** accepted
 - **Date:** 2026-11-30
 - **Supersedes:** the `@<measure>.<beat>[.<16th>]` pin form and the unsplit-pinned-line rules in the lyric text of `songs.js` (its "Lyrics:" doc comment) and 0016's "`@beat.16th` pins ... `|` to split" wording only where they describe the measure-qualified form. Accepted ADR text is not edited; this ADR says so.
 - **Review by:** (optional)

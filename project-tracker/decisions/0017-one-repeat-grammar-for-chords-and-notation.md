@@ -1,6 +1,6 @@
 # 0017: Chord rows and notation blocks share one repeat grammar, `|: ... :|xN`; the row suffix `[Nx]` is removed
 
-- **Status:** proposed
+- **Status:** accepted
 - **Date:** 2026-11-30
 - **Supersedes:** the `[Nx]` parts of 0014 only (its "a trailing `[Nx]` repeats the line's rows ... same repeat as `:|xN`" bullet, its `[Nx]` example, and its "if `[Nx]` and `|: :|xN` describe different repeats" rule). The rest of 0014, and all of 0009, stand. (0014 is not edited; this ADR says so.)
 - **Review by:** (optional)
