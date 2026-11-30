@@ -45,7 +45,7 @@ Beats: 4
 BPM: 90
 BeatWidth: 46
 Original Key: C
-Structure: Verse, Pins, Bridge, Bridge
+Structure: Verse, Pins, Passes (one line per pass and a pickup), Bridge, Bridge
 
 Verse:
 Cmaj7 | Am7 | Dm7 | G7
@@ -58,6 +58,13 @@ Cmaj7 | Am7 | Dm7 | G7
 
 Cmaj7 | Am7
 > | and then | words land off@3.3 the beat
+
+Passes (one line per pass and a pickup):
+(PA)
+|: Cmaj7 | Am7 :|x2 | Dm7 | G7
+> | first time | through
+> and | second time | through
+> | the rest | of it
 
 Bridge:
 Fmaj7 | G7
