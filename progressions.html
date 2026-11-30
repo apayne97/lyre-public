@@ -1804,11 +1804,12 @@ async function deleteSongLoadError(id) {
       await deleteSongFromDrive(driveFileId, entry.title, entry.artist);
       updateStorageStatusUI();
     } else {
-      await fetch("/api/songs", {
+      const r = await fetch("/api/songs", {
         method: "DELETE",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ title: entry.title, artist: entry.artist }),
       });
+      if (!r.ok) throw new Error("delete failed");
     }
   } catch (e) {
     console.error("Failed to delete broken saved entry:", e);
@@ -2881,7 +2882,11 @@ async function init() {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ text: rawText }),
         });
-        if (!res.ok) throw new Error("save failed");
+        if (!res.ok) {
+          // 403 = devserver.py is read-only (LYRE_READONLY); surface its reason.
+          const body = await res.json().catch(() => ({}));
+          throw new Error(res.status === 403 && body.error ? body.error : "save failed");
+        }
       }
       // Only drop the entry once the fix is actually persisted — if this
       // was reached via "Fix" on a failed load, the broken block just got
@@ -2901,7 +2906,9 @@ async function init() {
           ? `Updated here, but couldn't save to Google Drive: ${e.message}`
           : localApiAvailable === false
             ? "Updated here, but not saved anywhere permanently — connect Google Drive (or a local file) to save your songs."
-            : "Updated here, but couldn't save to songs-data.txt — is devserver.py running?";
+            : /read-only/.test(e.message)
+              ? "Updated here, but not saved. " + e.message
+              : "Updated here, but couldn't save to songs-data.txt — is devserver.py running?";
       errorEl.classList.remove("hidden");
     }
   });
@@ -2934,11 +2941,12 @@ async function init() {
         await deleteSongFromDrive(driveFileId, song.title, song.artist);
         updateStorageStatusUI();
       } else {
-        await fetch("/api/songs", {
+        const r = await fetch("/api/songs", {
           method: "DELETE",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ title: song.title, artist: song.artist }),
         });
+        if (!r.ok) throw new Error("delete failed");
       }
     } catch (e) {
       showDriveUnavailable(e);
