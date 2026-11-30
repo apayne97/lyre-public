@@ -121,6 +121,7 @@
             <option value="circle">Chord Circle</option>
             <option value="instrument">Instrument</option>
             <option value="notation">Notation</option>
+            <option value="fifths">Circle of Fifths</option>
           </select>
         </label>
         <div class="legend hidden" id="intervalLegendBar">
@@ -135,6 +136,7 @@
           <input type="checkbox" id="showCircle" checked>
           <input type="checkbox" id="showInstrument" checked>
           <input type="checkbox" id="showNotation" checked>
+          <input type="checkbox" id="showFifths" checked>
         </div>
       </div>
 
@@ -184,6 +186,12 @@
         <section class="view-block" id="notationBlock">
           <h2>Notation</h2>
           <svg id="staff" viewBox="0 0 600 280" xmlns="http://www.w3.org/2000/svg"></svg>
+        </section>
+
+        <section class="view-block" id="fifthsBlock">
+          <h2>Circle of Fifths</h2>
+          <div class="fifths-caption" id="fifthsCaption"></div>
+          <svg id="fifths" viewBox="0 0 600 600" xmlns="http://www.w3.org/2000/svg"></svg>
         </section>
       </div>
     </main>
@@ -276,7 +284,7 @@ function render() {
   document.getElementById("scaleName").classList.toggle("hidden", !flags.scale);
   // Chord mode colours the instrument / notation marks by interval, so the
   // interval legend follows them there (the circle always has its own).
-  document.getElementById("intervalLegendBar").classList.toggle("hidden", !(mode === "chord" && document.getElementById("viewSelect").value !== "circle"));
+  document.getElementById("intervalLegendBar").classList.toggle("hidden", !(mode === "chord" && !["circle", "fifths"].includes(document.getElementById("viewSelect").value)));
   if (flags.chord) {
     const chordRootName = document.getElementById("chordRoot").value;
     const chordRootInfo = noteInfoFromName(chordRootName);
@@ -335,6 +343,13 @@ function render() {
   document.getElementById("circleBlock").classList.toggle("hidden", !document.getElementById("showCircle").checked);
   document.getElementById("instrumentBlock").classList.toggle("hidden", !document.getElementById("showInstrument").checked);
   document.getElementById("notationBlock").classList.toggle("hidden", !document.getElementById("showNotation").checked);
+  const fifthsOn = document.getElementById("showFifths").checked;
+  document.getElementById("fifthsBlock").classList.toggle("hidden", !fifthsOn);
+  if (fifthsOn) {
+    const code = camelotCode(rootName, document.getElementById("scale").value);
+    renderFifths(document.getElementById("fifths"), code);
+    document.getElementById("fifthsCaption").textContent = code ? `${rootName} ${scale.label} \u00B7 ${code}` : `${rootName} ${scale.label}: no Camelot code`;
+  }
 
   currentRootName = rootName;
   currentTones = tones;
@@ -477,6 +492,7 @@ function init() {
     document.getElementById("showCircle").checked = viewSel.value === "circle";
     document.getElementById("showInstrument").checked = viewSel.value === "instrument";
     document.getElementById("showNotation").checked = viewSel.value === "notation";
+    document.getElementById("showFifths").checked = viewSel.value === "fifths";
     document.getElementById("views").dataset.tab = viewSel.value;
     try { localStorage.setItem("lyre-scale-view", viewSel.value); } catch (e) {}
     render();

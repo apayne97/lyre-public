@@ -437,3 +437,31 @@ test("playback steps: chord arpeggio then all together; scale up and down", () =
     assert.deepEqual(plain(repeatsForSystemIndex(reps, 1, 4)), [{ from: -1, to: 2, times: 2 }]);
   });
 }
+
+test("camelotCode: all 24 keys, enharmonics, modes, exotic scales", () => {
+  const { camelotCode } = loadLyre();
+  const majors = { C: "8B", G: "9B", D: "10B", A: "11B", E: "12B", B: "1B", "F#": "2B", Db: "3B", Ab: "4B", Eb: "5B", Bb: "6B", F: "7B" };
+  const minors = { A: "8A", E: "9A", B: "10A", "F#": "11A", "C#": "12A", "G#": "1A", Eb: "2A", Bb: "3A", F: "4A", C: "5A", G: "6A", D: "7A" };
+  for (const [k, v] of Object.entries(majors)) assert.equal(camelotCode(k, "major"), v, k + " major");
+  for (const [k, v] of Object.entries(minors)) assert.equal(camelotCode(k, "minor"), v, k + " minor");
+  // enharmonic spellings share a code
+  for (const [a, b] of [["C#", "Db"], ["D#", "Eb"], ["F#", "Gb"], ["G#", "Ab"], ["A#", "Bb"]]) {
+    assert.equal(camelotCode(a, "major"), camelotCode(b, "major"), a + "/" + b + " major");
+    assert.equal(camelotCode(a, "minor"), camelotCode(b, "minor"), a + "/" + b + " minor");
+  }
+  // relative major/minor share a number; a fifth up adds one
+  assert.equal(camelotCode("C", "major").slice(0, -1), camelotCode("A", "minor").slice(0, -1));
+  assert.equal(camelotCode("G", "major"), "9B");
+  // modes take the code of the major they share notes with (or minor for Aeolian)
+  assert.equal(camelotCode("D", "dorian"), "8B");
+  assert.equal(camelotCode("E", "phrygian"), "8B");
+  assert.equal(camelotCode("F", "lydian"), "8B");
+  assert.equal(camelotCode("G", "mixolydian"), "8B");
+  assert.equal(camelotCode("B", "locrian"), "8B");
+  assert.equal(camelotCode("A", "minorPentatonic"), "8A");
+  assert.equal(camelotCode("C", "majorPentatonic"), "8B");
+  // pitch class input; exotic scales and bad input give null
+  assert.equal(camelotCode(0, "major"), "8B");
+  for (const s of ["harmonicMinor", "melodicMinor", "blues", "wholeTone", "chromatic", "circleOfFifths", "nope"]) assert.equal(camelotCode("C", s), null, s);
+  assert.equal(camelotCode(undefined, "major"), null);
+});

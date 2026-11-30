@@ -2284,3 +2284,31 @@ function renderLyricsBlocks(container, lyricsBlocks) {
   container.classList.remove("hidden");
   lyricsBlocks.forEach(block => container.appendChild(buildLyricsBlockEl(block)));
 }
+
+// ---------- Circle of fifths with Camelot codes ----------
+// The standard wheel, C at the top, fifths clockwise: majors on the outer
+// ring, their relative minors inside, each wedge showing the key and its
+// Camelot code. Fixed spellings (the Camelot Wheel's own). Display only.
+const FIFTHS_MAJORS = ["C", "G", "D", "A", "E", "B", "F\u266F", "D\u266D", "A\u266D", "E\u266D", "B\u266D", "F"];
+const FIFTHS_MINORS = ["Am", "Em", "Bm", "F\u266Fm", "C\u266Fm", "G\u266Fm", "E\u266Dm", "B\u266Dm", "Fm", "Cm", "Gm", "Dm"];
+const FIFTHS_MAJOR_PCS = [0, 7, 2, 9, 4, 11, 6, 1, 8, 3, 10, 5];
+
+// `code` (e.g. "8A") lights that wedge; null lights none.
+function renderFifths(svg, code) {
+  const cx = 300, cy = 300;
+  const pt = (r, deg) => { const t = (deg - 90) * Math.PI / 180; return [cx + r * Math.cos(t), cy + r * Math.sin(t)]; };
+  const wedge = (i, r0, r1, name, num, letter) => {
+    const a0 = i * 30 - 15, a1 = i * 30 + 15;
+    const [x0o, y0o] = pt(r1, a0), [x1o, y1o] = pt(r1, a1), [x0i, y0i] = pt(r0, a0), [x1i, y1i] = pt(r0, a1);
+    const sel = code === num + letter;
+    const [lx, ly] = pt((r0 + r1) / 2, i * 30);
+    return `<g class="fifths-wedge${sel ? " selected" : ""}"><path d="M${x0i} ${y0i}L${x0o} ${y0o}A${r1} ${r1} 0 0 1 ${x1o} ${y1o}L${x1i} ${y1i}A${r0} ${r0} 0 0 0 ${x0i} ${y0i}Z"/>` +
+      `<text class="fifths-note" x="${lx}" y="${ly - 6}">${name}</text><text class="fifths-code" x="${lx}" y="${ly + 14}">${num}${letter}</text></g>`;
+  };
+  let out = "";
+  for (let i = 0; i < 12; i++) {
+    const num = CAMELOT_NUMBER_BY_MAJOR_PC[FIFTHS_MAJOR_PCS[i]];
+    out += wedge(i, 190, 285, FIFTHS_MAJORS[i], num, "B") + wedge(i, 90, 190, FIFTHS_MINORS[i], num, "A");
+  }
+  svg.innerHTML = out;
+}

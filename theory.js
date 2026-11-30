@@ -991,3 +991,27 @@ function keySignatureMarks(acc) {
     ...sharps.map(l => ({ letter: l, symbol: "♯", octave: octave(l, SHARP_OCTAVE) })),
   ];
 }
+
+// ---- Camelot Wheel (DJ harmonic-mixing key codes) ----
+// 1-12 with B = major, A = minor; C major is 8B, A minor 8A. Adjacent
+// numbers are a fifth apart, and the same number is a relative major/minor.
+// Indexed by the major key's pitch class (C = 0), so enharmonic spellings
+// (Db/C#, Gb/F#) share a code by construction.
+const CAMELOT_NUMBER_BY_MAJOR_PC = [8, 3, 10, 5, 12, 7, 2, 9, 4, 11, 6, 1];
+// Semitones from a mode's tonic DOWN to its relative major (same notes).
+const CAMELOT_MODE_OFFSET = { major: 0, dorian: 2, phrygian: 4, lydian: 5, mixolydian: 7, minor: 9, locrian: 11 };
+
+// camelotCode("A", "minor") -> "8A". `tonic` is a note name or a pitch
+// class 0-11; `scaleKey` is a SCALES key. Major and the pentatonic major
+// give B; minor and the pentatonic minor give A; Dorian, Phrygian, Lydian,
+// Mixolydian and Locrian take the code of the major key they share their
+// notes with (D Dorian -> C major -> 8B). Everything else gives null.
+function camelotCode(tonic, scaleKey) {
+  let pc = tonic;
+  if (typeof tonic === "string") { const i = noteInfoFromName(tonic); pc = pitchClassOf(i.letter, i.acc); }
+  if (!Number.isInteger(pc)) return null;
+  const key = scaleKey === "majorPentatonic" ? "major" : scaleKey === "minorPentatonic" ? "minor" : scaleKey;
+  if (!Object.hasOwn(CAMELOT_MODE_OFFSET, key)) return null;
+  const relMajor = (((pc - CAMELOT_MODE_OFFSET[key]) % 12) + 12) % 12;
+  return CAMELOT_NUMBER_BY_MAJOR_PC[relMajor] + (key === "minor" ? "A" : "B");
+}
