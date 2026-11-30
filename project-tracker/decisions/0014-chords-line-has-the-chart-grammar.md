@@ -1,6 +1,6 @@
 # 0014: A `-[Chords]` line has exactly the chord-chart grammar and is read once
 
-- **Status:** proposed
+- **Status:** accepted
 - **Date:** 2026-11-30
 - **Supersedes:** (none; extends 0012 and keeps 0009's repeats in agreement)
 - **Review by:** (optional)
