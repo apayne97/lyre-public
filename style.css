@@ -826,6 +826,24 @@ select optgroup {
   color: var(--ink-faint);
 }
 .leadsheet-section.has-pass { --pass-w: 22px; }
+/* ADR 0022: a faint dashed outline on a bar with no words on a short line,
+   and a small "pickup" tag above a hung pickup. */
+.bar-caption.lyric-missing {
+  outline: 1px dashed var(--border);
+  outline-offset: -1px;
+}
+.lyric-pickup-tag::before {
+  content: "pickup";
+  position: absolute;
+  bottom: 100%;
+  left: 0;
+  font-size: 0.5rem;
+  line-height: 1;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
+  pointer-events: none;
+}
 .lyric-pin {
   position: absolute;
   top: 0;
