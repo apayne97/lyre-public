@@ -11,13 +11,13 @@ Notes: Playback features (not in the chart, try them here):
   Notation blocks (Ode to Joy, Auto Chords, Key signature) have their own Play/Stop.
   Bar numbers: every bar of a notation block has a small number above it (repeats count once). Click one to start Play from that bar (marked with a flag; click again to clear); while playing, the sounding bar's number lights up.
   Key signature from a scale: "-[Key] E byzantine" or "-[Key] D dorian" draws the accidentals of that scale (G# and D# for E byzantine; none for D dorian) instead of a circle-of-fifths key; "-[Key] Ab" and "-[Key] Cm" still work, and transposing re-spells it for the new tonic.
-  Repeat signs in a notation block: |: ... :| repeats those bars (:|x3 = 3 plays in all) — see Repeat Signs below. Notes are listed once per written bar; Play expands the repeat.
+  Repeat signs: |: ... :| repeats those bars (:|x3 = 3 plays in all), in a notation block or in a plain chord line ("|: Em7 | A7 :|x6"; the old trailing-count suffix is gone) — see Repeat Signs below. Notes are listed once per written bar; Play expands the repeat.
   "+ chords" / "only" on a notation block plays the notes with or without its chords.
   Wrap: the Wrap menu (Off / 4 / 8 / custom bars) breaks long chord rows and notation blocks into lines of N bars; a viewer setting, the song text is untouched.
   Sound: pick a timbre (piano, e-piano, pluck, organ...) in the Instrument panel.
   Instrument Play: plays the chord shown as an arpeggio then a block, or the scale ascending.
   Scales page: one left rail switches Scale, Scale + chord and Chord modes; the chord picker, substitution wheels (tritone, resolves to, same notes) and enharmonic scales open the circle with only valid targets lit; Back undoes a jump; the circle has a Tension option.
-  Chords written once: a "-[Chords]" line in a notation block also makes that section's chord-chart row, and it has exactly the grammar of a chart line: "|" bars, "@beat" pins, unpinned chords spread evenly across the bar (the staff and the chart agree), "%" and "%N" repeat bars, "-" holds the chord (no new label on the staff), "N.C." is a no-chord bar (an "N.C." label on the staff), "||" breaks the chart row and a trailing "[Nx]" repeats it, the same as "|: :|xN" (they must agree). "(3)" per-bar beat counts are not supported in a block yet, and an empty bar ("| |") is skipped with a warning. "-[Chords] auto" feeds the chart when there is no written line. Chart Bars, Chart Rows ("%1", "||", "[2x]"), Ode to Joy and Repeat Signs show it. Writing a separate chart section with the same name warns.
+  Chords written once: a "-[Chords]" line in a notation block also makes that section's chord-chart row, and it has exactly the grammar of a chart line: "|" bars, "@beat" pins, unpinned chords spread evenly across the bar (the staff and the chart agree), "%" and "%N" repeat bars, "-" holds the chord (no new label on the staff), "N.C." is a no-chord bar (an "N.C." label on the staff), "||" breaks the chart row (a repeat can't cross it), and "|: ... :|xN" repeats bars just as in a chart section. "(3)" per-bar beat counts are not supported in a block yet, and an empty bar ("| |") is skipped with a warning. "-[Chords] auto" feeds the chart when there is no written line. Chart Bars, Chart Rows ("%1", "||", "|: :|x2"), Ode to Joy and Repeat Signs show it. Writing a separate chart section with the same name warns.
   Lyrics in a block: ">" lines in a notation block are lyrics for the chart rows its "-[Chords]" line makes (also "auto"), shown in the chart only, not on the staff. Each ">" line is one verse; "||" in it moves to the next chart row, and "@beat" pins, "(V1)" tags and "|" bar splits work as in a chart. The "Lyrics in a block" section shows it; ">" lines with no "-[Chords]" line warn and are ignored.
   Long notation lines: an indented line continues the "-" line above it (join with a space, bars still separated by "|"), so a voice can be wrapped, e.g. 4 bars per line; the MusicXML importer writes voices this way.
   Accidentals: sharps and flats are drawn centred on their line or space; a key signature from a non-standard scale (E byzantine) puts its accidentals inside the staff.
@@ -36,7 +36,7 @@ Basics:
 Cmaj7 | Dm7 G7 | Em7 A7@3 | Dm7@1 G7@3.3
 
 Rhythm Tricks:
-Fmaj7 | % | Dm7 G7 | %1 [2x]
+|: Fmaj7 | % | Dm7 G7 | %1 :|x2
 Cmaj7 | - | N.C. | Cmaj7 || Dm7 G7 | N.C.
 
 New Chords:
@@ -71,7 +71,7 @@ Solo:
 Dm7 | G7
 
 Outro:
-Cmaj7 [2x]
+|: Cmaj7 :|x2
 
 Ode to Joy:
 -[Notes] [E4,G4]@1.1 [E,G] [F,A] [G,B] | [G,B] [F,A] [E,G] [D,F]
@@ -89,11 +89,11 @@ Chart Bars (-[Chords] reads like a chart: % - N.C.):
 -[Notes] D4@1 | F4@1 | G4@1 | B3@1 | r@1 | C4@1
 
 Chart Rows:
--[Chords] C Am | %1 || F G | C [2x]
+-[Chords] C Am | %1 || |: F G | C :|x2
 -[Notes] C4@1 | A3@1 | F3@1 | C4@1
 
 Lyrics in a block (">" lines fill the chart rows):
--[Chords] C Am | F || G | C [2x]
+-[Chords] C Am | F || |: G | C :|x2
 -[Notes] C4@1 | A3@1 | F3@1 | G3@1 | C4@1
 > a lyric line | with a pin@3.1 || a second row
 > (V2) second verse | words || more words
@@ -129,7 +129,7 @@ Beats: 4
 BPM: 100
 
 Groove:
-E-7 | E-7 | A7 | A7 [4x]
+|: E-7 | E-7 | A7 | A7 :|x4
 ---
 Title: 12-Bar Minor Blues
 Artist: Minor Blues Form
@@ -137,7 +137,7 @@ Beats: 4
 BPM: 90
 
 Chorus:
-C-7 | C-7 | C-7 | C-7 | F-7 | F-7 | C-7 | C-7 | Ab7 | G7 | C-7 | G7 [2x]
+|: C-7 | C-7 | C-7 | C-7 | F-7 | F-7 | C-7 | C-7 | Ab7 | G7 | C-7 | G7 :|x2
 ---
 Title: 12-Bar Major Blues
 Artist: Major Blues Form
@@ -145,7 +145,7 @@ Beats: 4
 BPM: 100
 
 Chorus:
-Bb7 | Eb7 | Bb7 | Bb7 | Eb7 | Eb7 | Bb7 | Bb7 | F7 | Eb7 | Bb7 | F7 [2x]
+|: Bb7 | Eb7 | Bb7 | Bb7 | Eb7 | Eb7 | Bb7 | Bb7 | F7 | Eb7 | Bb7 | F7 :|x2
 ---
 Title: Jazz ii-V-I
 Artist: Turnaround
@@ -153,7 +153,7 @@ Beats: 4
 BPM: 120
 
 Progression:
-D-7 | G7 | Cmaj7 | Cmaj7 [4x]
+|: D-7 | G7 | Cmaj7 | Cmaj7 :|x4
 ---
 Title: Jazz I-vi-ii-V
 Artist: Turnaround
@@ -161,7 +161,7 @@ Beats: 4
 BPM: 120
 
 Progression:
-Cmaj7 | A-7 | D-7 | G7 [4x]
+|: Cmaj7 | A-7 | D-7 | G7 :|x4
 ---
 Title: Gospel Progression
 Artist: bVII - IV - I
@@ -169,7 +169,7 @@ Beats: 4
 BPM: 80
 
 Progression:
-Bb | Bb | F | F | C | C [4x]
+|: Bb | Bb | F | F | C | C :|x4
 ---
 Title: Rhythm Changes (A Section)
 Artist: I-VI-ii-V Variant
@@ -177,7 +177,7 @@ Beats: 4
 BPM: 140
 
 A Section:
-Bb6 | G7 | C-7 | F7 | Bb6 | G7 | C-7 | F7 [2x]
+|: Bb6 | G7 | C-7 | F7 | Bb6 | G7 | C-7 | F7 :|x2
 ---
 Title: Pop/Rock Progression
 Artist: I - V - vi - IV
@@ -185,7 +185,7 @@ Beats: 4
 BPM: 100
 
 Progression:
-C | G | A- | F [4x]
+|: C | G | A- | F :|x4
 ---
 Title: Cuban Son
 Artist: i-V7
