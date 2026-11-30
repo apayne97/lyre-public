@@ -9,6 +9,7 @@ Notes: Playback features (not in the chart, try them here):
   Transpose: the key menu beside the title shifts the whole chart.
   Play / Stop: the bar above the chart plays the progression; the same button stops it.
   Notation blocks (Ode to Joy, Auto Chords, Key signature) have their own Play/Stop.
+  Bar numbers: every bar of a notation block has a small number above it (repeats count once). Click one to start Play from that bar (marked with a flag; click again to clear); while playing, the sounding bar's number lights up.
   Key signature from a scale: "-[Key] E byzantine" or "-[Key] D dorian" draws the accidentals of that scale (G# and D# for E byzantine; none for D dorian) instead of a circle-of-fifths key; "-[Key] Ab" and "-[Key] Cm" still work, and transposing re-spells it for the new tonic.
   Repeat signs in a notation block: |: ... :| repeats those bars (:|x3 = 3 plays in all) — see Repeat Signs below. Notes are listed once per written bar; Play expands the repeat.
   "+ chords" / "only" on a notation block plays the notes with or without its chords.

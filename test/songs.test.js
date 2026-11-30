@@ -12,7 +12,7 @@ const sigText = sig => {
 const {
   parseSongText, parseMelodyVoiceLine, parsePercussionVoiceLine,
   parseKeySignature, abbreviateSectionName, resolveStructureEntry, occurrenceIndexForTag, structureOccurrences, sectionAbbreviationWarnings,
-  expandNotationRepeats,
+  expandNotationRepeats, notationBarCount, notationPlayedBars, notationPlayPlan,
   SONG_TEXTS, setNotesInRawText, parseSongHeaderTitleArtist, looksMarkdownMangled,
 } = loadLyre();
 
@@ -777,4 +777,50 @@ test("driveNameNotice: only for a non-canonical name", () => {
   assert.equal(driveNameNotice({ name: "songs-data.txt" }), null);
   assert.equal(driveNameNotice(null), null);
   assert.match(driveNameNotice({ name: "songs-data.md" }), /songs-data\.md/);
+});
+
+// ---- Bar numbers and play-from-bar ----
+const barBlock = body => blockOf(body).notationBlocks[0];
+const REPEAT_BARS = "-[Notes] C4@1 | D4@1 | |: E4@1 | F4@1 :|x3 | G4@1";
+
+test("bars are counted as written; a repeated stretch counts once", () => {
+  assert.equal(notationBarCount(barBlock(REPEAT_BARS), 4), 5);
+  assert.equal(notationBarCount(barBlock("-[Notes] C4@1 | D4@1"), 4), 2);
+});
+
+test("played bars map back to the written bar number", () => {
+  assert.deepEqual(plain(notationPlayedBars(barBlock(REPEAT_BARS), 4)), [1, 2, 3, 4, 3, 4, 3, 4, 5]);
+  assert.deepEqual(plain(notationPlayedBars(barBlock("-[Notes] C4@1 | D4@1"), 4)), [1, 2]);
+});
+
+test("played bar count matches the expanded endPos", () => {
+  const block = barBlock(REPEAT_BARS);
+  assert.equal(notationPlayedBars(block, 4).length * 16, expandNotationRepeats(block, 4).endPos);
+});
+
+test("play plan: no start bar plays from the top; offset is that bar's first pass", () => {
+  const block = barBlock(REPEAT_BARS);
+  assert.equal(notationPlayPlan(block, 4, null).offset, 0);
+  assert.equal(notationPlayPlan(block, 4, 99).offset, 0, "out of range starts at the top");
+  assert.equal(notationPlayPlan(block, 4, 2).offset, 16);
+  assert.equal(notationPlayPlan(block, 4, 5).offset, 8 * 16, "after the repeat: past all 3 passes");
+});
+
+test("starting inside a repeat plays that bar, then the repeat's later passes normally", () => {
+  const plan = notationPlayPlan(barBlock(REPEAT_BARS), 4, 4);
+  assert.equal(plan.offset, 3 * 16, "bar 4's first pass");
+  assert.deepEqual(plain(plan.bars.map(b => b.bar)), [4, 3, 4, 3, 4, 5]);
+  assert.deepEqual(plain(plan.bars.map(b => b.at)), [0, 16, 32, 48, 64, 80], "relative to the start");
+});
+
+test("events kept from the start bar are the expanded music cut at the offset", () => {
+  const block = barBlock(REPEAT_BARS);
+  const plan = notationPlayPlan(block, 4, 4);
+  const kept = expandNotationRepeats(block, 4).voices[0].filter(e => e.pitches && e.pos >= plan.offset).map(e => e.pos - plan.offset);
+  assert.deepEqual(plain(kept), [0, 16, 32, 48, 64, 80], "F, E F, E F, G");
+});
+
+test("two voices share one bar count (numbers drawn once per block)", () => {
+  const block = barBlock("-[Notes] C4@1 | D4@1\n-[Notes] C3@1 | D3@1");
+  assert.equal(notationBarCount(block, 4), 2);
 });

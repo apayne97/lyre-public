@@ -1359,6 +1359,52 @@ svg {
 .notation-block svg {
   display: block;
 }
+/* Bar numbers above each written bar (views.js drawBarNumbers). Light-palette
+   variables only, so they follow the notation block's always-light look
+   (ADR 0013). Click sets/clears the block's start point; .playing lights the
+   bar currently sounding. */
+.notation-block .bar-num {
+  cursor: pointer;
+  outline: none;
+}
+.notation-block .bar-num rect {
+  fill: transparent;
+  stroke: transparent;
+  stroke-width: 2;
+}
+.notation-block .bar-num text {
+  fill: var(--ink-faint);
+  font-weight: 600;
+}
+.notation-block .bar-num-flag {
+  fill: var(--ink);
+  display: none;
+}
+.notation-block .bar-num .bar-num-hit {
+  stroke: none;
+}
+.notation-block .bar-num:hover rect:not(.bar-num-hit) {
+  fill: var(--bg-hover);
+}
+.notation-block .bar-num.start rect:not(.bar-num-hit) {
+  stroke: var(--ink);
+}
+.notation-block .bar-num.start .bar-num-flag {
+  display: inline;
+}
+.notation-block .bar-num.playing rect:not(.bar-num-hit) {
+  fill: var(--ink);
+}
+.notation-block .bar-num.playing text {
+  fill: var(--paper);
+}
+.notation-block .bar-num.playing .bar-num-flag {
+  fill: var(--paper);
+}
+.notation-block .bar-num:focus-visible rect:not(.bar-num-hit) {
+  stroke: var(--ink);
+  stroke-dasharray: 4 2;
+}
 .interval-toggles {
   display: flex;
   gap: 8px;
