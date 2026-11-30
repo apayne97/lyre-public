@@ -508,27 +508,27 @@ function splitPinnedBarSegment(text) {
 // narrow screens, instead of all the chords wrapping as one block and all
 // the lyrics as a separate one.
 //
-// A line containing "|" is split on it first (splitLyricSegments, songs.js),
-// each segment one bar's own words, positioned by its own
-// "@<beat>[.<16th>]" pins (see splitPinnedBarSegment above). Segment i is
-// bar i+1; one extra segment out front, past the row's own bar count, is a
-// pickup hung left of bar 1 — "hello | world" on a single-bar row puts
-// "world" on beat 1 and "hello" hanging left of it. More than one extra
-// leading segment is folded into that same single pickup phrase. A bar
-// with no segment of its own just gets no lyrics.
+// A line containing "|" is split on it first (splitLyricSegments, songs.js).
+// ADR 0023: the words before the first "|" are the pickup phrase (none when
+// the line starts with "|"); the segments after it are bars 1, 2, 3, ...,
+// each one bar's own words, positioned by its own "@<beat>[.<16th>]" pins
+// (see splitPinnedBarSegment above). Segments past the row's bar count are
+// ignored (songs.js warns). A bar with no segment of its own just gets no
+// lyrics. The pickup is not drawn in this row's bars: renderLeadsheet hangs
+// it at the end of the bar played just before (or in the section's gutter).
 //
 // A line with no "|" has no positional info (a pin there is a parse
 // error, ADR 0018), so its words are split evenly by count across the
 // row's bars — the same "evenly spaced by count" fallback the chord parser
 // itself uses for an unpinned bar.
+// Returns { bars: [fragments per bar], pickup: "text" } (pickup "" when none).
 function splitLyricByBar(text, numBars) {
   if (text.includes("|")) {
-    const segments = splitLyricSegments(text);
-    const pickupCount = Math.max(0, segments.length - numBars);
-    const placements = Array.from({ length: numBars }, (_, i) => splitPinnedBarSegment(segments[pickupCount + i] || ""));
-    const pickupText = segments.slice(0, pickupCount).join(" ").replace(/@\d+(?:\.\d+)*/g, "").trim();
-    if (pickupText) placements[0].unshift({ text: pickupText, beatNum: 1, sixteenth: 1, isPickup: true });
-    return placements;
+    const shape = lyricLineShape(text);
+    return {
+      bars: Array.from({ length: numBars }, (_, i) => splitPinnedBarSegment(shape.bars[i] || "")),
+      pickup: shape.pickup.replace(/@\d+(?:\.\d+)*/g, "").trim(),
+    };
   }
 
   const placements = Array.from({ length: numBars }, () => []);
@@ -537,9 +537,9 @@ function splitLyricByBar(text, numBars) {
     placements[Math.min(numBars - 1, Math.floor((i * numBars) / words.length))].push(word);
   });
   // Merge each bar's words back into one fragment, all landing on beat 1.
-  return placements.map(ws => ws.length
+  return { bars: placements.map(ws => ws.length
     ? [{ text: ws.join(" "), beatNum: 1, sixteenth: 1, isPickup: false }]
-    : []);
+    : []), pickup: "" };
 }
 
 // One bar's caption for one lyric line — positioned with the exact same
@@ -561,24 +561,65 @@ function buildBarCaptionEl(fragments, beatsPerMeasure) {
     if (beatNum > beatsPerMeasure) { beatNum = beatsPerMeasure; sixteenth = 4; }
     const pct = ((beatNum - 1) + (sixteenth - 1) / 4) / beatsPerMeasure * 100;
     span.textContent = f.text;
-    if (f.isPickup) {
-      // Anchored at its own beat position, then shifted left by its own
-      // rendered width via translateX — so it ends exactly there and
-      // hangs left of the bar (and, since bar 1 is always first in the
-      // row, left of the row itself), like a written-out pickup note.
-      span.className = "lyric-lead lyric-lead-pickup";
-      span.style.left = `calc(${pct}% + 5px)`;
-    } else {
-      span.className = "lyric-pin";
-      span.style.left = `calc(${pct}% + 10px)`;
-      // Read by fitAllLyrics (ADR 0018).
-      span.dataset.left = span.style.left;
-      span.dataset.pct = pct;
-      if (beatNum === beatsPerMeasure) span.dataset.lastBeat = "1";
-    }
+    span.className = "lyric-pin";
+    span.style.left = `calc(${pct}% + 10px)`;
+    // Read by fitAllLyrics (ADR 0018).
+    span.dataset.left = span.style.left;
+    span.dataset.pct = pct;
+    if (beatNum === beatsPerMeasure) span.dataset.lastBeat = "1";
     el.appendChild(span);
   });
   return el;
+}
+
+// ADR 0023: a lyric line's pickup phrase, sung in the bar played just before
+// the line's first bar. Drawn as the last word of that bar's caption: x past
+// the bar's end with the last-beat flag, so the ADR 0018 fit rule
+// right-aligns it at the barline and shrinks the bar's other words if needed.
+function addHungPickup(cap, text) {
+  cap.classList.add("bar-caption-pinned");
+  const span = document.createElement("span");
+  span.textContent = text;
+  span.className = "lyric-pin lyric-pickup";
+  span.style.left = "calc(100% + 10px)";
+  span.dataset.left = span.style.left;
+  span.dataset.pct = 100;
+  span.dataset.lastBeat = "1";
+  cap.appendChild(span);
+}
+
+// ADR 0023: a pickup with no earlier bar (the section's first lyric line)
+// goes in the gutter, an empty space left of the row's first bar.
+function addGutterPickup(cap, text) {
+  const span = document.createElement("span");
+  span.textContent = text;
+  span.className = "lyric-gutter-pickup";
+  cap.appendChild(span);
+}
+
+// ADR 0023: sizes each gutter section's left gutter to its widest gutter
+// pickup (shrunk by the 0.6 fit rule when that is more than a third of the
+// page), the same on every row of the section, with room for the V1/V2 label
+// beside it. Sections with no gutter pickup are untouched.
+function fitGutters() {
+  const container = document.getElementById("leadsheet");
+  const base = parseFloat(container.style.paddingLeft) || 0;
+  container.querySelectorAll(".leadsheet-section[data-gutter]").forEach(sec => {
+    const rows = sec.querySelector(".leadsheet-rows");
+    const spans = [...sec.querySelectorAll(".lyric-gutter-pickup")].filter(sp => sp.offsetParent !== null);
+    rows.style.marginLeft = "";
+    spans.forEach(sp => { sp.style.fontSize = ""; });
+    if (!spans.length) return;
+    const widths = spans.map(sp => sp.offsetWidth);
+    const G = Math.min(Math.max(...widths), Math.floor(container.clientWidth / 3));
+    spans.forEach((sp, i) => {
+      const scale = Math.max(LYRIC_MIN_SCALE, Math.min(1, G * LYRIC_FIT_SLACK / widths[i]));
+      if (scale < 1) sp.style.fontSize = `${scale}em`;
+    });
+    sec.style.setProperty("--gutter-w", `${G}px`);
+    const hasLabel = sec.classList.contains("lyrics-all-variants") && !!sec.querySelector("[data-lyric-variant-first]");
+    rows.style.marginLeft = `${Math.max(0, G + 8 + (hasLabel ? 30 : 0) - base)}px`;
+  });
 }
 
 // ADR 0018: lays out every visible pinned caption so words stay on their
@@ -587,6 +628,7 @@ function buildBarCaptionEl(fragments, beatsPerMeasure) {
 // full size first, then applies, so it can run again after any layout or
 // size change (render, resize, lyric size, a variant becoming visible).
 function fitAllLyrics() {
+  fitGutters();
   const caps = [...document.querySelectorAll("#leadsheet .bar-caption-pinned")].filter(c => c.offsetParent !== null);
   const jobs = caps.map(cap => {
     const spans = [...cap.querySelectorAll(".lyric-pin")];
@@ -688,7 +730,7 @@ function renderLeadsheet(song) {
   const showLyrics = document.getElementById("showLyrics").checked;
   const wrapBars = getWrapBars();
   // Room for a pickup (anacrusis) — a word or chord that lands before beat
-  // 1 of a row's first bar (see .lyric-lead-pickup / isPickup below) hangs
+  // 1 of a row's first bar (see addGutterPickup / addHungPickup below) hangs
   // off to the LEFT of that bar, so without a reserved gutter here it just
   // gets clipped by the page edge. A quarter of a normal bar's width is
   // enough for the short lead-in words/chords this is actually for.
@@ -775,6 +817,7 @@ function renderLeadsheet(song) {
     // at the very first row it appears in (see isFirstOccurrence below).
     const shownVariants = new Set();
 
+    const drawnRows = [];
     section.rows.forEach((row, rowIdxInSection) => {
       const rowEl = document.createElement("div");
       rowEl.className = "leadsheet-row";
@@ -785,7 +828,7 @@ function renderLeadsheet(song) {
       const perLineByBar = showLyrics
         ? row.lyrics
             .filter(keepLine)
-            .map(l => ({ variant: l.variant, byBar: splitLyricByBar(l.text, numBars) }))
+            .map(l => ({ variant: l.variant, ...(() => { const sp = splitLyricByBar(l.text, numBars); return { byBar: sp.bars, pickup: sp.pickup }; })() }))
         : [];
 
       row.measures.forEach((measure, barIdx) => {
@@ -824,6 +867,26 @@ function renderLeadsheet(song) {
       const globalIdx = rowStart.get(section) + rowIdxInSection;
       leadsheetRowChordEls[globalIdx].push([...rowEl.querySelectorAll(".chord-event")]);
       leadsheetRowBarEls[globalIdx].push([...rowEl.querySelectorAll(".measure")]);
+      drawnRows.push({ rowEl, lines: perLineByBar });
+    });
+
+    // ADR 0023: hang each line's pickup at the end of the previous row's last
+    // bar (the line of the same verse tag), or in the gutter when there is none.
+    drawnRows.forEach((dr, r) => {
+      dr.lines.forEach((line, k) => {
+        if (!line.pickup) return;
+        const caps = (rowEl) => { const units = rowEl.querySelectorAll(".bar-unit"); return [...units[units.length - 1].querySelectorAll(".bar-caption")]; };
+        let target = null;
+        if (r > 0) {
+          const prev = drawnRows[r - 1];
+          for (let j = prev.lines.length - 1; j >= 0; j--) if (prev.lines[j].variant === line.variant) { target = caps(prev.rowEl)[j]; break; }
+        }
+        if (target) addHungPickup(target, line.pickup);
+        else {
+          sectionEl.dataset.gutter = "1";
+          addGutterPickup(dr.rowEl.querySelector(".bar-unit").querySelectorAll(".bar-caption")[k], line.pickup);
+        }
+      });
     });
   };
 

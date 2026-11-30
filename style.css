@@ -789,7 +789,7 @@ select optgroup {
    - [data-lyric-variant-first]: only the very first row/bar in the
      section where that variant appears at all — a small "V1"/"V2" label
      hanging in the row's own reserved left gutter (same mechanism
-     .lyric-lead-pickup already hangs pickup words in). */
+     the gutter pickup hangs in). */
 .lyrics-all-variants .lyric-variant-divider {
   border-top: 1px dashed var(--border);
   padding-top: 3px;
@@ -805,13 +805,18 @@ select optgroup {
   font-weight: 700;
   color: var(--ocean-deep);
 }
-.lyric-lead {
+/* ADR 0023: a pickup with no earlier bar hangs in the section's gutter,
+   right-aligned against the first bar (fitGutters sizes the gutter). */
+.lyric-gutter-pickup {
   position: absolute;
   top: 0;
+  right: 100%;
+  margin-right: 6px;
   white-space: nowrap;
 }
-.lyric-lead-pickup {
-  transform: translateX(-100%);
+/* In a gutter section the V1/V2 label sits left of the pickup, not over it. */
+.leadsheet-section[data-gutter] .bar-caption[data-lyric-variant-first]::before {
+  margin-right: calc(var(--gutter-w, 0px) + 14px);
 }
 .lyric-pin {
   position: absolute;

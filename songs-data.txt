@@ -54,10 +54,10 @@ Cmaj7 | Am7 | Dm7 | G7
 Pins:
 Cmaj7 | Am7 | Dm7 | G7
 > hey | first bar | second bar@3 | on@1 the@2 beat@3 now@4 | late in the bar wonderfully@4
-> a very crowded bar of small words | short | tail words@3 | end@4
+> | a very crowded bar of small words | short | tail words@3 | end@4
 
 Cmaj7 | Am7
-> and then | words land off@3.3 the beat
+> | and then | words land off@3.3 the beat
 
 Bridge:
 Fmaj7 | G7
@@ -105,8 +105,8 @@ Chart grammar in a block (-[Chords] reads like a chart):
 Lyrics in a block (">" lines fill the chart rows):
 -[Chords] C Am | F || G | C
 -[Notes] C4@1 | A3@1 | F3@1 | G3@1 | C4@1
-> a lyric line | with a pin@3.1 || a second row
-> (V2) second verse | words || more words
+> | a lyric line | with a pin@3.1 || a second row
+> (V2) | second verse | words || more words
 
 ---
 Title: Tutorial 4: Rhythm and playback

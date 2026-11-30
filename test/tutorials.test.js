@@ -41,11 +41,9 @@ const noteLines = sec => sec.lines.filter(l => /^-\[Notes\]/.test(l));
 const anyLine = (pick, re) => sec => pick(sec).some(l => re.test(l));
 // a ">" line under a "-[Chords]" line is a block lyric
 const blockLyric = sec => isNotation(sec) && sec.lines.some(l => /^>/.test(l)) && sec.lines.some(l => /^-\[Chords\]/.test(l));
-const segs = l => l.replace(/^>\s*(\(\w+\)\s*)?/, "").split("|").length;
-const pickup = sec => {
-  const chords = chartLines(sec)[0], lyric = lyricLines(sec)[0];
-  return !!chords && !!lyric && segs(lyric) > chords.split("|").length;
-};
+// ADR 0023: a bar-split line that starts with words (after any tag) has a pickup
+const lyricBody = l => l.replace(/^>\s*(\(\w+\)\s*)?/, "");
+const pickup = sec => lyricLines(sec).some(l => lyricBody(l).includes("|") && !/^\|/.test(lyricBody(l)));
 const crowded = sec => lyricLines(sec).some(l => l.replace(/^>\s*/, "").split("|").some(s => s.trim().split(/\s+/).length >= 8));
 
 // feature -> [owner, detector over one section]. Section detectors only see the body.
@@ -60,7 +58,8 @@ const SECTION_FEATURES = {
   "lyrics: | bar splits": [T2, anyLine(lyricLines, /\|/)],
   "lyrics: word@beat pins": [T2, anyLine(lyricLines, /\w@\d/)],
   "lyrics: @beat.16th pins": [T2, anyLine(lyricLines, /@\d\.\d/)],
-  "lyrics: pickup segment": [T2, pickup],
+  "lyrics: pickup (words before the first |)": [T2, pickup],
+  "lyrics: leading | means no pickup": [T2, anyLine(lyricLines, /^>\s*(\(\w+\)\s*)?\|/)],
   "lyrics: last-beat pin": [T2, anyLine(lyricLines, /@4\s*(\||$)/)],
   "lyrics: shrink to fit (crowded bar)": [T2, crowded],
   "lyrics: (B1)/(B2) verse tags": [T2, anyLine(lyricLines, /^>\s*\(\w+\)/)],

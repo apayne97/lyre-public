@@ -86,14 +86,16 @@
 // a chord's own pin uses (see parseBarTokens above): "@1" is on the beat,
 // and the optional 16th is 1 for on the beat, 2 = "e", 3 = "&", 4 = "a":
 //   Cmaj7 | A-7 | D-7 | G7
-//   > hello world@1 | how are you@3.3 | this goes with D-7 | and this with G7
+//   > | hello world@1 | how are you@3.3 | this goes with D-7 | and this with G7
 // A segment with no pin just flows from beat 1 of its own bar. A pin in a
 // line with no "|" (the old "@<bar>.<beat>" form) is a parse error that
 // gives the converted line (ADR 0018).
-// Segments line up with the row's bars from the first: one extra
-// "|"-segment out front is a pickup (anacrusis) hung left of bar 1 —
-// "> hello | world" on a single-bar row puts "world" on beat 1. A trailing
-// "|" is ignored, so a one-bar row with pins is "> word@3 more |".
+// A line that has "|" says whether it has a pickup by how it starts (ADR
+// 0023): the words before the first "|" are the pickup (sung in the bar
+// played just before; in the section's gutter if there is none), a leading
+// "|" means no pickup, and the segments after it are bar 1, bar 2, ... "> hello | world"
+// on a single-bar row hangs "hello" before bar 1 and puts "world" on beat 1.
+// A trailing "|" is ignored, so a one-bar row with pins is "> | word@3 more".
 // Words never overprint: a bar's crowded text shrinks (down to 60%), and a
 // word pinned in a bar's last beat that would run past the barline is
 // right-aligned to end at it (see fitLyricFragments).
@@ -273,6 +275,14 @@ function splitLyricSegments(text) {
   return segs;
 }
 
+// ADR 0023: a bar-split lyric line starts with the pickup (the words before
+// the first "|", empty when the line starts with "|") and the bar segments
+// follow it: bar 1, bar 2, ...
+function lyricLineShape(text) {
+  const segs = splitLyricSegments(text);
+  return { pickup: segs[0], bars: segs.slice(1) };
+}
+
 // The old unsplit "@bar.beat[.16th]" line rewritten as a bar-split one, or
 // null when its pins don't read as bar.beat. Words between pins go with the
 // pin before them; text before the first pin is bar 1's, except before a
@@ -294,7 +304,7 @@ function convertOldLyricPins(text, numBars) {
   });
   const segs = bars.map(b => b.join(" "));
   while (segs.length > 1 && segs[segs.length - 1] === "") segs.pop();
-  return (pickup ? [lead, ...segs] : segs).join(" | ").replace(/\|  \|/g, "| |").replace(/\|  \|/g, "| |");
+  return (pickup ? [lead, ...segs] : ["", ...segs]).join(" | ").trim().replace(/\|  \|/g, "| |").replace(/\|  \|/g, "| |");
 }
 
 // Checks one lyric line (variant tag already removed) against the row's bar
@@ -304,14 +314,14 @@ function checkLyricLine(text, numBars, beatsPerMeasure, where, errors, warnings)
   if (!text.includes("|")) {
     if (!LYRIC_ANY_PIN_RE.test(text)) return;
     const conv = convertOldLyricPins(text, numBars);
-    errors.push(`${where}: lyric line "${text}" has pins but no "|": split it into bars with "|" and write pins as word@beat (was word@bar.beat), e.g. "w1@3 w2 | w3@1".${conv ? ` Replace with: "${conv}".` : ""}`);
+    errors.push(`${where}: lyric line "${text}" has pins but no "|": split it into bars with "|" and write pins as word@beat (was word@bar.beat), e.g. "| w1@3 w2 | w3@1".${conv ? ` Replace with: "${conv}".` : ""}`);
     return;
   }
-  const segs = splitLyricSegments(text);
-  const pickupCount = Math.max(0, segs.length - numBars);
-  segs.forEach((seg, i) => {
+  const { pickup, bars } = lyricLineShape(text);
+  if (pickup && LYRIC_ANY_PIN_RE.test(pickup)) warnings.push(`${where}: pins in a pickup segment ("${pickup}") are ignored.`);
+  if (bars.length > numBars) warnings.push(`${where}: a ">" lyric line has ${bars.length} bar segments but its chord row has ${numBars} bar${numBars === 1 ? "" : "s"}; the extra segments are ignored.`);
+  bars.forEach((seg) => {
     if (!LYRIC_ANY_PIN_RE.test(seg)) return;
-    if (i < pickupCount) { warnings.push(`${where}: pins in a pickup segment ("${seg}") are ignored.`); return; }
     for (const m of seg.matchAll(/(\S+)@(\d+)\.(\d+)\.(\d+)/g)) {
       errors.push(`${where}: lyric pin "${m[0]}" has a measure number: in a bar-split line a pin is word@beat[.16th], bars come from "|" (write "${m[1]}@${m[3]}.${m[4]}" in the segment for bar ${m[2]}).`);
     }
