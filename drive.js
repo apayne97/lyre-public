@@ -1,7 +1,7 @@
 // Optional Google Drive-backed storage for Progressions, as an alternative
 // to the local devserver's /api/songs — meant for a public deployment with
 // no server of its own, where each visitor points the app at their OWN
-// Drive file instead of everyone sharing one server-side songs-data.md.
+// Drive file instead of everyone sharing one server-side songs-data.txt.
 // Uses the `drive.file` OAuth scope (deliberately narrow: the app can only
 // see files the user explicitly picked through the Google Picker below,
 // never their whole Drive) plus the Drive REST API directly — no backend
@@ -35,8 +35,8 @@ const DRIVE_APP_ID = "646803858670";
 // 2026-10-28. Plain text gets none of that treatment.
 const DRIVE_MIME = "text/plain";
 
-// Same block format as devserver.py's songs-data.md: chart texts joined by
-// a "\n---\n" separator, so a Drive file and a local songs-data.md are
+// Same block format as devserver.py's songs-data.txt: chart texts joined by
+// a "\n---\n" separator, so a Drive file and a local songs-data.txt are
 // interchangeable (you could literally upload one as the other).
 const DRIVE_SEP = "\n---\n";
 
@@ -204,7 +204,7 @@ async function createDriveFolder(name, parentId) {
 
 // For "start a brand new file" instead of picking an existing one —
 // creates it (empty, or pre-filled via `content` — used by the "upload a
-// local file" path so a chosen songs-data.md's real content lands in the
+// local file" path so a chosen songs-data.txt's real content lands in the
 // new Drive file directly, no separate save step) and returns {id, name}.
 // An app-created file needs no picker grant at all: drive.file scope
 // always covers files the app itself creates, unlike a pre-existing file

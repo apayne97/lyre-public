@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Dev server: disables caching (edits always show up on reload) and adds a
-tiny JSON API for saving custom chord progressions to songs-data.md, so
+tiny JSON API for saving custom chord progressions to songs-data.txt, so
 "Add your own" in the Progressions page persists across reloads/machines
 instead of living only in an in-page JS object. Saving is an upsert keyed
 on Title+Artist (case-insensitive) — re-saving the same song edits it in
@@ -12,7 +12,7 @@ import re
 import sys
 
 PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 8934
-DATA_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "songs-data.md")
+DATA_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "songs-data.txt")
 SEP = "\n---\n"
 
 

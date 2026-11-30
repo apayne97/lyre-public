@@ -283,6 +283,10 @@ function mxBarSegments(events, barLen, shift, warn) {
   return out;
 }
 
+// Bars per line when an imported voice is written out; later lines are
+// indented continuations of the first "-[Notes]" line.
+const MX_BARS_PER_LINE = 4;
+
 function musicXmlToNotation(root) {
   if (root.name === "score-timewise") return { error: "This is a timewise MusicXML file. Re-export it as partwise (MuseScore's default) and import that." };
   if (root.name !== "score-partwise") return { error: "This doesn't look like a MusicXML score." };
@@ -441,7 +445,10 @@ function musicXmlToNotation(root) {
         toks[toks.length - 1] += "-";
         return "(" + toks.join(" ") + ")";
       });
-      lines.push("-[Notes] " + bars.join(" | "));
+      // One indented continuation line per MX_BARS_PER_LINE bars (ADR 0010).
+      for (let i = 0; i < bars.length; i += MX_BARS_PER_LINE) {
+        lines.push((i === 0 ? "-[Notes] " : "  | ") + bars.slice(i, i + MX_BARS_PER_LINE).join(" | "));
+      }
     }
   } else {
     W.add("nonotes", "The first part has no notes, so there is no melody block");

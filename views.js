@@ -1526,41 +1526,40 @@ function halfSpacesForPitch(letter, octave) {
   return octave * 7 + LETTERS.indexOf(letter) - E4_STEP;
 }
 
-// Traditional key signature (see songs.js's "Key:" line / parseKeySignature
-// — `count` is +sharps/-flats). Octave per letter matches the real
-// traditional treble-clef flat-order zigzag (B4 E5 A4 D5 G4 C5 F4 — each
-// alternating up a 4th/down a 5th from the last); reused as-is for the
-// sharp order too rather than splitting the table, so G# in a 5+-sharp key
-// sits inside the staff (G4) rather than its own traditional above-staff
-// spot — a minor simplification for a rare case in lead-sheet keys.
+// Key signature (see songs.js's parseKeySignature): `sig.accidentals` maps a
+// letter to +1 (sharp) / -1 (flat). Each accidental sits on its letter's
+// traditional line or space (flats B4 E5 A4 D5 G4 C5 F4, sharps F5 C5 G5 D5 A4
+// E5 B4), drawn in the conventional order, flats before sharps in a mixed set.
+// A set from the circle of fifths therefore looks exactly like the usual
+// signature; a scale like E byzantine just shows its G# and D#.
 const FLAT_ORDER = ["B", "E", "A", "D", "G", "C", "F"];
 const SHARP_ORDER = ["F", "C", "G", "D", "A", "E", "B"];
-const KEY_SIG_OCTAVE = { B: 4, E: 5, A: 4, D: 5, G: 4, C: 5, F: 4 };
+const FLAT_OCTAVE = { B: 4, E: 5, A: 4, D: 5, G: 4, C: 5, F: 4 };
+const SHARP_OCTAVE = { F: 5, C: 5, G: 5, D: 5, A: 4, E: 5, B: 4 };
 const KEY_SIG_SPACING = 14;
 
-function keySignatureWidth(count) {
-  return count ? Math.abs(count) * KEY_SIG_SPACING + 10 : 0;
+function keySignatureWidth(sig) {
+  const n = sig && sig.accidentals ? Object.keys(sig.accidentals).length : 0;
+  return n ? n * KEY_SIG_SPACING + 10 : 0;
 }
 
 // The accidental (+1/0/-1) a key signature already implies for a LETTER
-// (any octave) — e.g. Cm (-3, i.e. B/E/A flatted) implies -1 for "B". Used
-// so a note matching its key signature doesn't redundantly show its own
-// accidental too, same as traditional notation.
-function keySignatureAccFor(letter, count) {
-  if (!count) return 0;
-  const order = count > 0 ? SHARP_ORDER : FLAT_ORDER;
-  const idx = order.indexOf(letter);
-  if (idx === -1 || idx >= Math.abs(count)) return 0;
-  return count > 0 ? 1 : -1;
+// (any octave) — e.g. Cm (B/E/A flatted) implies -1 for "B". Used so a note
+// matching its key signature doesn't redundantly show its own accidental
+// too, same as traditional notation.
+function keySignatureAccFor(letter, sig) {
+  return (sig && sig.accidentals && sig.accidentals[letter]) || 0;
 }
 
-function renderKeySignature(svg, x0, topY, count) {
-  if (!count) return;
-  const order = count > 0 ? SHARP_ORDER : FLAT_ORDER;
-  const symbol = count > 0 ? "♯" : "♭";
+function renderKeySignature(svg, x0, topY, sig) {
+  const acc = sig && sig.accidentals ? sig.accidentals : {};
+  const marks = [
+    ...FLAT_ORDER.filter(l => acc[l] < 0).map(l => ({ letter: l, symbol: "♭", octave: FLAT_OCTAVE[l] })),
+    ...SHARP_ORDER.filter(l => acc[l] > 0).map(l => ({ letter: l, symbol: "♯", octave: SHARP_OCTAVE[l] })),
+  ];
   let x = x0;
-  for (let i = 0; i < Math.abs(count); i++) {
-    const halfSpaces = halfSpacesForPitch(order[i], KEY_SIG_OCTAVE[order[i]]);
+  for (const { letter, symbol, octave } of marks) {
+    const halfSpaces = halfSpacesForPitch(letter, octave);
     const y = topY + 4 * STAFF_LINE_SPACING - halfSpaces * (STAFF_LINE_SPACING / 2);
     svg.appendChild(el("text", { x, y: y + 13, "text-anchor": "middle", "font-size": 42, fill: "var(--ink)" })).textContent = symbol;
     x += KEY_SIG_SPACING;
@@ -1718,6 +1717,30 @@ function barlineX(bp, sortedPositions, xMap, notesX0) {
   return (beforeX + afterX) / 2;
 }
 
+// Draws the barline at one bar boundary. `rep` = { opens, closes } from the
+// block's repeats (see songs.js buildRepeatSpans): a closing boundary is
+// dots + thin + thick, an opening one thick + thin + dots, both for ":|:".
+// `dotYs` are where the two dots go (the staff's 2nd/3rd spaces, or either
+// side of a percussion line); `times` > 2 adds a "×N" above the closing line.
+function drawBarline(svg, x, y1, y2, dotYs, labelY, isStart, rep) {
+  // Nudge a repeat barline off the stem/notehead of the note beside it (the
+  // plain barline sits at the midpoint between neighbouring notes; the dots
+  // need more room on the repeated side). A ":|:" keeps the midpoint.
+  if (rep.closes && !rep.opens) x += 9;
+  else if (rep.opens && !rep.closes) x -= isStart ? 28 : 9;
+  const line = (lx, w) => svg.appendChild(el("line", { x1: lx, y1, x2: lx, y2, stroke: "var(--ink)", "stroke-width": w }));
+  const dots = dx => dotYs.forEach(dy => svg.appendChild(el("circle", { cx: dx, cy: dy, r: 2.6, fill: "var(--ink)" })));
+  if (rep.closes) { dots(x - 13); line(x - 7, 1.5); line(x, 4); }
+  if (rep.opens) { line(x, 4); line(x + 7, 1.5); dots(x + 13); }
+  if (!rep.closes && !rep.opens) line(x, isStart ? 4 : 1.5);
+  if (rep.closes && rep.closes.times > 2) {
+    svg.appendChild(el("text", { x: x - 3, y: labelY, "text-anchor": "end", "font-size": 15, "font-style": "italic", fill: "var(--ink)" })).textContent = `×${rep.closes.times}`;
+  }
+}
+function repeatAtBoundary(repeats, i) {
+  return { opens: (repeats || []).some(r => r.from === i), closes: (repeats || []).find(r => r.to === i) };
+}
+
 // Shared staff/clef/key-signature/barline scaffolding for a block's
 // combined content — `noteVoices` (each rendered with its own rhythm, but
 // see stem-direction below) and `chordVoices` (pure chord-symbol voices,
@@ -1755,10 +1778,11 @@ function renderCombinedStaff(svg, noteVoices, chordVoices, beatsPerMeasure, cfg)
   }
 
   const staffBottom = cfg.topY + 4 * STAFF_LINE_SPACING;
-  for (const bp of barPositions) {
+  barPositions.forEach((bp, i) => {
     const bx = barlineX(bp, sortedPositions, xMap, cfg.notesX0);
-    svg.appendChild(el("line", { x1: bx, y1: cfg.topY, x2: bx, y2: staffBottom, stroke: "var(--ink)", "stroke-width": bp === 0 ? 4 : 1.5 }));
-  }
+    const dotYs = [cfg.topY + 1.5 * STAFF_LINE_SPACING, cfg.topY + 2.5 * STAFF_LINE_SPACING];
+    drawBarline(svg, bx, cfg.topY, staffBottom, dotYs, cfg.topY - 12, bp === 0, repeatAtBoundary(cfg.repeats, i));
+  });
 
   chordVoices.forEach(events => {
     events.forEach(ev => {
@@ -1822,7 +1846,7 @@ function renderCombinedStaff(svg, noteVoices, chordVoices, beatsPerMeasure, cfg)
         // signature already implies for this letter — a natural sign when
         // the signature flats/sharps it but this note isn't, the actual
         // symbol for anything else, nothing when they already match.
-        const impliedAcc = keySignatureAccFor(p.letter, cfg.keySignature || 0);
+        const impliedAcc = keySignatureAccFor(p.letter, cfg.keySignature);
         const symbol = p.acc === impliedAcc ? "" : (p.acc === 0 ? "♮" : accidentalSymbolFor(p.acc));
         if (symbol) {
           svg.appendChild(el("text", { x: x + p.dx - 20, y: p.y + 6, "text-anchor": "middle", "font-size": 26, fill: "var(--ink)" })).textContent = symbol;
@@ -1856,10 +1880,10 @@ function renderPercussionVoice(svg, events, beatsPerMeasure, cfg) {
   const x1 = Math.max(...xMap.values(), cfg.notesX0) + 40;
 
   svg.appendChild(el("line", { x1: cfg.x0, y1: cfg.topY, x2: x1, y2: cfg.topY, stroke: "var(--ink)", "stroke-width": 2 }));
-  for (const bp of barPositions) {
+  barPositions.forEach((bp, i) => {
     const bx = barlineX(bp, sortedPositions, xMap, cfg.notesX0);
-    svg.appendChild(el("line", { x1: bx, y1: cfg.topY - 16, x2: bx, y2: cfg.topY + 16, stroke: "var(--ink)", "stroke-width": bp === 0 ? 4 : 1.5 }));
-  }
+    drawBarline(svg, bx, cfg.topY - 16, cfg.topY + 16, [cfg.topY - 7, cfg.topY + 7], cfg.topY - 20, bp === 0, repeatAtBoundary(cfg.repeats, i));
+  });
 
   for (const ev of events) {
     const x = xMap.get(ev.pos);
@@ -1901,7 +1925,7 @@ function voiceHalfSpacesRange(events) {
 const CHORD_LABEL_FONT_SIZE = 20;
 const CHORD_LABEL_HEADROOM = 10 + Math.ceil(CHORD_LABEL_FONT_SIZE * 0.8);
 
-function buildNotationBlockEl(block, beatsPerMeasure, getBpm) {
+function buildNotationBlockEl(block, beatsPerMeasure, getBpm, wrapBars = 0) {
   const wrap = document.createElement("div");
   wrap.className = "notation-block";
 
@@ -1946,36 +1970,56 @@ function buildNotationBlockEl(block, beatsPerMeasure, getBpm) {
   const svg = el("svg", {});
   const topPad = 20;
   let maxX = 0, totalHeight;
+  // Wrap: each system of `wrapBars` bars is drawn one below the other (clef
+  // and key signature repeat per system); playback still uses block.voices.
+  const systems = splitVoicesIntoSystems(block.voices, beatsPerMeasure, wrapBars);
 
+  // Repeat signs follow their bars: each system gets the repeats re-based to
+  // its own first bar. A repeat opening at a system's first bar needs room
+  // before that system's first note.
+  const barsPerSystem = wrapBars > 0 ? wrapBars : Infinity;
+  const sysRepeats = si => repeatsForSystem(block.repeats, si * barsPerSystem, barsPerSystem);
+  const roomFor = reps => reps.some(r => r.from === 0) ? 30 : 0;
   if (block.percussion) {
-    block.voices.forEach((events, i) => {
-      const cfg = {
-        topY: topPad, x0: STAFF_LINES_X0, notesX0: STAFF_LINES_X0 + 20,
-        percussionOffset: block.voices.length === 1 ? 0 : (i === 0 ? -1 : 1),
-      };
-      maxX = Math.max(maxX, renderPercussionVoice(svg, events, beatsPerMeasure, cfg));
+    const sysHeight = topPad + 60;
+    systems.forEach((sysVoices, si) => {
+      const repeats = sysRepeats(si);
+      sysVoices.forEach((events, i) => {
+        if (!events.length) return;
+        const cfg = {
+          topY: si * sysHeight + topPad, x0: STAFF_LINES_X0, notesX0: STAFF_LINES_X0 + 20 + roomFor(repeats),
+          percussionOffset: sysVoices.length === 1 ? 0 : (i === 0 ? -1 : 1),
+          repeats,
+        };
+        maxX = Math.max(maxX, renderPercussionVoice(svg, events, beatsPerMeasure, cfg));
+      });
     });
-    totalHeight = topPad + 60;
+    totalHeight = systems.length * sysHeight;
   } else {
     // A voice that's ENTIRELY chord symbols is a chord label row, not
     // spelled out onto its own staff; every other voice (even if it also
     // has some chord symbols mixed in — see renderCombinedStaff) shares
     // ONE staff together, real multi-voice notation instead of one staff
     // per voice — see the "combine into a single staff" discussion.
-    const chordVoices = block.voices.filter(events => events.every(ev => ev.chordSymbol));
-    const noteVoices = block.voices.filter(events => !events.every(ev => ev.chordSymbol));
-    const range = voiceHalfSpacesRange(noteVoices.flat());
+    const isChordVoice = events => events.every(ev => ev.chordSymbol);
+    const range = voiceHalfSpacesRange(block.voices.filter(e => !isChordVoice(e)).flat());
     // Chord labels sit above the staff whether they come from an all-chord
     // voice or are mixed into a melodic one, so check every event.
     const hasLabels = block.voices.some(events => events.some(ev => ev.chordSymbol));
-    const topY = topPad + Math.max(0, range.max - 8) * (STAFF_LINE_SPACING / 2) + (hasLabels ? CHORD_LABEL_HEADROOM : 0);
+    const topOffset = topPad + Math.max(0, range.max - 8) * (STAFF_LINE_SPACING / 2) + (hasLabels ? CHORD_LABEL_HEADROOM : 0);
     const keySigWidth = keySignatureWidth(block.keySignature);
-    const cfg = {
-      topY, x0: STAFF_LINES_X0, notesX0: STAFF_LINES_X0 + 85 + keySigWidth, drawClef: true,
-      keySignature: block.keySignature, keySigX0: STAFF_LINES_X0 + 85,
-    };
-    maxX = renderCombinedStaff(svg, noteVoices, chordVoices, beatsPerMeasure, cfg);
-    totalHeight = topY + 4 * STAFF_LINE_SPACING + Math.max(0, -range.min) * (STAFF_LINE_SPACING / 2) + 30;
+    const sysHeight = topOffset + 4 * STAFF_LINE_SPACING + Math.max(0, -range.min) * (STAFF_LINE_SPACING / 2) + 30;
+    systems.forEach((sysVoices, si) => {
+      const chordVoices = sysVoices.filter((events, i) => isChordVoice(block.voices[i]) && events.length);
+      const noteVoices = sysVoices.filter((events, i) => !isChordVoice(block.voices[i]) && events.length);
+      const repeats = sysRepeats(si);
+      const cfg = {
+        topY: si * sysHeight + topOffset, x0: STAFF_LINES_X0, notesX0: STAFF_LINES_X0 + 85 + keySigWidth + roomFor(repeats), drawClef: true,
+        keySignature: block.keySignature, keySigX0: STAFF_LINES_X0 + 85, repeats,
+      };
+      maxX = Math.max(maxX, renderCombinedStaff(svg, noteVoices, chordVoices, beatsPerMeasure, cfg));
+    });
+    totalHeight = systems.length * sysHeight;
   }
 
   svg.setAttribute("viewBox", `0 0 ${maxX} ${totalHeight}`);
@@ -2041,7 +2085,9 @@ function playNotationBlock(block, beatsPerMeasure, bpm, withChords = true, btn =
   const secPerUnit = (60 / bpm) / 4; // a beat (quarter) = 4 units
   const startTime = ctx.currentTime + 0.05;
   const before = new Set(activeOscillators);
-  block.voices.forEach(events => {
+  // Repeat signs are expanded here only — the staff draws the block as written.
+  const played = expandNotationRepeats(block, beatsPerMeasure);
+  played.voices.forEach(events => {
     events.forEach(ev => {
       if (ev.chordSymbol && !withChords) return;
       if (ev.hit) { playClaveHit(ctx, startTime + ev.pos * secPerUnit, 0.2); return; }
@@ -2060,8 +2106,7 @@ function playNotationBlock(block, beatsPerMeasure, bpm, withChords = true, btn =
     });
   });
 
-  const allEvents = block.voices.flat();
-  const endPos = Math.max(...allEvents.map(ev => ev.pos + ev.dur));
+  const endPos = played.endPos;
   // Same click/toggle as the main chord-chart playback (see playProgression)
   // — reuses playClick and the #metronome checkbox rather than its own.
   if (document.getElementById("metronome").checked) {
@@ -2082,7 +2127,7 @@ function playNotationBlock(block, beatsPerMeasure, bpm, withChords = true, btn =
 
 // Renders every notation block in `container` (a flex row — see style.css),
 // or hides it entirely when the song has none.
-function renderNotationBlocks(container, notationBlocks, beatsPerMeasure, getBpm) {
+function renderNotationBlocks(container, notationBlocks, beatsPerMeasure, getBpm, wrapBars = 0) {
   stopNotationPlayback(); // its button is about to be replaced
   container.innerHTML = "";
   if (!notationBlocks || notationBlocks.length === 0) {
@@ -2090,7 +2135,7 @@ function renderNotationBlocks(container, notationBlocks, beatsPerMeasure, getBpm
     return;
   }
   container.classList.remove("hidden");
-  notationBlocks.forEach(block => container.appendChild(buildNotationBlockEl(block, beatsPerMeasure, getBpm)));
+  notationBlocks.forEach(block => container.appendChild(buildNotationBlockEl(block, beatsPerMeasure, getBpm, wrapBars)));
 }
 
 // A standalone lyrics block (see parseSongSections' "every line starts

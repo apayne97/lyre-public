@@ -1,6 +1,6 @@
 # 0007: Which song set is active and how it is connected live in one source chip + popover, apart from the song picker and the editor
 
-- **Status:** proposed
+- **Status:** accepted
 - **Date:** 2026-11-29
 - **Supersedes:** (none)
 - **Review by:** (optional)

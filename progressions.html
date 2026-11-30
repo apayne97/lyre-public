@@ -155,6 +155,7 @@ F | G | Em7 | A7"></textarea>
         <div class="song-btn-row">
           <button type="button" id="mxImportInsertBtn">Add to editor</button>
           <button type="button" id="mxImportCopyBtn">Copy</button>
+          <button type="button" id="mxImportCloseBtn" title="Close" aria-label="Close import panel">× Close</button>
         </div>
       </div>
       <div id="songError" class="song-error hidden"></div>
@@ -228,6 +229,16 @@ F | G | Em7 | A7"></textarea>
       <span class="tempo">
         <label for="lyricSize"><span id="lyricSizeLabel">17</span>px lyrics</label>
         <input type="range" id="lyricSize" min="10" max="32" step="1" value="17">
+      </span>
+      <span class="tempo" id="wrapControl">
+        <label for="wrapSel">Wrap</label>
+        <select id="wrapSel" title="Wrap long chord rows and notation into lines of N bars (viewer setting, not saved in the song)">
+          <option value="0">Off</option>
+          <option value="4">4 bars</option>
+          <option value="8">8 bars</option>
+          <option value="custom">Custom…</option>
+        </select>
+        <input type="number" id="wrapCustom" min="1" max="64" step="1" value="6" class="hidden" aria-label="Bars per line" style="width:4em">
       </span>
     </div>
     <div class="leadsheet" id="leadsheet"></div>
@@ -313,6 +324,21 @@ Structure: `;
   // above already exists in the DOM — no need to wait for DOMContentLoaded.
   document.getElementById("lyricSize").value = size;
   document.getElementById("lyricSizeLabel").textContent = size;
+})();
+
+// Wrap (bars per line, 0 = off) — a viewer setting like the lyric size, kept
+// in localStorage only; never written to the song text or any saved state.
+function getWrapBars() {
+  return parseWrapBars(document.getElementById("wrapSel").value === "custom"
+    ? document.getElementById("wrapCustom").value
+    : document.getElementById("wrapSel").value);
+}
+(() => {
+  let n = 0;
+  try { n = parseWrapBars(localStorage.getItem("lyre-wrap-bars")); } catch (e) {}
+  const sel = document.getElementById("wrapSel"), custom = document.getElementById("wrapCustom");
+  if (n === 4 || n === 8) sel.value = String(n);
+  else if (n > 0) { sel.value = "custom"; custom.value = n; custom.classList.remove("hidden"); }
 })();
 
 const INSTRUMENT_ICON = { piano: "\u{1F3B9}", guitar: "\u{1F3B8}", bass: "\u{1F3B5}" };
@@ -667,6 +693,7 @@ function renderLeadsheet(song) {
   // one to paste back into the header once you've found a width you like.
   const beatWidth = Number(document.getElementById("beatWidth").value);
   const showLyrics = document.getElementById("showLyrics").checked;
+  const wrapBars = getWrapBars();
   // Room for a pickup (anacrusis) — a word or chord that lands before beat
   // 1 of a row's first bar (see .lyric-lead-pickup / isPickup below) hangs
   // off to the LEFT of that bar, so without a reserved gutter here it just
@@ -780,6 +807,14 @@ function renderLeadsheet(song) {
         // a 3-beat bar in a mostly-4/4 tune renders at 3/4 the width of a
         // normal bar, a 6-beat bar at 6/4, etc.
         const measureWidth = fitMeasureWidth(Math.max(160, barBeats * beatWidth), availableBarWidth);
+        // Wrap setting: a zero-height full-width flex item forces the next
+        // bar onto a new line. The bars stay in the same row element, so
+        // playback order, loop sync and the lit-chord glow are untouched.
+        if (wrapBars > 0 && barIdx > 0 && barIdx % wrapBars === 0) {
+          const brk = document.createElement("div");
+          brk.className = "wrap-break";
+          rowEl.appendChild(brk);
+        }
         rowEl.appendChild(buildBarUnitEl(measure, barBeats, measureWidth, barPlacements));
       });
 
@@ -1538,7 +1573,7 @@ function flushNotesSave() {
 function render() {
   const song = SONGS[document.getElementById("song").value];
   // No songs loaded yet — the brief window before loadSavedSongs' fetch
-  // (local /api/songs, or the static songs-data.md fallback) resolves,
+  // (local /api/songs, or the static songs-data.txt fallback) resolves,
   // now that there's no synchronous JS built-in to show meanwhile. init()
   // re-renders once it does.
   if (!song) return;
@@ -1675,6 +1710,7 @@ function renderNotationBlocksFor(shownSong) {
   renderNotationBlocks(
     document.getElementById("notationBlocksRow"), shownSong.notationBlocks, shownSong.beatsPerMeasure,
     () => Number(document.getElementById("bpm").value) || 100,
+    getWrapBars(),
   );
 }
 
@@ -1737,7 +1773,6 @@ function openSongLoadErrorInEditor(id) {
   errorEl.classList.remove("hidden");
   fixingLoadErrorId = id;
   textarea.scrollIntoView({ behavior: "smooth", block: "center" });
-  textarea.focus();
 }
 
 // Deletes a failed-to-parse saved entry directly from storage by
@@ -1755,7 +1790,7 @@ async function deleteSongLoadError(id) {
   if (!entry) return false;
   const deleteTarget = localFileHandle
     ? `your local file "${localFileName}"`
-    : driveFileId ? `your Google Drive file "${driveFileName || driveFileId}"` : "songs-data.md";
+    : driveFileId ? `your Google Drive file "${driveFileName || driveFileId}"` : "songs-data.txt";
   const label = entry.title && entry.title !== "Untitled" ? entry.title : "this entry";
   if (!confirm(`Delete "${label}"? This removes it from ${deleteTarget} too.`)) return false;
   try {
@@ -1793,7 +1828,7 @@ async function deleteSongLoadError(id) {
 // a connected local file (File System Access API — Chromium desktop only,
 // see localfile.js); a connected Drive file; devserver.py's /api/songs
 // (local dev, edoras); and, when none of those apply (a static host like
-// GitHub Pages with no server at all), a plain fetch of songs-data.md
+// GitHub Pages with no server at all), a plain fetch of songs-data.txt
 // itself as an ordinary static asset — same file, same "\n---\n"-
 // separated block format, just read directly instead of through an API.
 // A saved entry with the same Title+Artist as an earlier one (e.g.
@@ -1815,7 +1850,7 @@ async function loadSavedSongs(songSel) {
       if (res.ok) {
         texts = await res.json();
       } else {
-        const staticRes = await fetch("songs-data.md");
+        const staticRes = await fetch("songs-data.txt");
         texts = staticRes.ok ? splitDriveBlocks(await staticRes.text()) : [];
       }
       updateStorageStatusUI();
@@ -1932,15 +1967,15 @@ function sourceFileName() {
   const src = activeSource();
   if (src === "drive") return driveFileName || driveFileId;
   if (src === "local") return localFileName || "local file";
-  return "songs-data.md";
+  return "songs-data.txt";
 }
-// What Save/Delete write to, in words ("this server's songs-data.md" etc.).
+// What Save/Delete write to, in words ("this server's songs-data.txt" etc.).
 function saveTargetText() {
   const src = activeSource();
   if (src === "drive") return `Google Drive \u00b7 ${sourceFileName()}`;
   if (src === "local") return `local file \u00b7 ${sourceFileName()}`;
   if (localApiAvailable === false) return null; // static host: nowhere to save
-  return "this server's songs-data.md";
+  return "this server's songs-data.txt";
 }
 
 // Set once the first loadSavedSongs() call has finished, so the title shows
@@ -1968,10 +2003,10 @@ function updateStorageStatusUI() {
 
   // --- Public row
   document.getElementById("publicStatus").textContent = localApiAvailable === false
-    ? "songs-data.md \u00b7 bundled with the app \u00b7 read-only here"
+    ? "songs-data.txt \u00b7 bundled with the app \u00b7 read-only here"
     : localApiAvailable === true
-      ? "songs-data.md \u00b7 this server \u00b7 saves go to its file"
-      : "songs-data.md";
+      ? "songs-data.txt \u00b7 this server \u00b7 saves go to its file"
+      : "songs-data.txt";
   document.getElementById("usePublicSongsBtn").classList.toggle("hidden", src === "public");
 
   // --- Google Drive row
@@ -2031,7 +2066,7 @@ function updateNoSongsTitle() {
   document.getElementById("songPickerTitle").textContent = "No songs loaded";
   document.getElementById("songPickerArtist").textContent = sourceNeedsReconnect()
     ? `Sign in to open ${sourceFileName()}`
-    : activeSource() === "public" ? "Couldn't read songs-data.md" : `${sourceFileName()} has no songs yet`;
+    : activeSource() === "public" ? "Couldn't read songs-data.txt" : `${sourceFileName()} has no songs yet`;
 }
 
 // Where new Drive files (create/upload, not an existing picked file —
@@ -2196,6 +2231,18 @@ async function init() {
     document.documentElement.style.setProperty("--lyric-size", `${e.target.value}px`);
     try { localStorage.setItem("lyre-lyric-size", e.target.value); } catch (err) {}
   });
+
+  // Wrap: re-flow chord rows and notation blocks; remembered per browser.
+  const wrapSel = document.getElementById("wrapSel"), wrapCustom = document.getElementById("wrapCustom");
+  const onWrapChange = () => {
+    wrapCustom.classList.toggle("hidden", wrapSel.value !== "custom");
+    try { localStorage.setItem("lyre-wrap-bars", String(getWrapBars())); } catch (err) {}
+    const shownSong = applyTranspose(SONGS[songSel.value]);
+    renderLeadsheet(shownSong);
+    renderNotationBlocksFor(shownSong);
+  };
+  wrapSel.addEventListener("change", onWrapChange);
+  wrapCustom.addEventListener("input", onWrapChange);
 
   // Re-renders the lead sheet with every chord root shifted to land on
   // the picked key (quality and extensions are untouched — they're
@@ -2662,14 +2709,13 @@ async function init() {
   // the textarea for editing — it does NOT touch whatever's already typed
   // in there. Save: parses whatever's in the textarea right now and
   // upserts it (by Title+Artist) into both the in-memory dropdown and
-  // songs-data.md — independent of which song is selected in the dropdown,
+  // songs-data.txt — independent of which song is selected in the dropdown,
   // since the textarea is an edit buffer, not a live mirror of it.
   document.getElementById("newSongBtn").addEventListener("click", () => {
     document.getElementById("songError").classList.add("hidden");
     fixingLoadErrorId = null;
     const textarea = document.getElementById("songText");
     textarea.value = `${NEW_SONG_HEADER}\n\nVerse:\nCmaj7 | A-7 | D-7 | G7`;
-    textarea.focus();
     // End of NEW_SONG_HEADER's first line ("Title:") — computed rather
     // than hardcoded, so this can't quietly drift out of sync the way it
     // just did when a trailing space after "Title:" got stripped.
@@ -2731,8 +2777,9 @@ async function init() {
       } else {
         textarea.value = `${textarea.value.replace(/\s+$/, "")}\n\n${lastImport.text}`;
       }
-      textarea.focus();
+      panel.classList.add("hidden");
     });
+    document.getElementById("mxImportCloseBtn").addEventListener("click", () => panel.classList.add("hidden"));
   }
 
   document.getElementById("loadSongBtn").addEventListener("click", () => {
@@ -2749,7 +2796,7 @@ async function init() {
   });
 
   // Preview: same parse-and-render as Save, minus the actual write to
-  // songs-data.md/Drive — for trying out chart-text edits (a notation
+  // songs-data.txt/Drive — for trying out chart-text edits (a notation
   // block's layout, a new voicing, ...) without persisting each attempt.
   // Reuses saveSongOption so a preview of a song you already saved updates
   // that same dropdown entry in place rather than piling up duplicates;
@@ -2820,7 +2867,7 @@ async function init() {
           ? `Updated here, but couldn't save to Google Drive: ${e.message}`
           : localApiAvailable === false
             ? "Updated here, but not saved anywhere permanently — connect Google Drive (or a local file) to save your songs."
-            : "Updated here, but couldn't save to songs-data.md — is devserver.py running?";
+            : "Updated here, but couldn't save to songs-data.txt — is devserver.py running?";
       errorEl.classList.remove("hidden");
     }
   });
@@ -2831,7 +2878,7 @@ async function init() {
     if (!song) return;
     const deleteTarget = localFileHandle
       ? `your local file "${localFileName}"`
-      : driveFileId ? `your Google Drive file "${driveFileName || driveFileId}"` : "songs-data.md";
+      : driveFileId ? `your Google Drive file "${driveFileName || driveFileId}"` : "songs-data.txt";
     if (!confirm(`Delete "${song.title}"? This removes it from ${deleteTarget} too.`)) return;
 
     delete SONGS[key];
@@ -2860,7 +2907,7 @@ async function init() {
         });
       }
     } catch (e) {
-      console.error(localFileHandle ? "Failed to delete from local file:" : driveFileId ? "Failed to delete from Google Drive:" : "Failed to delete from songs-data.md:", e);
+      console.error(localFileHandle ? "Failed to delete from local file:" : driveFileId ? "Failed to delete from Google Drive:" : "Failed to delete from songs-data.txt:", e);
     }
   });
 

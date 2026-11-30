@@ -32,7 +32,7 @@ test("simple .musicxml: melody durations, chords, key and header come through", 
   assert.deepEqual(plain(result.header), { title: "Fixture Tune", artist: "Test Composer", beats: 4, bpm: 96, originalKey: "Eb" });
   assert.equal(song.title, "Fixture Tune");
   assert.equal(song.notationBlocks.length, 1);
-  assert.equal(song.notationBlocks[0].keySignature, -3);
+  assert.deepEqual(plain(song.notationBlocks[0].keySignature.accidentals), { B: -1, E: -1, A: -1 });
   assert.deepEqual(plain(song.warnings), [], "importer output uses the tagged grammar, so no warnings");
   assert.deepEqual(summarize(song.notationBlocks[0].voices[0]), SIMPLE_MELODY);
   // chords: bar 1 Cm7 + Abmaj7 on beat 3, bar 2 Fm7 + Bb7 on beat 3, bar 3 Ebmaj7, then held
@@ -50,7 +50,7 @@ test(".mxl (deflated and stored) imports identically to the plain .musicxml", as
 test("imported notation transposes like hand-written notation", async () => {
   const { song } = await importAndParse("simple.musicxml");
   const out = transposeSong(song, 2, false).notationBlocks[0]; // Eb -> F
-  assert.equal(out.keySignature, -1);
+  assert.deepEqual(plain(out.keySignature.accidentals), { B: -1 });
   assert.deepEqual(summarize(out.voices[0]).slice(0, 3), [[0, 4, "D5"], [4, 4, "E5"], [8, 8, "F5"]]);
 });
 
@@ -86,4 +86,14 @@ test("fallback XML parser handles entities, CDATA, DOCTYPE and self-closing tags
   assert.equal(tree.attrs.k, "1 & 2");
   assert.equal(tree.children.length, 2);
   assert.equal(tree.children[1].text, "<x> <y>");
+});
+
+test("an imported voice is written as one indented continuation line per 4 bars", async () => {
+  const { result, song } = await importAndParse("simple.musicxml");
+  const melody = result.text.split("\n").filter(l => l.startsWith("-[Notes]") || /^\s+\| \(/.test(l));
+  assert.equal(melody.length, 2, "5 bars -> 4 + 1");
+  assert.match(melody[0], /^-\[Notes\] /);
+  assert.match(melody[1], /^ {2}\| \(/);
+  assert.equal(melody[0].split(" | ").length, 4);
+  assert.equal(song.notationBlocks[0].voices.length, 1);
 });

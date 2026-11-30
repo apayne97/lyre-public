@@ -589,30 +589,60 @@ function fillGapsAndCompleteMeasure(events, beatsPerMeasure) {
   return { events: withGapsFilled };
 }
 
-// A notation block's optional "Key: <name>" line (its own line, right
-// after the block's heading, same position as a chord section's "(XYZ)"
-// abbreviation — see SECTION_ABBR_RE) — draws a traditional key signature
-// (sharps/flats after the clef) instead of spelling every accidental out
-// on each note. Accepts a bare major key ("Eb", "F#") or a minor one
-// ("Cm"/"C min"/"C minor"/"C aeolian", all the same thing) — a minor key
-// shares its relative major's signature (e.g. "Cm" = 3 flats, same as Eb
-// major). Returns the signature as a signed count (+N sharps, -N flats),
-// or {error} for an unrecognized key name.
-const MAJOR_KEY_SIGNATURES = {
-  C: 0, G: 1, D: 2, A: 3, E: 4, B: 5, "F#": 6, "C#": 7,
-  F: -1, Bb: -2, Eb: -3, Ab: -4, Db: -5, Gb: -6, Cb: -7,
-};
-const MINOR_KEY_SIGNATURES = {
-  A: 0, E: 1, B: 2, "F#": 3, "C#": 4, "G#": 5, "D#": 6, "A#": 7,
-  D: -1, G: -2, C: -3, F: -4, Bb: -5, Eb: -6, Ab: -7,
-};
+// A notation block's key signature: "-[Key] <name>" (or the old standalone
+// "Key: <name>" line right after the block's heading). The signature is the
+// accidental each LETTER carries when a scale is spelled with its own letter
+// steps (one letter per note for a 7-note scale), so it is not limited to the
+// circle of fifths: "E byzantine" (E F G# A B C D#) gets just G# and D#, and
+// "D dorian" (the notes of C major) gets none. Accepted names:
+//   "Ab", "F#"                 a major key
+//   "Cm", "C min"              a minor key
+//   "C minor", "C aeolian"     same, via the scale name
+//   "E byzantine", "D dorian"  a tonic plus any SCALES name (see findScaleKey)
+// A letter the scale uses with two different accidentals (the blues scale's
+// G-flat and G, the 8-note diminished scales) carries none, and the notes show
+// their own accidentals. Returns { accidentals: {letter: +1|-1}, tonic, scale }
+// ("scale" is the SCALES key), plus `warning` when the tonic can't be spelled
+// without a double accidental (the signature is then empty), or {error} for a
+// name that isn't a tonic + scale.
+// The accidentals a scale rooted on `tonic` puts on each letter, or null when
+// spelling it needs a double accidental (spellDegree would then move the note
+// to a different letter, so it is no longer one letter per note).
+function keySignatureAccidentals(tonic, scaleKey) {
+  const s = SCALES[scaleKey];
+  const rootLetter = LETTERS.indexOf(tonic[0]);
+  const seen = {};
+  for (let i = 0; i < s.intervals.length; i++) {
+    const d = spellDegree(tonic, s.intervals[i], s.letterSteps[i]);
+    if (d.letter !== LETTERS[(rootLetter + s.letterSteps[i]) % 7]) return null;
+    (seen[d.letter] = seen[d.letter] || new Set()).add(d.acc);
+  }
+  const accidentals = {};
+  for (const letter in seen) {
+    const [acc] = seen[letter];
+    if (seen[letter].size === 1 && acc !== 0) accidentals[letter] = acc;
+  }
+  return accidentals;
+}
 function parseKeySignature(name) {
-  const m = /^([A-Ga-g])([#b]?)\s*(m|min|minor|aeolian)?$/i.exec(name.trim());
-  if (!m) return { error: `Couldn't parse "${name}" as a key.` };
-  const key = m[1].toUpperCase() + (m[2] ? m[2].toLowerCase() : "");
-  const table = m[3] ? MINOR_KEY_SIGNATURES : MAJOR_KEY_SIGNATURES;
-  if (!(key in table)) return { error: `"${name}" isn't a standard key.` };
-  return { count: table[key] };
+  const text = name.trim();
+  let tonic, scale;
+  const m = /^([A-Ga-g])([#b]?)\s+(.+)$/.exec(text);
+  const scaleKey = m && findScaleKey(m[3]);
+  if (scaleKey) {
+    tonic = m[1].toUpperCase() + m[2];
+    scale = scaleKey;
+  } else {
+    const k = /^([A-Ga-g])([#b]?)\s*(m|min)?$/i.exec(text);
+    if (!k) return { error: `Couldn't parse "${name}" as a key (expected e.g. "Ab", "Cm" or "E byzantine").` };
+    tonic = k[1].toUpperCase() + (k[2] ? k[2].toLowerCase() : "");
+    scale = k[3] ? "minor" : "major";
+  }
+  const accidentals = keySignatureAccidentals(tonic, scale);
+  if (!accidentals) {
+    return { accidentals: {}, tonic, scale, warning: `"${name}" needs a double accidental, so no key signature is drawn (notes show their own accidentals).` };
+  }
+  return { accidentals, tonic, scale };
 }
 
 // A PERCUSSION voice line — "|" splits it into bars same as a melody
@@ -704,6 +734,94 @@ function mergeRhythmAndPitchLines(rhythmTokens, pitchTokens) {
     return { error: `The pitch line has more pitches (${pitchTokens.length}) than the rhythm line has position pins (${pi}).` };
   }
   return { text: out.join(" ") };
+}
+
+// ---- Repeat signs: "|:" opens, ":|" closes (":|x3" = 3 plays in total), ":|:" both ----
+// A notation block can repeat a stretch of bars without writing it out again
+// (ADR 0009). The signs are written in the "-" lines; the repeat structure
+// belongs to the BLOCK (every voice shares one bar numbering), so each line
+// that carries signs must carry the same ones. Notes are listed once per
+// WRITTEN bar — the rhythm line owns the bars, so it owns the signs; a flat
+// pitch line has no bars and carries none. The colon appears in no pitch,
+// pin, chord or percussion token, so a sign can't be mistaken for one.
+// extractRepeatMarks swaps every sign for a plain "|" BEFORE the shape tests
+// (isRhythmOnlyLine, isPitchOnlyLine, mergeRhythmAndPitchLines) look at the
+// line, so none of them needed to learn about repeats. `marks` records, for
+// each sign, the number of bars written before it (its boundary index).
+const MAX_REPEAT_TIMES = 32;
+function extractRepeatMarks(text) {
+  if (!text.includes(":")) return { text, marks: [] };
+  let out = "", last = 0, barsBefore = 0;
+  const marks = [];
+  const flush = upTo => {
+    const seg = text.slice(last, upTo);
+    if (seg.replace(/\|/g, "").trim() !== "") barsBefore++;
+    out += seg;
+  };
+  // A bar is a "|"-separated chunk with something in it — same rule
+  // parseMelodyVoiceLine uses (.split("|").filter(Boolean)), so boundary
+  // indexes agree with the parsed bars. Walk plain "|" too, to count bars.
+  // (":|:" must come before "|:" and ":|" in the alternation.)
+  const re = /:\|:|\|:|:\|(?:x(\d+))?|\|/gi;
+  let m;
+  while ((m = re.exec(text))) {
+    flush(m.index);
+    last = m.index + m[0].length;
+    if (m[0] === "|") { out += "|"; continue; }
+    out += " | ";
+    if (m[0] === "|:") marks.push({ kind: "open", at: barsBefore });
+    else if (m[0] === ":|:") { marks.push({ kind: "close", at: barsBefore, times: 2 }); marks.push({ kind: "open", at: barsBefore }); }
+    else marks.push({ kind: "close", at: barsBefore, times: m[1] === undefined ? 2 : Number(m[1]) });
+  }
+  flush(text.length);
+  return { text: out, marks };
+}
+
+// A line's marks -> [{from, to, times}] (bar indexes, `to` exclusive), or
+// {error}. A ":|" with no "|:" before it repeats from where the previous
+// repeat ended, or from the first bar — the usual lead-sheet convention.
+function buildRepeatSpans(marks) {
+  const spans = [];
+  let open = null, floor = 0;
+  for (const mk of marks) {
+    if (mk.kind === "open") {
+      if (open !== null) return { error: 'Repeats can\'t be nested: a "|:" was opened inside another "|:".' };
+      open = mk.at;
+      continue;
+    }
+    const from = open !== null ? open : floor;
+    if (mk.at <= from) return { error: 'A repeat has no bars in it (check the "|:" and ":|" positions).' };
+    if (!(mk.times >= 2 && mk.times <= MAX_REPEAT_TIMES)) return { error: `A repeat count must be from 2 to ${MAX_REPEAT_TIMES} (":|x${mk.times}"; the count is the total number of plays).` };
+    spans.push({ from, to: mk.at, times: mk.times });
+    open = null; floor = mk.at;
+  }
+  if (open !== null) return { error: 'A "|:" is never closed — add a ":|" after the last bar to repeat.' };
+  return { spans };
+}
+
+// A block's voices as PLAYED: each repeated stretch of bars repeated `times`
+// in all, everything after it shifted later by the extra length. The voices
+// in a block stay as written (that's what is drawn); only playback calls this.
+// Returns { voices, endPos } — endPos in 16th units, over the expanded music.
+function expandNotationRepeats(block, beatsPerMeasure) {
+  const barLen = beatsPerMeasure * 4;
+  const repeats = block.repeats || [];
+  const writtenEnd = Math.max(0, ...block.voices.flat().map(ev => ev.pos + ev.dur));
+  if (repeats.length === 0) return { voices: block.voices, endPos: writtenEnd };
+  // Spans are ordered and disjoint, so what an event is shifted by is the
+  // extra length of every repeat that ends at or before where it starts.
+  const extraBefore = pos => repeats.reduce((n, r) => n + (pos >= r.to * barLen ? (r.times - 1) * (r.to - r.from) * barLen : 0), 0);
+  const voices = block.voices.map(events => {
+    const out = [];
+    for (const ev of events) {
+      const r = repeats.find(r => ev.pos >= r.from * barLen && ev.pos < r.to * barLen);
+      const base = ev.pos + extraBefore(ev.pos);
+      const passes = r ? r.times : 1, spanLen = r ? (r.to - r.from) * barLen : 0;
+      for (let k = 0; k < passes; k++) out.push({ ...ev, pos: base + k * spanLen });
+    }
+    return out.sort((x, y) => x.pos - y.pos);
+  });
+  return { voices, endPos: writtenEnd + extraBefore(writtenEnd) };
 }
 
 // ---- Line tags: "-[Notes]", "-[Chords]", "-[Rhythm]" ----
@@ -929,10 +1047,27 @@ const NOTATION_KEY_RE = /^Key:\s*(.+)$/i;
 function parseSongSections(text, beatsPerMeasure) {
   const lines = text.split("\n");
   const rawSections = [];
+  const continuationWarnings = [];
   let current = { name: "", abbr: null, key: null, lines: [] };
+  let afterBlank = false; // a blank line since the last chart line ends a continuation
   for (const raw of lines) {
     const trimmed = raw.trim();
-    if (trimmed === "") continue;
+    if (trimmed === "") { afterBlank = true; continue; }
+    // Continuation line (ADR 0010): an indented line extends the "-" line
+    // above it, joined with a space, so a long voice can be wrapped.
+    if (/^[ \t]/.test(raw) && !trimmed.endsWith(":")) {
+      const prev = current.lines.length ? current.lines[current.lines.length - 1] : null;
+      if (prev !== null && prev.startsWith("-") && !afterBlank) {
+        current.lines[current.lines.length - 1] = prev + " " + trimmed;
+        continue;
+      }
+      if (current.lines.some(l => l.startsWith("-"))) {
+        continuationWarnings.push(`Section "${current.name}": the indented line "${trimmed.length > 30 ? trimmed.slice(0, 30) + "…" : trimmed}" continues nothing and is ignored — an indented line must directly follow a "-" line (no blank line between).`);
+        afterBlank = false;
+        continue;
+      }
+    }
+    afterBlank = false;
     const headingMatch = !trimmed.includes("|") && !trimmed.startsWith(">") && /^(.+):$/.exec(trimmed);
     const keyMatch = current.lines.length === 0 && current.key === null && NOTATION_KEY_RE.exec(trimmed);
     if (headingMatch) {
@@ -949,7 +1084,7 @@ function parseSongSections(text, beatsPerMeasure) {
   if (current.lines.length > 0 || current.name) rawSections.push(current);
   if (rawSections.length === 0) return { error: "No chords found." };
 
-  const sections = [], notationBlocks = [], lyricsBlocks = [], warnings = [];
+  const sections = [], notationBlocks = [], lyricsBlocks = [], warnings = [...continuationWarnings];
   for (const s of rawSections) {
     if (s.lines.length === 0) continue; // a heading with no chart lines under it
     if (s.lines.every(l => l.startsWith(">"))) {
@@ -967,15 +1102,27 @@ function parseSongSections(text, beatsPerMeasure) {
       //     after it zip together (the original two-line form), and
       //   - a "[Rhythm]" line stays in force for EVERY pitch-only line below
       //     it, until the next "[Rhythm]" line (one rhythm, several voices).
-      const tagged = s.lines.map(l => splitLineTag(l.slice(1).trim()));
+      const tagged = s.lines.map(l => {
+        const t = splitLineTag(l.slice(1).trim());
+        if (t.tag === "key") return t;
+        // Repeat signs become plain "|" here so the shape tests below see an ordinary line.
+        const { text, marks } = extractRepeatMarks(t.text);
+        return { ...t, text, marks };
+      });
       if (s.key) warnings.push(`Notation block "${s.name}": the "Key: ${s.key}" line is the old form — replace it with a line "-[Key] ${s.key}".`);
       const warnUntagged = text => warnings.push(`Notation block "${s.name}": ${untaggedLineAdvice(text)}`);
       const items = []; // { text, auto? }
       let stickyRhythm = null;
+      const lineMarks = []; // one entry per line that carries repeat signs: { marks, what }
       let blockKey = s.key; // from a standalone "Key:" line, or a "-[Key]" line below
       for (let i = 0; i < tagged.length; i++) {
-        const { tag, text } = tagged[i];
+        const { tag, text, marks = [] } = tagged[i];
         const tokens = text.split(/\s+/).filter(Boolean);
+        const barless = tokens.filter(t => t !== "|");
+        if (marks.length && tag !== "rhythm" && tag !== "chords" && tag !== "perc" && isPitchOnlyLine(barless)
+            && !barless.some(t => t.startsWith("[")) && !barless.every(isPercussionToken)) {
+          return { error: `Notation block "${s.name}": a pitch line has no bars, so it can't carry repeat signs — put them on the [Rhythm] line (or write the notes with their positions).` };
+        }
         if (tag === "key") {
           if (!text) return { error: `Notation block "${s.name}": [Key] needs a key name, like "-[Key] Ab".` };
           if (blockKey) return { error: `Notation block "${s.name}" sets its key twice (a Key: line and a [Key] line, or two [Key] lines).` };
@@ -985,8 +1132,10 @@ function parseSongSections(text, beatsPerMeasure) {
         if (tag === "rhythm") {
           if (!isRhythmOnlyLine(tokens)) return { error: `Notation block "${s.name}": a [Rhythm] line must be only position pins like "(@1.1 @2.1) | @1" — no pitches.` };
           stickyRhythm = tokens;
+          if (marks.length) lineMarks.push({ marks, what: "the [Rhythm] line" });
           continue;
         }
+        if (marks.length) lineMarks.push({ marks, what: `the line "${text.replace(/^[\s|]+/, "").slice(0, 30)}…"` });
         if (tag === "perc") { items.push({ text, perc: true }); continue; }
         if (tag === "chords") {
           if (tokens.length === 1 && tokens[0].toLowerCase() === "auto") items.push({ text: "", auto: true });
@@ -1023,11 +1172,12 @@ function parseSongSections(text, beatsPerMeasure) {
       if (percussion && contents.length > 2) {
         return { error: `Percussion notation block "${s.name}" has ${contents.length} voices — at most 2 (one above, one below the line) are supported.` };
       }
-      let keySignature = 0;
+      let keySignature = { accidentals: {}, tonic: "C", scale: "major" };
       if (blockKey) {
         const parsedKey = parseKeySignature(blockKey);
         if (parsedKey.error) return { error: parsedKey.error };
-        keySignature = parsedKey.count;
+        if (parsedKey.warning) warnings.push(`Notation block "${s.name}": ${parsedKey.warning}`);
+        keySignature = { accidentals: parsedKey.accidentals, tonic: parsedKey.tonic, scale: parsedKey.scale };
       }
       const voices = [];
       for (let vi = 0; vi < items.length; vi++) {
@@ -1044,7 +1194,17 @@ function parseSongSections(text, beatsPerMeasure) {
         if (auto.length === 0) return { error: `Notation block "${s.name}": [Chords] auto found no chord in the notes (it needs 3+ different notes sounding together, as a triad or 7th).` };
         items.forEach((it, vi) => { if (it.auto) voices[vi] = auto; });
       }
-      notationBlocks.push({ name: s.name, percussion, keySignature, voices });
+      // Repeat signs: every line that has them must describe the same repeats (see extractRepeatMarks).
+      let repeats = [], repeatsFrom = null;
+      for (const lm of lineMarks) {
+        const built = buildRepeatSpans(lm.marks);
+        if (built.error) return { error: `Notation block "${s.name}": ${built.error}` };
+        if (repeatsFrom === null) { repeats = built.spans; repeatsFrom = lm; }
+        else if (JSON.stringify(built.spans) !== JSON.stringify(repeats)) {
+          return { error: `Notation block "${s.name}": repeat signs disagree between ${repeatsFrom.what} and ${lm.what} — every voice in a block shares one set of repeats.` };
+        }
+      }
+      notationBlocks.push({ name: s.name, percussion, keySignature, voices, repeats });
       continue;
     }
     const result = parseSectionLines(s.lines, beatsPerMeasure);
@@ -1374,8 +1534,8 @@ function transposeRootName(rootName, semitones, preferSharp) {
 // A notation block's shifted COPY (see transposeSong) — chord-symbol roots
 // move by `semitones` like the chart's, but literal pitches take the
 // SHORTEST way there (-5..+6) so a melody stays near its written range
-// instead of always climbing, and the key signature moves around the circle
-// of fifths (+7 sharps per semitone up). Percussion hits and rests have
+// instead of always climbing, and the key signature is re-spelled for the
+// new tonic. Percussion hits and rests have
 // nothing to shift.
 function transposeNotationBlock(block, semitones, preferSharp) {
   const up = ((semitones % 12) + 12) % 12;
@@ -1391,12 +1551,20 @@ function transposeNotationBlock(block, semitones, preferSharp) {
     if (ev.pitches) return { ...ev, pitches: ev.pitches.map(transposePitch) };
     return ev; // rest or percussion hit
   };
+  // The signature is re-spelled for the new tonic (not shifted around the circle of
+  // fifths), so exotic scales keep their own shape. A tonic that needs a double
+  // accidental tries its enharmonic twin (Db minor -> C# minor), else draws none.
   let keySignature = block.keySignature;
-  if (!block.percussion && keySignature !== undefined) {
-    let c = (((keySignature + 7 * semitones + 5) % 12) + 12) % 12 - 5; // -5..6
-    if (preferSharp && c < -4) c += 12; // 5 flats -> 7 sharps (Db -> C#)
-    else if (!preferSharp && c > 5) c -= 12; // 6 sharps -> 6 flats
-    keySignature = c;
+  if (!block.percussion && keySignature && keySignature.tonic) {
+    const { tonic, scale } = keySignature;
+    let newTonic = transposeRootName(tonic, semitones, preferSharp);
+    let accidentals = keySignatureAccidentals(newTonic, scale);
+    if (!accidentals) {
+      const twin = transposeRootName(tonic, semitones, !preferSharp);
+      accidentals = keySignatureAccidentals(twin, scale);
+      if (accidentals) newTonic = twin;
+    }
+    keySignature = { accidentals: accidentals || {}, tonic: newTonic, scale };
   }
   return { ...block, keySignature, voices: block.voices.map(events => events.map(transposeEvent)) };
 }
@@ -1406,7 +1574,7 @@ function transposeNotationBlock(block, semitones, preferSharp) {
 // completely alone, since they're already computed dynamically from
 // whatever root gets passed to buildChord() at render/playback time, not
 // stored as their own absolute pitches. A pure view-time transform — the
-// original song object (and anything saved to songs-data.md) is never
+// original song object (and anything saved to songs-data.txt) is never
 // touched by this.
 function transposeSong(song, semitones, preferSharp) {
   if (!semitones) return song;
@@ -1446,7 +1614,7 @@ function semitonesBetween(fromKey, toKey) {
 // content for a freshly-connected EMPTY Drive file — see
 // ensureDriveFileSeeded in drive.js — which is the only thing this object
 // still feeds directly; the same text additionally lives (verbatim) as the
-// first entries in songs-data.md, which is what actually populates the
+// first entries in songs-data.txt, which is what actually populates the
 // song dropdown on load (see loadSavedSongs in progressions.html) — kept
 // here too since a brand-new Drive file has no access to that file.
 // One idiomatic key each, matching how each is usually taught.
@@ -1517,10 +1685,10 @@ C | G | A- | F [4x]`,
 };
 
 // No more hardcoded built-in songs here — the "Feature Tutorial" demo and
-// the 8 seed progressions above now live in songs-data.md (a tracked file
+// the 8 seed progressions above now live in songs-data.txt (a tracked file
 // in this repo, not gitignored — see .gitignore), loaded the exact same
 // way any saved song is: via devserver.py's /api/songs locally, or a
-// plain static fetch of songs-data.md itself when there's no server (the
+// plain static fetch of songs-data.txt itself when there's no server (the
 // live GitHub Pages deploy) — see loadSavedSongs in progressions.html.
 // That's what lets "Save & overwrite" on the tutorial actually reach this
 // repo instead of writing somewhere disconnected from it. SONG_TEXTS stays

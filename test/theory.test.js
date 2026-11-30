@@ -379,3 +379,54 @@ test("playback steps: chord arpeggio then all together; scale up and down", () =
   const sc = plain(scaleLightSteps(0, buildScale("major").tones, 1));
   assert.deepEqual(sc.map(s => s.pcs[0]), [0, 2, 4, 5, 7, 9, 11, 0, 11, 9, 7, 5, 4, 2, 0]);
 });
+
+// ---- Wrap bars helpers ----
+{
+  const { parseWrapBars, chunkBars, splitVoicesIntoSystems, repeatsForSystem } = loadLyre();
+
+  test("parseWrapBars: whole numbers >= 1 wrap, anything else is off", () => {
+    assert.equal(parseWrapBars("4"), 4);
+    assert.equal(parseWrapBars(8), 8);
+    assert.equal(parseWrapBars("6.9"), 6);
+    for (const v of ["", "0", "off", "-3", null, undefined, "abc"]) assert.equal(parseWrapBars(v), 0, String(v));
+  });
+
+  test("chunkBars: groups of N, last one short; off keeps one group", () => {
+    assert.deepEqual(plain(chunkBars([1, 2, 3, 4, 5], 2)), [[1, 2], [3, 4], [5]]);
+    assert.deepEqual(plain(chunkBars([1, 2, 3], 0)), [[1, 2, 3]]);
+    assert.deepEqual(plain(chunkBars([], 4)), []);
+  });
+
+  test("splitVoicesIntoSystems: re-bases pos per system and keeps voices aligned", () => {
+    // 4/4 -> 16 units a bar; 2 bars per system = 32 units
+    const v1 = [{ pos: 0, dur: 16 }, { pos: 16, dur: 16 }, { pos: 32, dur: 16 }, { pos: 48, dur: 16 }, { pos: 64, dur: 16 }];
+    const v2 = [{ pos: 0, dur: 64 }, { pos: 64, dur: 16 }]; // first note spans 2 systems
+    const sys = plain(splitVoicesIntoSystems([v1, v2], 4, 2));
+    assert.equal(sys.length, 3);
+    assert.deepEqual(sys[1][0].map(e => e.pos), [0, 16]);
+    assert.deepEqual(sys[2][0].map(e => e.pos), [0]);
+    assert.deepEqual(sys[0][1], [{ pos: 0, dur: 32 }]); // clipped at the system end
+    assert.deepEqual(sys[1][1], []);                    // voice order kept even when empty
+    assert.deepEqual(sys[2][1], [{ pos: 0, dur: 16 }]);
+  });
+
+  test("splitVoicesIntoSystems: off returns the voices untouched; originals are not mutated", () => {
+    const voices = [[{ pos: 0, dur: 16 }, { pos: 40, dur: 8 }]];
+    assert.equal(splitVoicesIntoSystems(voices, 4, 0)[0], voices);
+    splitVoicesIntoSystems(voices, 4, 1);
+    assert.deepEqual(plain(voices), [[{ pos: 0, dur: 16 }, { pos: 40, dur: 8 }]]);
+  });
+
+  test("repeatsForSystem: repeats are re-based per system and split across a break", () => {
+    const reps = [{ from: 1, to: 6, times: 2 }];
+    // 4 bars per system: system 0 holds the open only, system 1 the close only
+    assert.deepEqual(plain(repeatsForSystem(reps, 0, 4)), [{ from: 1, to: -1, times: 2 }]);
+    assert.deepEqual(plain(repeatsForSystem(reps, 4, 4)), [{ from: -1, to: 2, times: 2 }]);
+    assert.deepEqual(plain(repeatsForSystem(reps, 8, 4)), []);
+    // a close exactly at a system's end shows there, not at the next system's start
+    assert.deepEqual(plain(repeatsForSystem([{ from: 0, to: 4, times: 2 }], 0, 4)), [{ from: 0, to: 4, times: 2 }]);
+    assert.deepEqual(plain(repeatsForSystem([{ from: 0, to: 4, times: 2 }], 4, 4)), []);
+    // unwrapped = untouched
+    assert.deepEqual(plain(repeatsForSystem(reps, 0, Infinity)), plain(reps));
+  });
+}

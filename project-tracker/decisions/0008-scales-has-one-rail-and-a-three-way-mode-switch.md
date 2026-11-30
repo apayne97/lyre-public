@@ -1,6 +1,6 @@
 # 0008: The Scales page has one left rail and a Scale / Scale + chord / Chord mode switch, not a Show chord checkbox and a chord column
 
-- **Status:** proposed
+- **Status:** accepted
 - **Date:** 2026-11-29
 - **Supersedes:** (none)
 - **Review by:** (optional)
