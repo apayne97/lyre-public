@@ -1527,15 +1527,8 @@ function halfSpacesForPitch(letter, octave) {
 }
 
 // Key signature (see songs.js's parseKeySignature): `sig.accidentals` maps a
-// letter to +1 (sharp) / -1 (flat). Each accidental sits on its letter's
-// traditional line or space (flats B4 E5 A4 D5 G4 C5 F4, sharps F5 C5 G5 D5 A4
-// E5 B4), drawn in the conventional order, flats before sharps in a mixed set.
-// A set from the circle of fifths therefore looks exactly like the usual
-// signature; a scale like E byzantine just shows its G# and D#.
-const FLAT_ORDER = ["B", "E", "A", "D", "G", "C", "F"];
-const SHARP_ORDER = ["F", "C", "G", "D", "A", "E", "B"];
-const FLAT_OCTAVE = { B: 4, E: 5, A: 4, D: 5, G: 4, C: 5, F: 4 };
-const SHARP_OCTAVE = { F: 5, C: 5, G: 5, D: 5, A: 4, E: 5, B: 4 };
+// letter to +1 (sharp) / -1 (flat); see keySignatureMarks (theory.js) for
+// where each accidental is placed.
 const KEY_SIG_SPACING = 14;
 
 function keySignatureWidth(sig) {
@@ -1577,10 +1570,7 @@ const ACC_KIND = { "♭": "flat", "♮": "natural", "♯": "sharp" };
 
 function renderKeySignature(svg, x0, topY, sig) {
   const acc = sig && sig.accidentals ? sig.accidentals : {};
-  const marks = [
-    ...FLAT_ORDER.filter(l => acc[l] < 0).map(l => ({ letter: l, symbol: "♭", octave: FLAT_OCTAVE[l] })),
-    ...SHARP_ORDER.filter(l => acc[l] > 0).map(l => ({ letter: l, symbol: "♯", octave: SHARP_OCTAVE[l] })),
-  ];
+  const marks = keySignatureMarks(acc);
   let x = x0;
   for (const { letter, symbol, octave } of marks) {
     const halfSpaces = halfSpacesForPitch(letter, octave);
