@@ -1,6 +1,6 @@
 # 0021: Under a repeated chart row, each `>` lyric line is one pass of the repeat
 
-- **Status:** proposed
+- **Status:** accepted
 - **Date:** 2026-11-30
 - **Supersedes:** the "Lyrics" bullet of 0017 only (the rule that a `>` line under a chord line cut by repeat signs is split on `||`, one segment per row). The rest of 0017, and 0016 and 0018, stand. (0017 is not edited; this ADR says so.)
 - **Review by:** (optional)

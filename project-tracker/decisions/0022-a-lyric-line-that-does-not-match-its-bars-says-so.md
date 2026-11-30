@@ -1,6 +1,6 @@
 # 0022: A bar-split lyric line whose segments do not match its bars says so, in a warning and on the chart; a hung-left pickup stays on screen
 
-- **Status:** proposed
+- **Status:** accepted
 - **Date:** 2026-11-30
 - **Supersedes:** the silence in 0016 ("Fewer segments than rows leaves the later rows without lyrics") and 0018 ("Fewer segments than bars: the later bars have no words"; "the surplus *leading* segments are one pickup phrase hung left of bar 1") where they say nothing is reported. The meaning of both rules is unchanged. Accepted ADR text is not edited; this ADR says so.
 - **Review by:** (optional)

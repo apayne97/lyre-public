@@ -1,6 +1,6 @@
 # 0023: In a bar-split lyric line, the words before the first `|` are the pickup; a leading `|` means there is none
 
-- **Status:** proposed
+- **Status:** accepted
 - **Date:** 2026-11-30
 - **Supersedes:** 0018's rule that a pickup phrase is the surplus *leading* segments when a line has more segments than bars (the "Segments to bars" bullet), and nothing else in 0018: pins, the last-beat right-align, shrink-to-fit and the `|` bar split stand. Accepted ADR text is not edited; this ADR says so.
 - **Review by:** (optional)
