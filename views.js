@@ -1551,6 +1551,30 @@ function keySignatureAccFor(letter, sig) {
   return (sig && sig.accidentals && sig.accidentals[letter]) || 0;
 }
 
+// Accidentals are drawn as paths, not text glyphs: a glyph's vertical
+// position depends on the system font's metrics, which made the sharps sit
+// half a glyph too high. Each is centred on (cx, cy) -- the staff line or
+// space of its note -- like engraved music: a sharp's loop centre and a
+// natural's middle on it, a flat's bowl centred on it with the stem above.
+// `k` scales it (1 = key-signature size).
+function drawAccidental(svg, kind, cx, cy, k) {
+  const g = el("g", { transform: `translate(${cx} ${cy}) scale(${k})`, fill: "none", stroke: "var(--ink)", "stroke-linecap": "butt" });
+  const path = (d, w) => g.appendChild(el("path", { d, "stroke-width": w }));
+  if (kind === "flat") {
+    path("M-3 -21 V8", 1.8); // stem
+    path("M-3 8 C 6 3 9 -2 5 -5 C 2 -7 -2 -5 -3 -2", 2); // bowl, spans about cy-6..cy+8
+  } else if (kind === "natural") {
+    path("M-4 -15 V6 M4 -6 V15", 1.8); // stems
+    path("M-4 -3 L4 -6 M-4 6 L4 3", 3.2); // bars
+  } else { // sharp
+    path("M-3.5 -14 V16 M3.5 -16 V14", 1.8); // stems
+    path("M-7 -3 L7 -7 M-7 7 L7 3", 3.4); // bars
+  }
+  svg.appendChild(g);
+}
+
+const ACC_KIND = { "♭": "flat", "♮": "natural", "♯": "sharp" };
+
 function renderKeySignature(svg, x0, topY, sig) {
   const acc = sig && sig.accidentals ? sig.accidentals : {};
   const marks = [
@@ -1561,7 +1585,7 @@ function renderKeySignature(svg, x0, topY, sig) {
   for (const { letter, symbol, octave } of marks) {
     const halfSpaces = halfSpacesForPitch(letter, octave);
     const y = topY + 4 * STAFF_LINE_SPACING - halfSpaces * (STAFF_LINE_SPACING / 2);
-    svg.appendChild(el("text", { x, y: y + 13, "text-anchor": "middle", "font-size": 42, fill: "var(--ink)" })).textContent = symbol;
+    drawAccidental(svg, ACC_KIND[symbol], x, y, 1);
     x += KEY_SIG_SPACING;
   }
 }
@@ -1898,7 +1922,8 @@ function renderCombinedStaff(svg, noteVoices, chordVoices, beatsPerMeasure, cfg)
         const impliedAcc = keySignatureAccFor(p.letter, cfg.keySignature);
         const symbol = p.acc === impliedAcc ? "" : (p.acc === 0 ? "♮" : accidentalSymbolFor(p.acc));
         if (symbol) {
-          svg.appendChild(el("text", { x: x + p.dx - 20, y: p.y + 6, "text-anchor": "middle", "font-size": 26, fill: "var(--ink)" })).textContent = symbol;
+          if (ACC_KIND[symbol]) drawAccidental(svg, ACC_KIND[symbol], x + p.dx - 20, p.y, 0.62);
+          else svg.appendChild(el("text", { x: x + p.dx - 20, y: p.y + 6, "text-anchor": "middle", "font-size": 26, fill: "var(--ink)" })).textContent = symbol;
         }
         drawNotehead(svg, x + p.dx, p.y, value);
       });
