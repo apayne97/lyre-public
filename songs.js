@@ -310,7 +310,7 @@ function convertOldLyricPins(text, numBars) {
 // Checks one lyric line (variant tag already removed) against the row's bar
 // count. Errors go to `errors` (collected with the other old-grammar errors,
 // so one message lists every occurrence), warnings to `warnings`.
-function checkLyricLine(text, numBars, beatsPerMeasure, where, errors, warnings) {
+function checkLyricLine(text, numBars, beatsPerMeasure, where, errors, warnings, ctx = {}) {
   if (!text.includes("|")) {
     if (!LYRIC_ANY_PIN_RE.test(text)) return;
     const conv = convertOldLyricPins(text, numBars);
@@ -319,7 +319,12 @@ function checkLyricLine(text, numBars, beatsPerMeasure, where, errors, warnings)
   }
   const { pickup, bars } = lyricLineShape(text);
   if (pickup && LYRIC_ANY_PIN_RE.test(pickup)) warnings.push(`${where}: pins in a pickup segment ("${pickup}") are ignored.`);
-  if (bars.length > numBars) warnings.push(`${where}: a ">" lyric line has ${bars.length} bar segments but its chord row has ${numBars} bar${numBars === 1 ? "" : "s"}; the extra segments are ignored.`);
+  if (bars.length > numBars) {
+    warnings.push(ctx.passRow
+      // ADR 0021: on a chord line cut by repeat signs, a line fills one row's pass.
+      ? `${where}: a ">" lyric line has ${bars.length} bar segments; row ${ctx.passRow} has ${numBars} bar${numBars === 1 ? "" : "s"}. Split a line into rows with "||", or write one line per pass.`
+      : `${where}: a ">" lyric line has ${bars.length} bar segments but its chord row has ${numBars} bar${numBars === 1 ? "" : "s"}; the extra segments are ignored.`);
+  }
   bars.forEach((seg) => {
     if (!LYRIC_ANY_PIN_RE.test(seg)) return;
     for (const m of seg.matchAll(/(\S+)@(\d+)\.(\d+)\.(\d+)/g)) {
@@ -1095,10 +1100,11 @@ function parseSectionLines(lines, beatsPerMeasure, opts = {}) {
   const rows = [];
   const warnings = [];
   let cutLine = null; // the rows of the last chord line, when repeat signs cut it into several (ADR 0017)
+  let cutUsed = null; // its pass slots already taken, per verse tag (ADR 0021)
   for (const line of lines) {
     if (line.startsWith(">")) {
       if (rows.length === 0) continue; // a lyric line with no chord row above it — ignore
-      if (cutLine) { attachBlockLyrics(cutLine, [line], "", warnings, "the chord line", { beatsPerMeasure, legacy: opts.legacy, where: opts.where || "Chart" }); continue; }
+      if (cutLine) { attachBlockLyrics(cutLine, [line], "", warnings, "the chord line", { beatsPerMeasure, legacy: opts.legacy, where: opts.where || "Chart", slots: true, used: cutUsed }); continue; }
       let text = line.slice(1).trim();
       const variantMatch = LYRIC_VARIANT_RE.exec(text);
       const variant = variantMatch ? variantMatch[1] : null;
@@ -1189,7 +1195,7 @@ function parseSectionLines(lines, beatsPerMeasure, opts = {}) {
       const cut = splitRowsAtRepeats(rows.slice(firstRow), spans);
       if (cut.error) return { error: cut.error };
       rows.splice(firstRow, rows.length - firstRow, ...cut.rows);
-      if (cut.rows.length > 1) cutLine = cut.rows;
+      if (cut.rows.length > 1) { cutLine = cut.rows; cutUsed = new Map(); }
     }
   }
   if (rows.length === 0) return { error: "No chords found." };
@@ -1459,24 +1465,58 @@ function parseSongSectionsInner(text, beatsPerMeasure, legacy) {
   return { sections, notationBlocks, lyricsBlocks, warnings };
 }
 
-// ADR 0016: the ">" lines of a notation block become lyric lines on the
-// chart rows its -[Chords] line made. Each line is one verse, split on "||"
-// into one segment per row; a "(V1)" tag at its start covers every segment.
+// ADR 0016/0021: the ">" lines of a notation block, or of a chart chord line
+// cut into rows by repeat signs, become lyric lines on those rows. A line is
+// split on "||" into one segment per row; a "(V1)" tag at its start covers
+// every segment. When repeat signs cut the line (`check.slots`, or a block
+// with a repeat), the lines fill pass slots, not rows: a row has `repeatCount`
+// slots, a line starts on the first row that still has a free slot for its tag
+// and each segment takes the next free slot of its row (`check.used` keeps
+// the taken slots across calls). Each lyric gets `pass`, its 0-based slot.
 function attachBlockLyrics(rows, lyricLines, blockName, warnings, src = "the -[Chords] line", check = {}) {
   const where = check.where || (blockName ? `Notation block "${blockName}"` : "Chart");
+  const slotMode = check.slots !== undefined ? check.slots : (rows.length > 1 && rows.some(r => r.repeatCount > 1));
+  const used = check.used || new Map(); // verse tag -> taken slots per row
+  const slotsOf = (row) => Math.max(1, row.repeatCount || 1);
+  const prefix = blockName ? `Notation block "${blockName}": a` : "A";
   for (const line of lyricLines) {
     let text = line.slice(1).trim();
     const variantMatch = LYRIC_VARIANT_RE.exec(text);
     const variant = variantMatch ? variantMatch[1] : null;
     if (variantMatch) text = text.slice(variantMatch[0].length);
     const segments = text.split("||").map(t => t.trim());
-    if (segments.length > rows.length) {
-      warnings.push(`${blockName ? `Notation block "${blockName}": a` : "A"} ">" lyric line has ${segments.length} row segments (split by "||") but ${src} makes only ${rows.length} chart row${rows.length === 1 ? "" : "s"}; the extra segments are ignored.`);
+    const tagKey = variant || "";
+    if (slotMode && !used.has(tagKey)) used.set(tagKey, rows.map(() => 0));
+    const taken = slotMode ? used.get(tagKey) : null;
+    let start = 0;
+    if (slotMode) {
+      start = rows.findIndex((r, i) => taken[i] < slotsOf(r));
+      if (start < 0) {
+        const total = rows.reduce((n, r) => n + slotsOf(r), 0);
+        const where1 = rows.map((r, i) => `row ${i + 1} x${slotsOf(r)}`).join(", ");
+        warnings.push(`${prefix} ">" lyric line has no free pass to go on (${src} makes ${total} slot${total === 1 ? "" : "s"} for ${variant ? `(${variant})` : "untagged lines"}: ${where1}); the extra line is ignored.`);
+        continue;
+      }
     }
-    segments.slice(0, rows.length).forEach((seg, i) => {
+    const avail = rows.length - start;
+    if (segments.length > avail) {
+      warnings.push(start === 0
+        ? `${prefix} ">" lyric line has ${segments.length} row segments (split by "||") but ${src} makes only ${rows.length} chart row${rows.length === 1 ? "" : "s"}; the extra segments are ignored.`
+        : `${prefix} ">" lyric line has ${segments.length} row segments (split by "||") but starts on row ${start + 1} of ${rows.length}; the extra segments are ignored.`);
+    }
+    segments.slice(0, avail).forEach((seg, j) => {
+      const i = start + j;
+      let pass;
+      if (slotMode) {
+        if (taken[i] >= slotsOf(rows[i])) {
+          warnings.push(`${prefix} ">" lyric line has no free pass on row ${i + 1} (it has ${slotsOf(rows[i])} slot${slotsOf(rows[i]) === 1 ? "" : "s"} for ${variant ? `(${variant})` : "untagged lines"}); that segment is ignored.`);
+          return;
+        }
+        pass = taken[i]++;
+      }
       if (!seg) return;
-      if (check.beatsPerMeasure) checkLyricLine(seg, rows[i].measures.length, check.beatsPerMeasure, where, check.legacy || warnings, warnings);
-      rows[i].lyrics.push({ text: seg, variant });
+      if (check.beatsPerMeasure) checkLyricLine(seg, rows[i].measures.length, check.beatsPerMeasure, where, check.legacy || warnings, warnings, slotMode && segments.length === 1 ? { passRow: i + 1 } : {});
+      rows[i].lyrics.push(slotMode ? { text: seg, variant, pass } : { text: seg, variant });
     });
   }
 }

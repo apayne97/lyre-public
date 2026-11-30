@@ -799,7 +799,7 @@ select optgroup {
   position: absolute;
   top: 0;
   right: 100%;
-  margin-right: 6px;
+  margin-right: calc(var(--gutter-w, 0px) + var(--pass-w, 0px) + 14px);
   white-space: nowrap;
   font-size: 0.72em;
   font-weight: 700;
@@ -814,10 +814,18 @@ select optgroup {
   margin-right: 6px;
   white-space: nowrap;
 }
-/* In a gutter section the V1/V2 label sits left of the pickup, not over it. */
-.leadsheet-section[data-gutter] .bar-caption[data-lyric-variant-first]::before {
-  margin-right: calc(var(--gutter-w, 0px) + 14px);
+/* ADR 0021: pass numbers ("1.", "2.") of a repeated row's lyric lines sit in
+   the left gutter, left of any gutter pickup. */
+.pass-num {
+  position: absolute;
+  top: 0;
+  right: 100%;
+  margin-right: calc(var(--gutter-w, 0px) + 10px);
+  white-space: nowrap;
+  font-size: 0.8em;
+  color: var(--ink-faint);
 }
+.leadsheet-section.has-pass { --pass-w: 22px; }
 .lyric-pin {
   position: absolute;
   top: 0;

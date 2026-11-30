@@ -52,7 +52,8 @@ const SECTION_FEATURES = {
   "chart: % and %1 repeat bars": [T1, anyLine(chartLines, /(^|\|)\s*%\d?\s*(\||$)/)],
   "chart: - hold and N.C.": [T1, anyLine(chartLines, /\|\s*-\s*\||N\.C\./)],
   "chart: || row break": [T1, anyLine(chartLines, /\|\|/)],
-  "chart: |: :|xN repeat signs": [T1, anyLine(chartLines, /:\|x\d/)],
+  // (the lyrics tutorial's "passes" demo needs repeat signs too, but with lyric lines under them)
+  "chart: |: :|xN repeat signs": [T1, sec => lyricLines(sec).length === 0 && chartLines(sec).some(l => /:\|x\d/.test(l))],
   "chart: (3) odd meter": [T1, anyLine(chartLines, /\(\d+\)\s*[A-G]/)],
   "chart: new chord names": [T1, anyLine(chartLines, /sus[24]|add9|aug|dim7|ø|Δ|#9|b13/)],
   "lyrics: | bar splits": [T2, anyLine(lyricLines, /\|/)],
@@ -60,6 +61,7 @@ const SECTION_FEATURES = {
   "lyrics: @beat.16th pins": [T2, anyLine(lyricLines, /@\d\.\d/)],
   "lyrics: pickup (words before the first |)": [T2, pickup],
   "lyrics: leading | means no pickup": [T2, anyLine(lyricLines, /^>\s*(\(\w+\)\s*)?\|/)],
+  "lyrics: one line per pass of a repeat": [T2, sec => chartLines(sec).some(l => /:\|x\d/.test(l)) && lyricLines(sec).length >= 2],
   "lyrics: last-beat pin": [T2, anyLine(lyricLines, /@4\s*(\||$)/)],
   "lyrics: shrink to fit (crowded bar)": [T2, crowded],
   "lyrics: (B1)/(B2) verse tags": [T2, anyLine(lyricLines, /^>\s*\(\w+\)/)],

@@ -1204,3 +1204,51 @@ test("ADR 0023: a pickup under a repeated row, and the old unsplit conversion st
   const e = lyricSong("C | G", "> w1@1.3 w2 w3@2.1").error;
   assert.match(e, /Replace with: "\| w1@3 w2 \| w3@1"/);
 });
+
+const slotChart = (lines) => chartOf("V:\n|: G7 | G7 :|x3 | Am | Am\n" + lines.join("\n"));
+const passes = (song) => plain(song.sections[0].rows.map(r => r.lyrics.map(l => `${l.variant || ""}${l.pass}:${l.text}`)));
+
+test("ADR 0021: > lines under a chord line cut by repeat signs fill the passes, then the next rows", () => {
+  const s = slotChart(["> (V1) a", "> (V1) b", "> (V1) c", "> (V1) d"]);
+  assert.deepEqual(plain(s.warnings), []);
+  assert.deepEqual(passes(s), [["V10:a", "V11:b", "V12:c"], ["V10:d"]]);
+  assert.deepEqual(plain(s.sections[0].rows.map(r => r.repeatCount)), [3, 1]);
+});
+
+test("ADR 0021: each verse tag (and no tag) counts its own slots", () => {
+  const s = slotChart(["> (V1) a", "> (V2) x", "> (V1) b", "> y", "> z"]);
+  assert.deepEqual(plain(s.warnings), []);
+  assert.deepEqual(passes(s), [["V10:a", "V20:x", "V11:b", "0:y", "1:z"], []]);
+});
+
+test("ADR 0021: || still splits a line into rows; an empty segment starts it on a later row", () => {
+  const s = slotChart(["> a || b"]);
+  assert.deepEqual(plain(s.warnings), []);
+  assert.deepEqual(passes(s), [["0:a"], ["0:b"]]);
+  // The empty first segment takes row 1's pass 1 (left blank); "c" is row 2's pass 1.
+  const t = slotChart(["> || c"]);
+  assert.deepEqual(plain(t.warnings), []);
+  assert.deepEqual(passes(t), [[], ["0:c"]]);
+  // Row 2 has one slot, so a second line reaching it warns.
+  const u = slotChart(["> a || b", "> c || d"]);
+  assert.match(u.warnings.join("\n"), /no free pass on row 2 \(it has 1 slot for untagged lines\)/);
+});
+
+test("ADR 0021: more lines than slots warns with the slot count and ignores the extra line", () => {
+  const s = slotChart(["> (V1) a", "> (V1) b", "> (V1) c", "> (V1) d", "> (V1) e"]);
+  assert.equal(s.warnings.length, 1);
+  assert.match(s.warnings[0], /no free pass to go on \(the chord line makes 4 slots for \(V1\): row 1 x3, row 2 x1\); the extra line is ignored/);
+  assert.deepEqual(passes(s), [["V10:a", "V11:b", "V12:c"], ["V10:d"]]);
+});
+
+test("ADR 0021: a line too long for its row says to split with || or write one per pass", () => {
+  const w = slotChart(["> | a | b | c"]).warnings;
+  assert.equal(w.length, 1);
+  assert.match(w[0], /3 bar segments; row 1 has 2 bars\. Split a line into rows with "\|\|", or write one line per pass\./);
+});
+
+test("ADR 0021: a chord line not cut by repeat signs still stacks its > lines under the last row", () => {
+  const s = chartOf("V:\nC | G\n> a\n> b\n> c");
+  assert.deepEqual(plain(s.sections[0].rows[0].lyrics.map(l => l.text)), ["a", "b", "c"]);
+  assert.equal(s.sections[0].rows[0].lyrics[0].pass, undefined);
+});
