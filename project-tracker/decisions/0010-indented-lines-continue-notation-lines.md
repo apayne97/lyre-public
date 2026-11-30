@@ -1,6 +1,6 @@
 # 0010: An indented line continues the notation line above it
 
-- **Status:** proposed
+- **Status:** accepted
 - **Date:** 2026-11-29
 - **Supersedes:** (none; extends 0006)
 - **Review by:** (optional)
