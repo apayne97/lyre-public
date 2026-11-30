@@ -589,30 +589,60 @@ function fillGapsAndCompleteMeasure(events, beatsPerMeasure) {
   return { events: withGapsFilled };
 }
 
-// A notation block's optional "Key: <name>" line (its own line, right
-// after the block's heading, same position as a chord section's "(XYZ)"
-// abbreviation — see SECTION_ABBR_RE) — draws a traditional key signature
-// (sharps/flats after the clef) instead of spelling every accidental out
-// on each note. Accepts a bare major key ("Eb", "F#") or a minor one
-// ("Cm"/"C min"/"C minor"/"C aeolian", all the same thing) — a minor key
-// shares its relative major's signature (e.g. "Cm" = 3 flats, same as Eb
-// major). Returns the signature as a signed count (+N sharps, -N flats),
-// or {error} for an unrecognized key name.
-const MAJOR_KEY_SIGNATURES = {
-  C: 0, G: 1, D: 2, A: 3, E: 4, B: 5, "F#": 6, "C#": 7,
-  F: -1, Bb: -2, Eb: -3, Ab: -4, Db: -5, Gb: -6, Cb: -7,
-};
-const MINOR_KEY_SIGNATURES = {
-  A: 0, E: 1, B: 2, "F#": 3, "C#": 4, "G#": 5, "D#": 6, "A#": 7,
-  D: -1, G: -2, C: -3, F: -4, Bb: -5, Eb: -6, Ab: -7,
-};
+// A notation block's key signature: "-[Key] <name>" (or the old standalone
+// "Key: <name>" line right after the block's heading). The signature is the
+// accidental each LETTER carries when a scale is spelled with its own letter
+// steps (one letter per note for a 7-note scale), so it is not limited to the
+// circle of fifths: "E byzantine" (E F G# A B C D#) gets just G# and D#, and
+// "D dorian" (the notes of C major) gets none. Accepted names:
+//   "Ab", "F#"                 a major key
+//   "Cm", "C min"              a minor key
+//   "C minor", "C aeolian"     same, via the scale name
+//   "E byzantine", "D dorian"  a tonic plus any SCALES name (see findScaleKey)
+// A letter the scale uses with two different accidentals (the blues scale's
+// G-flat and G, the 8-note diminished scales) carries none, and the notes show
+// their own accidentals. Returns { accidentals: {letter: +1|-1}, tonic, scale }
+// ("scale" is the SCALES key), plus `warning` when the tonic can't be spelled
+// without a double accidental (the signature is then empty), or {error} for a
+// name that isn't a tonic + scale.
+// The accidentals a scale rooted on `tonic` puts on each letter, or null when
+// spelling it needs a double accidental (spellDegree would then move the note
+// to a different letter, so it is no longer one letter per note).
+function keySignatureAccidentals(tonic, scaleKey) {
+  const s = SCALES[scaleKey];
+  const rootLetter = LETTERS.indexOf(tonic[0]);
+  const seen = {};
+  for (let i = 0; i < s.intervals.length; i++) {
+    const d = spellDegree(tonic, s.intervals[i], s.letterSteps[i]);
+    if (d.letter !== LETTERS[(rootLetter + s.letterSteps[i]) % 7]) return null;
+    (seen[d.letter] = seen[d.letter] || new Set()).add(d.acc);
+  }
+  const accidentals = {};
+  for (const letter in seen) {
+    const [acc] = seen[letter];
+    if (seen[letter].size === 1 && acc !== 0) accidentals[letter] = acc;
+  }
+  return accidentals;
+}
 function parseKeySignature(name) {
-  const m = /^([A-Ga-g])([#b]?)\s*(m|min|minor|aeolian)?$/i.exec(name.trim());
-  if (!m) return { error: `Couldn't parse "${name}" as a key.` };
-  const key = m[1].toUpperCase() + (m[2] ? m[2].toLowerCase() : "");
-  const table = m[3] ? MINOR_KEY_SIGNATURES : MAJOR_KEY_SIGNATURES;
-  if (!(key in table)) return { error: `"${name}" isn't a standard key.` };
-  return { count: table[key] };
+  const text = name.trim();
+  let tonic, scale;
+  const m = /^([A-Ga-g])([#b]?)\s+(.+)$/.exec(text);
+  const scaleKey = m && findScaleKey(m[3]);
+  if (scaleKey) {
+    tonic = m[1].toUpperCase() + m[2];
+    scale = scaleKey;
+  } else {
+    const k = /^([A-Ga-g])([#b]?)\s*(m|min)?$/i.exec(text);
+    if (!k) return { error: `Couldn't parse "${name}" as a key (expected e.g. "Ab", "Cm" or "E byzantine").` };
+    tonic = k[1].toUpperCase() + (k[2] ? k[2].toLowerCase() : "");
+    scale = k[3] ? "minor" : "major";
+  }
+  const accidentals = keySignatureAccidentals(tonic, scale);
+  if (!accidentals) {
+    return { accidentals: {}, tonic, scale, warning: `"${name}" needs a double accidental, so no key signature is drawn (notes show their own accidentals).` };
+  }
+  return { accidentals, tonic, scale };
 }
 
 // A PERCUSSION voice line — "|" splits it into bars same as a melody
@@ -1142,11 +1172,12 @@ function parseSongSections(text, beatsPerMeasure) {
       if (percussion && contents.length > 2) {
         return { error: `Percussion notation block "${s.name}" has ${contents.length} voices — at most 2 (one above, one below the line) are supported.` };
       }
-      let keySignature = 0;
+      let keySignature = { accidentals: {}, tonic: "C", scale: "major" };
       if (blockKey) {
         const parsedKey = parseKeySignature(blockKey);
         if (parsedKey.error) return { error: parsedKey.error };
-        keySignature = parsedKey.count;
+        if (parsedKey.warning) warnings.push(`Notation block "${s.name}": ${parsedKey.warning}`);
+        keySignature = { accidentals: parsedKey.accidentals, tonic: parsedKey.tonic, scale: parsedKey.scale };
       }
       const voices = [];
       for (let vi = 0; vi < items.length; vi++) {
@@ -1503,8 +1534,8 @@ function transposeRootName(rootName, semitones, preferSharp) {
 // A notation block's shifted COPY (see transposeSong) — chord-symbol roots
 // move by `semitones` like the chart's, but literal pitches take the
 // SHORTEST way there (-5..+6) so a melody stays near its written range
-// instead of always climbing, and the key signature moves around the circle
-// of fifths (+7 sharps per semitone up). Percussion hits and rests have
+// instead of always climbing, and the key signature is re-spelled for the
+// new tonic. Percussion hits and rests have
 // nothing to shift.
 function transposeNotationBlock(block, semitones, preferSharp) {
   const up = ((semitones % 12) + 12) % 12;
@@ -1520,12 +1551,20 @@ function transposeNotationBlock(block, semitones, preferSharp) {
     if (ev.pitches) return { ...ev, pitches: ev.pitches.map(transposePitch) };
     return ev; // rest or percussion hit
   };
+  // The signature is re-spelled for the new tonic (not shifted around the circle of
+  // fifths), so exotic scales keep their own shape. A tonic that needs a double
+  // accidental tries its enharmonic twin (Db minor -> C# minor), else draws none.
   let keySignature = block.keySignature;
-  if (!block.percussion && keySignature !== undefined) {
-    let c = (((keySignature + 7 * semitones + 5) % 12) + 12) % 12 - 5; // -5..6
-    if (preferSharp && c < -4) c += 12; // 5 flats -> 7 sharps (Db -> C#)
-    else if (!preferSharp && c > 5) c -= 12; // 6 sharps -> 6 flats
-    keySignature = c;
+  if (!block.percussion && keySignature && keySignature.tonic) {
+    const { tonic, scale } = keySignature;
+    let newTonic = transposeRootName(tonic, semitones, preferSharp);
+    let accidentals = keySignatureAccidentals(newTonic, scale);
+    if (!accidentals) {
+      const twin = transposeRootName(tonic, semitones, !preferSharp);
+      accidentals = keySignatureAccidentals(twin, scale);
+      if (accidentals) newTonic = twin;
+    }
+    keySignature = { accidentals: accidentals || {}, tonic: newTonic, scale };
   }
   return { ...block, keySignature, voices: block.voices.map(events => events.map(transposeEvent)) };
 }
