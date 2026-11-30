@@ -1,6 +1,6 @@
 # 0013: Notation blocks are always light-styled
 
-- **Status:** proposed
+- **Status:** accepted
 - **Date:** 2026-11-30
 - **Supersedes:** (none)
 - **Review by:** (optional)

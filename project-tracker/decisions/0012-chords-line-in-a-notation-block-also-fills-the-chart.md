@@ -1,6 +1,6 @@
 # 0012: A `-[Chords]` line in a notation block also fills the chord chart
 
-- **Status:** proposed
+- **Status:** accepted
 - **Date:** 2026-11-30
 - **Supersedes:** (none; extends 0006, keeps 0009's repeats in agreement)
 - **Review by:** (optional)
