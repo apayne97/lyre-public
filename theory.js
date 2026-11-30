@@ -956,3 +956,10 @@ function repeatsForSystem(repeats, base, bars) {
   }
   return out;
 }
+
+// The repeats for system number `si` given the wrap setting (`wrapBars` 0 =
+// off: one system holding every bar). Off must not compute si * Infinity
+// (0 * Infinity is NaN, which silently dropped every repeat sign).
+function repeatsForSystemIndex(repeats, si, wrapBars) {
+  return wrapBars >= 1 ? repeatsForSystem(repeats, si * wrapBars, wrapBars) : repeatsForSystem(repeats, 0, Infinity);
+}
