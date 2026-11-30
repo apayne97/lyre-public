@@ -23,6 +23,7 @@ Notes: Playback features (not in the chart, try them here):
   MusicXML import: repeat barlines in a score become |: and :| (with the count) in the imported notation.
   Import panel: the Close button (top right) dismisses it without importing; it no longer grabs the keyboard when it opens.
   Google Drive: saving to a file that is in the Trash or no longer shared shows a clear message instead of failing silently; restore it in Drive or pick another file.
+  Note durations: "C4:8 D E F G A B C5" is eight eighth notes. ":N" after a note, chord or rest sets its length (:1 whole, :2 half, :4 quarter, :8 eighth, :16 sixteenth, a trailing "." dots it: ":8.") and stays in force for the following notes of that line, across bars, until the next ":N". With a duration set, notes follow each other without "@" pins; a pin still sets where a note starts. See Note durations below.
   Theme: dark is the default; the light theme is panel blue. Notation blocks always keep the light look, in both themes.
 
 Intro:
@@ -108,6 +109,9 @@ Repeat Signs:
 -[Chords] |: C | G :|x3 | C
 -[Rhythm] |: (@1 @2 @3 @4) | (@1 @2 @3 @4) :|x3 | (@1 @3)
 -[Notes] C4 D4 E4 F4 G4 F4 E4 D4 C4 G4
+
+Note durations (C4:8 sets an eighth, and it sticks):
+-[Notes] C4:8 D E F G A B C5 | R:4 E4:8 G E:4 D:8 C | C4:8. D:16 E:4 F G
 
 Clave:
 -[Perc] 1.1 2.3 4 | 2 3

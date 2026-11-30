@@ -926,3 +926,63 @@ test("keySignatureMarks: circle-of-fifths sets keep engraved octaves, others sit
     assert.equal(new Set(pos).size, pos.length);
   }
 });
+
+// ---- ADR 0015: a sticky ":N" duration on note tokens ----
+const durShape = line => {
+  const r = parseMelodyVoiceLine(line, 4);
+  assert.ok(!r.error, r.error);
+  return plain(r.events.map(e => `${e.pos}/${e.dur}${e.pitches ? e.pitches.map(p => p.letter + (p.acc === 1 ? "#" : p.acc === -1 ? "b" : "") + p.octave).join("+") : e.chordSymbol ? "chord" : ""}`));
+};
+const legacyShape = line => durShape(line);
+
+test(":N duration is sticky: eight 8ths from one suffix equal the pinned legato form", () => {
+  assert.deepEqual(durShape("C4:8 D E F G A B C5"), legacyShape("(C4@1 D4@1.3 E4@2 F4@2.3 G4@3 A4@3.3 B4@4 C5@4.3-)"));
+});
+
+test(":N covers dotted values, rests and later changes", () => {
+  assert.deepEqual(durShape("C4:8. D:16 E:4 F G"), legacyShape("(C4@1 D4@1.4 E4@2 F4@3 G4@4)"));
+  assert.deepEqual(durShape("R:4 E4:8 G E:4 D:8 C"), legacyShape("(R@1 E4@2 G4@2.3 E4@3 D4@4 C4@4.3-)"));
+});
+
+test(":N persists across bars and bars still restart at beat 1", () => {
+  const shape = durShape("C4:8 D E F G A B C5 | D E F G A B C D");
+  assert.equal(shape.length, 16);
+  assert.equal(shape[8], "16/2D5"); // bar 2 starts at 16 with the same duration
+});
+
+test(":N works on chords and chord symbols, and a pin moves position only", () => {
+  assert.deepEqual(durShape("[E4,G4]:8 [E,G] [F,A]").slice(0, 3), ["0/2E4+G4", "2/2E4+G4", "4/2F4+A4"]);
+  assert.deepEqual(durShape("[C]:2 [G]:2"), ["0/8chord", "8/8chord"]);
+  assert.deepEqual(durShape("C4:8@1 D@3 E").slice(0, 4), ["0/2C4", "2/6", "8/2D4", "10/2E4"]);
+});
+
+test(":N is not confused with repeat signs", () => {
+  const song = parseSongText("Title: T\nBeats: 4\n\nA:\n-[Rhythm] |: (@1 @2 @3 @4) :|x2\n-[Notes] C4 D E F\n\nB:\n-[Notes] |: C4:8 D E F G A B C5 :|x2");
+  assert.deepEqual(plain(song.warnings), []);
+  assert.equal(song.notationBlocks[1].repeats.length, 1);
+  assert.equal(song.notationBlocks[1].voices[0].length, 8);
+});
+
+test(":N continues across an indented continuation line and a ':' line isn't zipped onto a [Rhythm] line", () => {
+  const song = parseSongText("Title: T\nBeats: 4\n\nA:\n-[Notes] C4:8 D E F G A B C5\n       | D E F G A B C D\n\nB:\n-[Rhythm] (@1 @2)\n-[Notes] C4:4 D E F");
+  assert.equal(song.notationBlocks[0].voices[0].length, 16);
+  assert.equal(song.notationBlocks[1].voices[0].length, 4);
+});
+
+test(":N errors say what is wrong", () => {
+  assert.equal(parseMelodyVoiceLine("C4:8t D", 4).error, 'Duration ":8t" in "C4:8t" isn\'t supported — use :1 :2 :4 :8 :16, with an optional "." for dotted (:2. :4. :8.), and it must fit in one bar.');
+  assert.match(parseMelodyVoiceLine("C4:1. D", 4).error, /^Duration ":1\."/);
+  assert.match(parseMelodyVoiceLine("C4:16. D", 4).error, /^Duration ":16\."/);
+  assert.equal(parseMelodyVoiceLine("C4:2@4", 4).error, '"C4:2@4" at beat 4 lasts a half note, which runs past the end of bar 1 (this song has 4 beats per bar).');
+  assert.match(parseMelodyVoiceLine("C4:2 D E", 4).error, /lands beyond the end of bar 1/);
+  assert.ok(!parseMelodyVoiceLine("C4:2.", 3).error, "a dotted half is a whole 3/4 bar");
+});
+
+test(":N notes work beside a -[Chords] line and count bars like any other voice", () => {
+  const song = parseSongText("Title: T\nBeats: 4\n\nA:\n-[Chords] C | G\n-[Notes] C4:8 D E F G A B C5 | D E F G A B C D");
+  assert.deepEqual(plain(song.warnings), []);
+  const block = song.notationBlocks[0];
+  assert.equal(block.voices[1].length, 16);
+  assert.equal(notationBarCount(block, 4), 2);
+  assert.equal(song.sections.length, 1, "the chords line still fills the chart");
+});

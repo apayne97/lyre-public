@@ -353,17 +353,36 @@ function parseMelodyPitchOrBare(item) {
   return { letter: m[1].toUpperCase(), acc: m[2] === "#" ? 1 : m[2] === "b" ? -1 : 0, octave: null };
 }
 
+// ADR 0015: the text after a ":" that isn't a supported duration.
+function durationError(text, token) {
+  return `Duration ":${text}" in "${token}" isn't supported — use :1 :2 :4 :8 :16, with an optional "." for dotted (:2. :4. :8.), and it must fit in one bar.`;
+}
+const DURATION_NAMES = { 1: "a sixteenth note", 2: "an eighth note", 3: "a dotted eighth note", 4: "a quarter note", 6: "a dotted quarter note", 8: "a half note", 12: "a dotted half note", 16: "a whole note" };
+
 // One "-" (dash-)chain LINK — everything between dashes in one
 // whitespace-separated chunk — -> its own kind + optional position, before
 // any inference/duration-chaining has been resolved (see
 // parseMelodyVoiceLine, which does that across the whole line).
 function parseMelodyChainLink(str) {
   const posMatch = /@(\d+)(?:\.(\d+))?$/.exec(str);
-  const body = posMatch ? str.slice(0, posMatch.index) : str;
+  let body = posMatch ? str.slice(0, posMatch.index) : str;
   const posParts = !posMatch ? null : [Number(posMatch[1]), posMatch[2]]
     .filter(x => x !== undefined).map(Number);
 
-  if (/^r$/i.test(body)) return { kind: "rest", posParts };
+  // ADR 0015: an optional ":N" / ":N." duration suffix sits between the token
+  // and its "@" pin ("C4:8@3", "[E4,G4]:8", "R:4"). The colon is split off
+  // here so everything below sees the plain token.
+  let durUnits = null;
+  const durMatch = /^(\[[^\]]*\]|[^:\[\]]+):(.*)$/.exec(body);
+  if (durMatch) {
+    body = durMatch[1];
+    const d = /^(1|2|4|8|16)(\.)?$/.exec(durMatch[2]);
+    const units = d ? (16 / Number(d[1])) * (d[2] ? 1.5 : 1) : NaN;
+    if (!Number.isInteger(units)) return { error: durationError(durMatch[2], str) };
+    durUnits = units;
+  }
+
+  if (/^r$/i.test(body)) return { kind: "rest", posParts, durUnits };
 
   const bracketMatch = /^\[(.+)\]$/.exec(body);
   if (bracketMatch) {
@@ -372,16 +391,16 @@ function parseMelodyChainLink(str) {
     if (items.length === 1) {
       const parsedChord = parseChordSymbol(items[0]);
       if (!parsedChord) return { error: `Couldn't parse "${items[0]}" as a chord symbol in "${str}".` };
-      return { kind: "chordSymbol", root: parsedChord.root, chord: parsedChord.chord, posParts };
+      return { kind: "chordSymbol", root: parsedChord.root, chord: parsedChord.chord, posParts, durUnits };
     }
     const pitches = items.map(parseMelodyPitchOrBare);
     if (pitches.some(p => p === undefined)) return { error: `Couldn't parse a pitch in "${str}".` };
-    return { kind: "note", pitches, posParts };
+    return { kind: "note", pitches, posParts, durUnits };
   }
 
   const p = parseMelodyPitchOrBare(body);
   if (p === undefined) return { error: `Couldn't parse melody token "${str}".` };
-  return { kind: "note", pitches: [p], posParts };
+  return { kind: "note", pitches: [p], posParts, durUnits };
 }
 
 function sameEntryPitches(a, b) {
@@ -411,6 +430,7 @@ function parseMelodyVoiceLine(line, beatsPerMeasure) {
   if (bars.length === 0) return { error: "Notation voice has no notes." };
 
   let lastOctave = null, lastBracketOctaves = null; // persist across bars — no reason a bar boundary should force respelling an octave
+  let stickyDur = null; // ADR 0015: the last ":N" duration (in 16ths) — persists across bars, null until a line sets one
   const flat = [];
 
   for (let barIdx = 0; barIdx < bars.length; barIdx++) {
@@ -448,18 +468,27 @@ function parseMelodyVoiceLine(line, beatsPerMeasure) {
         const parsed = parseMelodyChainLink(parts[i]);
         if (parsed.error) return { error: parsed.error };
 
+        if (parsed.durUnits !== null) {
+          if (parsed.durUnits !== beatsPerMeasure * 4 && !STD_DURATIONS_16THS.includes(parsed.durUnits)) {
+            return { error: durationError(/:([^:]*)$/.exec(parts[i])[1].replace(/@.*$/, ""), parts[i]) };
+          }
+          stickyDur = parsed.durUnits;
+        }
         let linkPos, linkRes;
         if (parsed.posParts) {
           if (parsed.posParts[0] < 1 || parsed.posParts[0] > beatsPerMeasure) {
             return { error: `Beat ${parsed.posParts[0]} is out of range in "${chunk}" (this song has ${beatsPerMeasure} beats per bar).` };
           }
           const r = posToUnits(parsed.posParts, beatsPerMeasure);
-          linkPos = r.pos; linkRes = r.resUnits;
+          linkPos = r.pos; linkRes = stickyDur ?? r.resUnits; // a pin sets the position only once a ":N" is in force
         } else {
-          linkPos = pos; linkRes = resUnits;
+          linkPos = pos; linkRes = stickyDur ?? resUnits;
         }
         if (linkPos >= beatsPerMeasure * 4) {
           return { error: `"${chunk}" lands beyond the end of bar ${barIdx + 1} (this song has ${beatsPerMeasure} beats per bar).` };
+        }
+        if (stickyDur !== null && linkPos + linkRes > beatsPerMeasure * 4) {
+          return { error: `"${parts[i]}" at beat ${1 + Math.floor(linkPos / 4)} lasts ${DURATION_NAMES[linkRes] || "a whole bar"}, which runs past the end of bar ${barIdx + 1} (this song has ${beatsPerMeasure} beats per bar).` };
         }
         pos = linkPos + linkRes;
         resUnits = linkRes;
@@ -709,7 +738,7 @@ function isRhythmOnlyLine(tokens) {
   return tokens.length > 0 && tokens.every(t => t === "|" || /^\(*@\d+(\.\d+)?\)*$/.test(t));
 }
 function isPitchOnlyLine(tokens) {
-  return tokens.length > 0 && tokens.every(t => !/[@|()]/.test(t));
+  return tokens.length > 0 && tokens.every(t => !/[@|():]/.test(t)); // a ":N" duration makes a line self-timed (ADR 0015), never a pitch list to pair with a rhythm line
 }
 
 // Splices a rhythm line's position pins onto a pitch line's bare tokens,
