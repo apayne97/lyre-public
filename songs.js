@@ -824,6 +824,41 @@ function expandNotationRepeats(block, beatsPerMeasure) {
   return { voices, endPos: writtenEnd + extraBefore(writtenEnd) };
 }
 
+// ---- Bar numbers and "play from bar N" (notation blocks) ----
+// Bars are numbered 1-based as WRITTEN (a repeated stretch counts once).
+function notationBarCount(block, beatsPerMeasure) {
+  const writtenEnd = Math.max(0, ...block.voices.flat().map(ev => ev.pos + ev.dur));
+  return Math.ceil(writtenEnd / (beatsPerMeasure * 4));
+}
+
+// The written bar number sounding in each PLAYED bar, in order (so with
+// |: A B :|x2 C it is [1, 2, 1, 2, 3]) — same expansion as expandNotationRepeats.
+function notationPlayedBars(block, beatsPerMeasure) {
+  const count = notationBarCount(block, beatsPerMeasure);
+  const repeats = block.repeats || [];
+  const out = [];
+  for (let bar = 0; bar < count;) {
+    const r = repeats.find(r => bar === r.from);
+    if (!r) { out.push(bar + 1); bar++; continue; }
+    for (let k = 0; k < r.times; k++) for (let b = r.from; b < r.to; b++) out.push(b + 1);
+    bar = r.to;
+  }
+  return out;
+}
+
+// Where playback begins when starting from written bar `startBar` (1-based):
+// `offset` is that bar's FIRST pass in 16th units of the expanded music
+// (events before it are dropped; the rest play unchanged, so a start inside
+// a repeat still plays the repeat's later passes), and `bars` lists
+// { bar, at } — each played bar's written number and start time relative to
+// the start — for lighting the number. A missing/out-of-range bar starts at the top.
+function notationPlayPlan(block, beatsPerMeasure, startBar) {
+  const barLen = beatsPerMeasure * 4;
+  const played = notationPlayedBars(block, beatsPerMeasure);
+  const i0 = Math.max(0, played.indexOf(startBar));
+  return { offset: i0 * barLen, bars: played.slice(i0).map((bar, i) => ({ bar, at: i * barLen })) };
+}
+
 // ---- Line tags: "-[Notes]", "-[Chords]", "-[Rhythm]" ----
 // A notation voice line may start with an explicit tag saying what kind of
 // line it is (always optional for notes — untagged lines behave exactly as

@@ -1741,6 +1741,51 @@ function repeatAtBoundary(repeats, i) {
   return { opens: (repeats || []).some(r => r.from === i), closes: (repeats || []).find(r => r.to === i) };
 }
 
+// Bar numbers: one small clickable number above the start of each written bar
+// (drawn once per system, not per voice). `nums` = { els: Map(bar -> <g>),
+// pick(bar) } from buildNotationBlockEl; `sysTop` is the system's top y, with
+// BAR_NUM_ROOM reserved there. See the notation-bar-number rules in style.css.
+const BAR_NUM_ROOM = 28;
+function drawBarNumbers(svg, barXs, firstBar, sysTop, nums) {
+  if (!nums) return;
+  barXs.forEach((bx, i) => {
+    const bar = firstBar + i;
+    const g = el("g", { class: "bar-num", role: "button", tabindex: 0, "aria-label": `Start from bar ${bar}`, "aria-pressed": "false" });
+    g.appendChild(el("rect", { class: "bar-num-hit", x: bx - 3, y: sysTop, width: 44, height: 44 })); // invisible tap area, resized by fitBarNumbers
+    g.appendChild(el("rect", { x: bx + 1, y: sysTop, width: 38, height: BAR_NUM_ROOM - 2, rx: 4 }));
+    g.appendChild(el("path", { class: "bar-num-flag", d: `M${bx + 5} ${sysTop + 8}l7 5.5l-7 5.5z` }));
+    g.appendChild(el("text", { x: bx + 28, y: sysTop + 18, "text-anchor": "middle", "font-size": 15 })).textContent = String(bar);
+    g._at = { cx: bx + 20, sysTop };
+    g.addEventListener("click", () => nums.pick(bar));
+    g.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); nums.pick(bar); } });
+    svg.appendChild(g);
+    nums.els.set(bar, g);
+  });
+}
+
+// The svg is scaled down on a narrow screen (global `svg {max-width: 100%}`),
+// which would shrink the numbers and their tap areas with it: keep the digits
+// near 11px and the tap area at 44px on screen by sizing them in svg units.
+function fitBarNumbers(svg, viewWidth, nums) {
+  if (typeof ResizeObserver === "undefined") return;
+  new ResizeObserver(() => {
+    const w = svg.getBoundingClientRect().width;
+    if (!w) return;
+    const scale = w / viewWidth;
+    const k = Math.min(1.6, Math.max(1, 11 / (15 * scale)));
+    const hit = Math.max(44, 44 / scale);
+    nums.els.forEach(g => {
+      const { cx, sysTop } = g._at;
+      const text = g.querySelector("text");
+      text.setAttribute("font-size", 15 * k);
+      text.setAttribute("y", sysTop + 13 + 5 * k);
+      const r = g.querySelector(".bar-num-hit");
+      r.setAttribute("x", cx - hit / 2); r.setAttribute("y", sysTop);
+      r.setAttribute("width", hit); r.setAttribute("height", hit);
+    });
+  }).observe(svg);
+}
+
 // Shared staff/clef/key-signature/barline scaffolding for a block's
 // combined content — `noteVoices` (each rendered with its own rhythm, but
 // see stem-direction below) and `chordVoices` (pure chord-symbol voices,
@@ -1778,11 +1823,15 @@ function renderCombinedStaff(svg, noteVoices, chordVoices, beatsPerMeasure, cfg)
   }
 
   const staffBottom = cfg.topY + 4 * STAFF_LINE_SPACING;
+  const barXs = [];
   barPositions.forEach((bp, i) => {
     const bx = barlineX(bp, sortedPositions, xMap, cfg.notesX0);
+    if (bp < endPos) barXs.push(bx);
     const dotYs = [cfg.topY + 1.5 * STAFF_LINE_SPACING, cfg.topY + 2.5 * STAFF_LINE_SPACING];
     drawBarline(svg, bx, cfg.topY, staffBottom, dotYs, cfg.topY - 12, bp === 0, repeatAtBoundary(cfg.repeats, i));
   });
+
+  drawBarNumbers(svg, barXs, cfg.firstBar, cfg.sysTop, cfg.barNums);
 
   chordVoices.forEach(events => {
     events.forEach(ev => {
@@ -1880,10 +1929,14 @@ function renderPercussionVoice(svg, events, beatsPerMeasure, cfg) {
   const x1 = Math.max(...xMap.values(), cfg.notesX0) + 40;
 
   svg.appendChild(el("line", { x1: cfg.x0, y1: cfg.topY, x2: x1, y2: cfg.topY, stroke: "var(--ink)", "stroke-width": 2 }));
+  const barXs = [];
   barPositions.forEach((bp, i) => {
     const bx = barlineX(bp, sortedPositions, xMap, cfg.notesX0);
+    if (bp < endPos) barXs.push(bx);
     drawBarline(svg, bx, cfg.topY - 16, cfg.topY + 16, [cfg.topY - 7, cfg.topY + 7], cfg.topY - 20, bp === 0, repeatAtBoundary(cfg.repeats, i));
   });
+
+  drawBarNumbers(svg, barXs, cfg.firstBar, cfg.sysTop, cfg.barNums);
 
   for (const ev of events) {
     const x = xMap.get(ev.pos);
@@ -1959,9 +2012,25 @@ function buildNotationBlockEl(block, beatsPerMeasure, getBpm, wrapBars = 0) {
       paint();
     });
   }
+  // Bar numbers: clicking one sets (or, clicking it again, clears) this
+  // block's start point; the next Play starts from that bar. Held per block
+  // object, not persisted. Highlighting follows playback via `onBar`.
+  const nums = { els: new Map(), pick: null };
+  const paintBars = playingBar => nums.els.forEach((g, bar) => {
+    const start = notationStartBars.get(block) === bar;
+    g.classList.toggle("start", start);
+    g.setAttribute("aria-pressed", String(start));
+    g.classList.toggle("playing", playingBar === bar);
+  });
+  let litBar = null;
+  const onBar = bar => { litBar = bar; paintBars(bar); };
+  nums.pick = bar => {
+    if (notationStartBars.get(block) === bar) notationStartBars.delete(block); else notationStartBars.set(block, bar);
+    paintBars(litBar);
+  };
   playBtn.addEventListener("click", () => {
     if (notationPlayback && notationPlayback.btn === playBtn) { stopNotationPlayback(); return; }
-    playNotationBlock(block, beatsPerMeasure, getBpm(), !notationChordsOff.has(blockKey), playBtn);
+    playNotationBlock(block, beatsPerMeasure, getBpm(), !notationChordsOff.has(blockKey), playBtn, notationStartBars.get(block) || null, onBar);
   });
   header.append(title, playBtn);
   if (chordsBtn) header.appendChild(chordsBtn);
@@ -1980,15 +2049,19 @@ function buildNotationBlockEl(block, beatsPerMeasure, getBpm, wrapBars = 0) {
   const sysRepeats = si => repeatsForSystemIndex(block.repeats, si, wrapBars);
   const roomFor = reps => reps.some(r => r.from === 0) ? 30 : 0;
   if (block.percussion) {
-    const sysHeight = topPad + 60;
+    // Room above the line for the number row plus up-stems/flags, which would otherwise cross the numbers.
+    const percTop = BAR_NUM_ROOM + 40;
+    const sysHeight = percTop + 60;
     systems.forEach((sysVoices, si) => {
       const repeats = sysRepeats(si);
+      const firstVoice = sysVoices.findIndex(events => events.length);
       sysVoices.forEach((events, i) => {
         if (!events.length) return;
         const cfg = {
-          topY: si * sysHeight + topPad, x0: STAFF_LINES_X0, notesX0: STAFF_LINES_X0 + 20 + roomFor(repeats),
+          topY: si * sysHeight + percTop, x0: STAFF_LINES_X0, notesX0: STAFF_LINES_X0 + 20 + roomFor(repeats),
           percussionOffset: sysVoices.length === 1 ? 0 : (i === 0 ? -1 : 1),
-          repeats,
+          repeats, sysTop: si * sysHeight, firstBar: 1 + si * Math.max(wrapBars, 0),
+          barNums: i === firstVoice ? nums : null, // one number row per system, not per voice
         };
         maxX = Math.max(maxX, renderPercussionVoice(svg, events, beatsPerMeasure, cfg));
       });
@@ -2005,7 +2078,7 @@ function buildNotationBlockEl(block, beatsPerMeasure, getBpm, wrapBars = 0) {
     // Chord labels sit above the staff whether they come from an all-chord
     // voice or are mixed into a melodic one, so check every event.
     const hasLabels = block.voices.some(events => events.some(ev => ev.chordSymbol));
-    const topOffset = topPad + Math.max(0, range.max - 8) * (STAFF_LINE_SPACING / 2) + (hasLabels ? CHORD_LABEL_HEADROOM : 0);
+    const topOffset = topPad + Math.max(0, range.max - 8) * (STAFF_LINE_SPACING / 2) + (hasLabels ? CHORD_LABEL_HEADROOM : 0) + BAR_NUM_ROOM;
     const keySigWidth = keySignatureWidth(block.keySignature);
     const sysHeight = topOffset + 4 * STAFF_LINE_SPACING + Math.max(0, -range.min) * (STAFF_LINE_SPACING / 2) + 30;
     systems.forEach((sysVoices, si) => {
@@ -2015,16 +2088,19 @@ function buildNotationBlockEl(block, beatsPerMeasure, getBpm, wrapBars = 0) {
       const cfg = {
         topY: si * sysHeight + topOffset, x0: STAFF_LINES_X0, notesX0: STAFF_LINES_X0 + 85 + keySigWidth + roomFor(repeats), drawClef: true,
         keySignature: block.keySignature, keySigX0: STAFF_LINES_X0 + 85, repeats,
+        sysTop: si * sysHeight, firstBar: 1 + si * Math.max(wrapBars, 0), barNums: nums,
       };
       maxX = Math.max(maxX, renderCombinedStaff(svg, noteVoices, chordVoices, beatsPerMeasure, cfg));
     });
     totalHeight = systems.length * sysHeight;
   }
 
+  paintBars(null);
   svg.setAttribute("viewBox", `0 0 ${maxX} ${totalHeight}`);
   svg.setAttribute("width", maxX);
   svg.setAttribute("height", totalHeight);
   wrap.appendChild(svg);
+  fitBarNumbers(svg, maxX, nums);
   return wrap;
 }
 
@@ -2052,6 +2128,8 @@ function playClaveHit(ctx, startTime, peakGain) {
 const notationChordsOff = new Set();
 // The one notation block currently sounding, if any: { btn, oscs, timer }.
 let notationPlayback = null;
+// Each block's chosen start bar (1-based), by block object — see buildNotationBlockEl.
+const notationStartBars = new WeakMap();
 
 function setNotationPlayBtn(btn, block, playing) {
   btn.textContent = playing ? "■" : "▶";
@@ -2063,9 +2141,11 @@ function setNotationPlayBtn(btn, block, playing) {
 // chord-chart engine's are left alone) and resets its button.
 function stopNotationPlayback() {
   if (!notationPlayback) return;
-  const { btn, oscs, timer, block } = notationPlayback;
+  const { btn, oscs, timer, block, barTimers, onBar } = notationPlayback;
   notationPlayback = null;
   clearTimeout(timer);
+  barTimers.forEach(clearTimeout);
+  if (onBar) onBar(null);
   const now = getAudioCtx().currentTime;
   oscs.forEach(osc => { try { osc.stop(now); } catch (e) { /* already ended */ } });
   activeOscillators = activeOscillators.filter(o => !oscs.includes(o));
@@ -2077,15 +2157,20 @@ function stopNotationPlayback() {
 // isn't synced to the main Play button's timeline, just its own thing).
 // `withChords` false skips the chord-symbol events (notes only). Starting
 // one block stops whichever was already playing; `btn` flips to ■ until
-// the block ends or is stopped.
-function playNotationBlock(block, beatsPerMeasure, bpm, withChords = true, btn = null) {
+// the block ends or is stopped. `startBar` (1-based, as written) starts from
+// that bar's first pass (see notationPlayPlan); `onBar(bar)` is called as each
+// bar starts sounding and with null when playback ends.
+function playNotationBlock(block, beatsPerMeasure, bpm, withChords = true, btn = null, startBar = null, onBar = null) {
   stopNotationPlayback();
   const ctx = getAudioCtx();
   const secPerUnit = (60 / bpm) / 4; // a beat (quarter) = 4 units
   const startTime = ctx.currentTime + 0.05;
   const before = new Set(activeOscillators);
   // Repeat signs are expanded here only — the staff draws the block as written.
-  const played = expandNotationRepeats(block, beatsPerMeasure);
+  const expanded = expandNotationRepeats(block, beatsPerMeasure);
+  const plan = notationPlayPlan(block, beatsPerMeasure, startBar);
+  const played = { endPos: expanded.endPos - plan.offset, voices: expanded.voices.map(events =>
+    events.filter(ev => ev.pos >= plan.offset).map(ev => ({ ...ev, pos: ev.pos - plan.offset }))) };
   played.voices.forEach(events => {
     events.forEach(ev => {
       if (ev.chordSymbol && !withChords) return;
@@ -2118,7 +2203,8 @@ function playNotationBlock(block, beatsPerMeasure, bpm, withChords = true, btn =
   if (!btn) return;
   setNotationPlayBtn(btn, block, true);
   notationPlayback = {
-    btn, block,
+    btn, block, onBar,
+    barTimers: onBar ? plan.bars.map(({ bar, at }) => setTimeout(() => onBar(bar), (0.05 + at * secPerUnit) * 1000)) : [],
     oscs: activeOscillators.filter(o => !before.has(o)),
     timer: setTimeout(() => stopNotationPlayback(), (0.05 + endPos * secPerUnit + 0.1) * 1000),
   };
