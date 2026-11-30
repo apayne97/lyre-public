@@ -31,8 +31,8 @@ test("% repeats the previous bar, %N repeats its last N chords", () => {
   assert.deepEqual(measures[1].map(e => e.root), measures[0].map(e => e.root));
 });
 
-test("[Nx] marks a row's playback repeat count without duplicating it", () => {
-  const song = parseSongText(`Title: T\nArtist: A\n\nV:\nCmaj7 | Dm7 [4x]`);
+test("|: :|xN on a chart row sets its playback repeat count without duplicating it", () => {
+  const song = parseSongText(`Title: T\nArtist: A\n\nV:\n|: Cmaj7 | Dm7 :|x4`);
   assert.equal(song.sections[0].rows[0].repeatCount, 4);
   assert.equal(song.sections[0].rows[0].measures.length, 2); // still just the 2 written bars
 });
@@ -302,7 +302,7 @@ test("setNotesInRawText round-trips through parseSongText, replacing old notes",
 test("looksMarkdownMangled flags markdown-escaped songs files, not clean ones", () => {
   // What Drive's markdown editor turned a songs file into (2026-10-28).
   assert.equal(looksMarkdownMangled("Em7 \\| Am7 \\| F\\#m7 \\[2x\\]"), true);
-  assert.equal(looksMarkdownMangled("Title: A\nArtist: B\n\nV:\nEm7 | Am7 | F#m7 [2x]\n> la la@1.1"), false);
+  assert.equal(looksMarkdownMangled("Title: A\nArtist: B\n\nV:\n|: Em7 | Am7 | F#m7 :|x2\n> la la@1.1"), false);
   for (const text of Object.values(SONG_TEXTS)) assert.equal(looksMarkdownMangled(text), false);
 });
 
@@ -792,27 +792,22 @@ test("|| starts a new chart row in a -[Chords] line, and bars keep counting", ()
   assert.deepEqual(plain(chordVoice(s).map(e => e.pos)), [0, 16, 32, 48]);
 });
 
-test("[Nx] on a -[Chords] row is the same repeat as :|xN: chart and playback agree", () => {
-  const suffix = chartOf("Intro:\n-[Chords] Dm | G [3x]\n-[Notes] C4@1 | D4@1");
+test("|: :|xN on a -[Chords] row: chart and playback agree", () => {
   const signs = chartOf("Intro:\n-[Chords] |: Dm | G :|x3\n-[Notes] C4@1 | D4@1");
-  assert.deepEqual(plain(suffix.sections[0].rows), plain(signs.sections[0].rows));
-  assert.deepEqual(plain(suffix.notationBlocks[0].repeats), [{ from: 0, to: 2, times: 3 }]);
-  assert.deepEqual(plain(suffix.notationBlocks[0].repeats), plain(signs.notationBlocks[0].repeats));
-  const played = expandNotationRepeats(suffix.notationBlocks[0], 4);
-  assert.equal(played.endPos, 6 * 16);
+  assert.equal(signs.sections[0].rows[0].repeatCount, 3);
+  assert.deepEqual(plain(signs.notationBlocks[0].repeats), [{ from: 0, to: 2, times: 3 }]);
+  assert.equal(expandNotationRepeats(signs.notationBlocks[0], 4).endPos, 6 * 16);
 });
 
-test("[Nx] and matching repeat signs together are fine; different ones are an error", () => {
-  const same = chartOf("Intro:\n-[Chords] |: Dm | G :|x3 [3x]\n-[Notes] C4@1 | D4@1");
-  assert.equal(same.error, undefined);
-  assert.deepEqual(plain(same.notationBlocks[0].repeats), [{ from: 0, to: 2, times: 3 }]);
-  assert.match(chartOf("Intro:\n-[Chords] Dm | G [3x]\n-[Notes] |: C4@1 | D4@1 :|x2").error, /different repeats/);
-  assert.match(chartOf("Intro:\n-[Chords] |: Dm | G :|x2 [3x]\n-[Notes] C4@1 | D4@1").error, /different repeats/);
+test("ADR 0017: [Nx] on a -[Chords] line is an error that gives the replacement", () => {
+  const e = chartOf("Intro:\n-[Chords] Dm | G [3x]\n-[Notes] C4@1 | D4@1").error;
+  assert.match(e, /^Notation block "Intro": "\[3x\]" is no longer a repeat: write "\|: \.\.\. :\|x3" around the bars to repeat \("-\[Chords\] Dm \| G \[3x\]" becomes "-\[Chords\] \|: Dm \| G :\|x3"\)\.$/);
 });
 
-test("[Nx] after a || line applies to both rows, as in a chart", () => {
-  const s = chartOf("Intro:\n-[Chords] Dm | G || C [2x]\n-[Notes] C4@1 | D4@1 | E4@1");
+test("ADR 0017: a || line takes a repeat per row, and a repeat can't cross ||", () => {
+  const s = chartOf("Intro:\n-[Chords] |: Dm | G :|x2 || |: C :|x2\n-[Notes] C4@1 | D4@1 | E4@1");
   assert.deepEqual(plain(s.notationBlocks[0].repeats), [{ from: 0, to: 2, times: 2 }, { from: 2, to: 3, times: 2 }]);
+  assert.match(chartOf("Intro:\n-[Chords] |: Dm | G || C :|x2\n-[Notes] C4@1 | D4@1 | E4@1").error, /cross a "\|\|" row break/);
 });
 
 test("(3) per-bar beat counts are a clear error in a -[Chords] line", () => {
@@ -1007,8 +1002,8 @@ test("block lyrics: (V1)/(V2) tags cover every segment of the line", () => {
   assert.deepEqual(lyr(s.sections[0].rows[1]), ["V1:b", "V2:d"]);
 });
 
-test("block lyrics: a [Nx] row takes one segment; repeat signs cut rows", () => {
-  const a = blockSong("Intro:\n-[Chords] C | G [2x]\n-[Notes] C4@1\n> once");
+test("block lyrics: a repeated row takes one segment; repeat signs cut rows", () => {
+  const a = blockSong("Intro:\n-[Chords] |: C | G :|x2\n-[Notes] C4@1\n> once");
   assert.equal(a.sections[0].rows[0].repeatCount, 2);
   assert.deepEqual(lyr(a.sections[0].rows[0]), [":once"]);
   const b = blockSong("Intro:\n-[Chords] |: C :|x2 | G\n-[Notes] C4@1\n> first || second");
@@ -1037,4 +1032,52 @@ test("block lyrics: all-'>' sections stay lyrics blocks; chart sections stay cha
   const s = blockSong("Bridge:\n> just words\n\nVerse:\nC | G\n> chart words");
   assert.equal(s.lyricsBlocks.length, 1);
   assert.deepEqual(lyr(s.sections[0].rows[0]), [":chart words"]);
+});
+
+// ---- ADR 0017: one repeat grammar for chart rows and notation blocks ----
+const rowSig = r => `${r.measures.length}x${r.repeatCount}`;
+
+test("ADR 0017: |: :|xN around a whole chart line repeats the row; a bare :| is x2", () => {
+  const s = chartOf("V:\n|: Em7 | A7 :|x6\nC | G :|");
+  assert.deepEqual(plain(s.sections[0].rows.map(rowSig)), ["2x6", "2x2"]);
+});
+
+test("ADR 0017: a repeat inside a chart row cuts it into rows; several per line; :|: both closes and opens", () => {
+  const a = chartOf("V:\nC | |: F | G :|x3 | Am");
+  assert.deepEqual(plain(a.sections[0].rows.map(rowSig)), ["1x1", "2x3", "1x1"]);
+  const b = chartOf("V:\n|: C | G :|: F | Am :|x4");
+  assert.deepEqual(plain(b.sections[0].rows.map(rowSig)), ["2x2", "2x4"]);
+  const c = chartOf("V:\nC | G :| Am | F"); // ":|" with no opener repeats from the first bar
+  assert.deepEqual(plain(c.sections[0].rows.map(rowSig)), ["2x2", "2x1"]);
+});
+
+test("ADR 0017: % copies the bar written before it, across a repeat sign", () => {
+  const s = chartOf("V:\n|: C | G :|x2 | %");
+  const rows = s.sections[0].rows;
+  assert.equal(rows[1].measures[0][0].root, "G");
+});
+
+test("ADR 0017: N.C. can repeat, and a repeat can't cross ||", () => {
+  assert.deepEqual(plain(chartOf("V:\n|: N.C. :|x2").sections[0].rows.map(rowSig)), ["1x2"]);
+  assert.match(chartOf("V:\n|: C | G || F :|x2").error, /cross a "\|\|" row break/);
+  assert.match(chartOf("V:\n|: C | G").error, /never closed/);
+});
+
+test("ADR 0017: lyrics follow the last row; a line cut by repeats splits its > lines on ||", () => {
+  const plainLine = chartOf("V:\n|: C | G :|x2\n> words");
+  assert.deepEqual(plain(plainLine.sections[0].rows[0].lyrics.map(l => l.text)), ["words"]);
+  const cut = chartOf("V:\nC | |: F | G :|x2 | Am\n> one || two || three");
+  assert.deepEqual(plain(cut.sections[0].rows.map(r => r.lyrics.map(l => l.text))), [["one"], ["two"], ["three"]]);
+});
+
+test("ADR 0017: [Nx] is an error naming section and line, lists every one, and keeps other errors", () => {
+  const e = chartOf("Verse:\nEm7 | A7 [6x]\n\nChorus:\nC | G [2x]\nzzz | C").error;
+  assert.match(e, /Section "Verse": "\[6x\]" is no longer a repeat: write "\|: \.\.\. :\|x6" around the bars to repeat \("Em7 \| A7 \[6x\]" becomes "\|: Em7 \| A7 :\|x6"\)\./);
+  assert.match(e, /Section "Chorus": "\[2x\]"/);
+  assert.equal(e.split("\n").length, 3); // two [Nx] lines + the other parse error
+  assert.match(chartOf("V:\nC | G [2x]").error, /^Section "V": "\[2x\]"/);
+});
+
+test("ADR 0017: songs-data.txt has no [Nx] left", () => {
+  assert.doesNotMatch(require("node:fs").readFileSync(require("node:path").join(__dirname, "..", "songs-data.txt"), "utf8"), /\[\d+x\]/);
 });
