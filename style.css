@@ -1629,3 +1629,18 @@ svg .lit { filter: brightness(1.4) drop-shadow(0 0 5px var(--ink)); stroke: var(
 .fifths-note { font-size: 24px; font-weight: 800; }
 .fifths-code { font-size: 17px; font-weight: 700; opacity: 0.8; }
 .fifths-wedge.selected text { fill: #fff; opacity: 1; }
+
+/* Chord set tray on the Scales page (ADR 0019). */
+.chord-set { margin-top: 14px; padding-top: 8px; border-top: 1px solid var(--border); }
+.chord-set .rail-row { flex-wrap: wrap; gap: 6px; }
+.chord-set-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; font-size: 13px; }
+.chord-chip {
+  display: inline-flex; align-items: center; border: 1px solid var(--border);
+  border-radius: 16px; background: var(--bg); cursor: grab;
+}
+.chord-chip.cur { background: var(--ocean-deep, #046997); border-color: transparent; }
+.chord-chip.cur button { color: #fff; }
+.chord-chip button { border: 0; background: none; color: var(--text); font: inherit; cursor: pointer; padding: 3px 4px; }
+.chord-chip .chip-label { font-weight: 700; padding-left: 10px; }
+.chord-chip .chip-x { opacity: .6; padding-right: 8px; }
+.chord-set .hint { font-size: 12px; opacity: .8; min-height: 1em; }

@@ -110,3 +110,12 @@ test("wheel pickers share one wheel icon; the pencil stays for Edit", () => {
   assert.ok(views.includes("function wheelSvg(") && !/icon\.innerHTML = "&#9998;"/.test(views), "root pickers use the wheel glyph");
   assert.ok(prog.includes('id="editSongBtn"') && prog.slice(prog.indexOf('id="editSongBtn"')).includes("&#9998; Edit"));
 });
+
+test("scales.html has the chord set tray and loads the scripts it needs", () => {
+  const html = read("scales.html");
+  for (const id of ["chordSetTray", "chordSetSelect", "chordSetChips", "chordSetAdd", "chordSetPrev", "chordSetNext", "chordSetPlay", "chordSetCopy", "chordSetPaste"]) {
+    assert.ok(html.includes(`id="${id}"`), id);
+  }
+  const order = ["theory.js", "views.js", "songs.js", "chordsets.js"].map(f => html.indexOf(`<script src="${f}">`));
+  assert.ok(order.every((i, n) => i > 0 && (n === 0 || i > order[n - 1])), "script order " + order);
+});

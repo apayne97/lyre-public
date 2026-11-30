@@ -20,8 +20,8 @@ The Scales page gets a **Chord set** tray in the rail: a named, ordered list of 
   everything before the first `: `; unreadable symbols are skipped with a message.
 - **Back.** Stepping through a set does not push the Back history (Back stays for jumps: substitutions,
   resolutions, enharmonics). Adding the current chord does not move anything.
-- **Share link.** The link also carries the *active set* as `chordSet=Name~Dm7.G7.Cmaj7` (and the position), so
-  the recipient sees the tray; it opens as an unsaved set with a "Save" button, and is never written to their storage
+- **Share link.** The link also carries the *active set* as `chordset=Name: Dm7 G7 Cmaj7` (the text form), so
+  the recipient sees the tray; it opens as an unsaved set (Rename saves it, or Add this chord), and is never written to their storage
   unasked.
 - **Reserved for later (not built):** a `Chord Sets:` header line in a song, one set per line, same text form, written
   from the Progressions page the way `Scales:` is (ADR 0004). Nothing in this decision blocks it.
