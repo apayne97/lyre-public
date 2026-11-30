@@ -818,6 +818,12 @@ select optgroup {
   top: 0;
   white-space: nowrap;
 }
+/* ADR 0018: text that did not fit even at the 60% floor keeps showing, with a
+   dotted underline so the author sees where to edit. */
+.lyric-crowded {
+  text-decoration: underline dotted var(--ocean-deep);
+  text-underline-offset: 3px;
+}
 @media (max-width: 500px) {
   .measure { width: 45vw; height: 38px; }
 }

@@ -79,37 +79,24 @@
 //   Em7 | A7
 //   > My friends feel it's their appointed duty
 //   > They keep trying to tell me
-// We don't try to align every syllable to its exact chord — a lyric line
-// just flows left to right under the row. When a particular word DOES need
-// to land under a specific beat, pin it with "@<measure>.<beat>" right
-// after the word — measure = 1-based bar number within THIS row, beat =
-// 1-based beat within that bar (both readable straight off the boxes,
-// since each bar's empty beats are numbered) — e.g. in a 2-bar row,
-// "yeah@2.1 but when" pins "yeah" to beat 1 of the 2nd bar; only the words
-// worth pinning need it, the rest of the line flows normally before/after.
-// For funk/syncopated phrasing that lands between beats, add a 3rd part
-// for a 16th-note subdivision — "@<measure>.<beat>.<16th>", 1-indexed like
-// the standard "1 e & a" count: 16th = 1 for right on the beat (same as
-// omitting it), 2 = "e", 3 = "&", 4 = "a" — e.g. "hit@2.3.4" pins "hit" to
-// the "a" right before beat 4 of the 2nd bar.
-// A lyric line can also use "|" to split itself into bars, same delimiter
-// a chord row uses, instead of flowing as one paragraph across the whole
-// row — one bar's worth of words per "|"-separated segment, lined up
-// under that same bar's box:
+// A lyric line with no "|" and no pins just flows evenly across the row's
+// bars. To land a word on a beat, split the line into bars with "|" — one
+// segment per bar, the same delimiter a chord row uses — and pin the word
+// with "@<beat>[.<16th>]" right after it, the same bar-relative convention
+// a chord's own pin uses (see parseBarTokens above): "@1" is on the beat,
+// and the optional 16th is 1 for on the beat, 2 = "e", 3 = "&", 4 = "a":
 //   Cmaj7 | A-7 | D-7 | G7
-//   > hello world@1.1 | how are you | this lyric goes with D-7 | and this with G7
-// Once a line is split this way, a pin no longer needs the measure
-// number — it's already scoped to one bar by which segment it's in — so
-// it's just "@<beat>[.<16th>]", the same bar-relative convention a
-// chord's own pin uses (see parseBarTokens above). A segment with no pin
-// at all just flows from beat 1 of its own bar, same "flows left to
-// right" fallback an unsplit line falls back to.
-// Segments line up with the row's bars from the END, not the start, so
-// the segment landing on the row's actual first bar is guaranteed to
-// start right on beat 1 — which makes a pickup (anacrusis) just one extra
-// "|"-segment out front: "> hello | world" on a single-bar row puts
-// "world" on beat 1 and hangs "hello" to its left, no pin needed on
-// either side.
+//   > hello world@1 | how are you@3.3 | this goes with D-7 | and this with G7
+// A segment with no pin just flows from beat 1 of its own bar. A pin in a
+// line with no "|" (the old "@<bar>.<beat>" form) is a parse error that
+// gives the converted line (ADR 0018).
+// Segments line up with the row's bars from the first: one extra
+// "|"-segment out front is a pickup (anacrusis) hung left of bar 1 —
+// "> hello | world" on a single-bar row puts "world" on beat 1. A trailing
+// "|" is ignored, so a one-bar row with pins is "> word@3 more |".
+// Words never overprint: a bar's crowded text shrinks (down to 60%), and a
+// word pinned in a bar's last beat that would run past the barline is
+// right-aligned to end at it (see fitLyricFragments).
 // "N.C." (No Chord, any casing/dots) on its own line is a one-bar rest —
 // silent, no chord shown but still takes up time — for lyric lines that
 // fall between changes.
@@ -269,6 +256,95 @@ function legacyRepeatMessage(where, line) {
 // ends up showing for that occurrence (its own "(XYZ)" abbreviation if
 // it set one, or the auto-generated one otherwise).
 const LYRIC_VARIANT_RE = /^\(([A-Za-z0-9]+)\)\s*/;
+
+// ---------- Lyric lines (ADR 0018) ----------
+// A lyric line is either flowing (no "|", no pins) or bar-split (has "|",
+// pins are bar-relative "word@beat[.16th]"). A pin in a line with no "|" is
+// the removed "@bar.beat" form and is a parse error.
+const LYRIC_ANY_PIN_RE = /\S@\d/;
+const LYRIC_OLD_PIN_RE = /(\S+)@(\d+)\.(\d+)(?:\.(\d+))?/g;
+
+// The segments of a bar-split lyric line, one per bar. One trailing "|"
+// with nothing after it is ignored, so "word@3 more |" is a one-bar line.
+function splitLyricSegments(text) {
+  const segs = text.split("|").map(s => s.trim());
+  if (segs.length > 1 && segs[segs.length - 1] === "") segs.pop();
+  return segs;
+}
+
+// The old unsplit "@bar.beat[.16th]" line rewritten as a bar-split one, or
+// null when its pins don't read as bar.beat. Words between pins go with the
+// pin before them; text before the first pin is bar 1's, except before a
+// first "@1.1" pin, where it was a pickup (its own leading segment).
+function convertOldLyricPins(text, numBars) {
+  const pins = [];
+  const re = new RegExp(LYRIC_OLD_PIN_RE.source, "g");
+  let m;
+  while ((m = re.exec(text))) pins.push({ start: m.index, word: m[1], bar: Number(m[2]), beat: Number(m[3]), six: m[4] !== undefined ? Number(m[4]) : 1, after: m.index + m[0].length });
+  if (!pins.length || pins.some(p => p.bar < 1)) return null;
+  const bars = Array.from({ length: numBars }, () => []);
+  const lead = text.slice(0, pins[0].start).trim();
+  const pickup = lead && pins[0].bar === 1 && pins[0].beat === 1 && pins[0].six === 1;
+  if (lead && !pickup) bars[0].push(lead);
+  pins.forEach((p, i) => {
+    const end = i + 1 < pins.length ? pins[i + 1].start : text.length;
+    const rest = text.slice(p.after, end).trim();
+    bars[Math.min(numBars - 1, p.bar - 1)].push(`${p.word}@${p.beat}${p.six > 1 ? "." + p.six : ""}${rest ? " " + rest : ""}`);
+  });
+  const segs = bars.map(b => b.join(" "));
+  while (segs.length > 1 && segs[segs.length - 1] === "") segs.pop();
+  return (pickup ? [lead, ...segs] : segs).join(" | ").replace(/\|  \|/g, "| |").replace(/\|  \|/g, "| |");
+}
+
+// Checks one lyric line (variant tag already removed) against the row's bar
+// count. Errors go to `errors` (collected with the other old-grammar errors,
+// so one message lists every occurrence), warnings to `warnings`.
+function checkLyricLine(text, numBars, beatsPerMeasure, where, errors, warnings) {
+  if (!text.includes("|")) {
+    if (!LYRIC_ANY_PIN_RE.test(text)) return;
+    const conv = convertOldLyricPins(text, numBars);
+    errors.push(`${where}: lyric line "${text}" has pins but no "|": split it into bars with "|" and write pins as word@beat (was word@bar.beat), e.g. "w1@3 w2 | w3@1".${conv ? ` Replace with: "${conv}".` : ""}`);
+    return;
+  }
+  const segs = splitLyricSegments(text);
+  const pickupCount = Math.max(0, segs.length - numBars);
+  segs.forEach((seg, i) => {
+    if (!LYRIC_ANY_PIN_RE.test(seg)) return;
+    if (i < pickupCount) { warnings.push(`${where}: pins in a pickup segment ("${seg}") are ignored.`); return; }
+    for (const m of seg.matchAll(/(\S+)@(\d+)\.(\d+)\.(\d+)/g)) {
+      errors.push(`${where}: lyric pin "${m[0]}" has a measure number: in a bar-split line a pin is word@beat[.16th], bars come from "|" (write "${m[1]}@${m[3]}.${m[4]}" in the segment for bar ${m[2]}).`);
+    }
+    for (const m of seg.matchAll(/(\S+)@(\d+)(?:\.(\d+))?(?![\d.])/g)) {
+      const beat = Number(m[2]), six = m[3] !== undefined ? Number(m[3]) : 1;
+      if (beat < 1 || beat > beatsPerMeasure || six < 1 || six > 4) warnings.push(`${where}: lyric pin "${m[0]}" is outside the bar (beat 1 to ${beatsPerMeasure}, 16th 1 to 4); it is placed at the bar's end.`);
+    }
+  });
+}
+
+// Layout for one bar's fragments of one lyric line (ADR 0018), pure so it
+// can be tested without a browser. `frags` are in order: { x, w, lastBeat }
+// — x the pin position in px from the bar's left edge, w the natural width at
+// full size. `barW` is the bar's width. Returns { left, scale, right,
+// crowded } per fragment: `right` true means anchor its right end at `left`
+// instead of its left end (last-beat word that would cross the barline).
+// Text width does not scale exactly with font size (hinting), so a shrunk
+// fragment aims at 97% of its room.
+const LYRIC_PAD = 4, LYRIC_GAP = 4, LYRIC_MIN_SCALE = 0.6, LYRIC_FIT_SLACK = 0.97;
+function fitLyricFragments(frags, barW) {
+  const edge = barW - LYRIC_PAD;
+  const out = frags.map(f => ({ left: f.x, scale: 1, right: false, crowded: false }));
+  const startOf = (i) => out[i].right ? out[i].left - frags[i].w * out[i].scale : out[i].left;
+  // Right to left, so the next fragment's final start is known.
+  for (let i = frags.length - 1; i >= 0; i--) {
+    const f = frags[i], o = out[i];
+    if (f.w <= 0) continue;
+    if (f.lastBeat && f.x + f.w > edge) o.right = true, o.left = edge;
+    const room = o.right ? edge : (i + 1 < frags.length ? startOf(i + 1) - LYRIC_GAP : edge) - f.x;
+    o.scale = Math.max(LYRIC_MIN_SCALE, Math.min(1, room * LYRIC_FIT_SLACK / f.w));
+    o.crowded = f.w * o.scale > room + 0.5;
+  }
+  return out;
+}
 
 // ---------- Melody / notation blocks ----------
 // A section is a NOTATION BLOCK, not a chord section, when EVERY one of its
@@ -1011,11 +1087,12 @@ function parseSectionLines(lines, beatsPerMeasure, opts = {}) {
   for (const line of lines) {
     if (line.startsWith(">")) {
       if (rows.length === 0) continue; // a lyric line with no chord row above it — ignore
-      if (cutLine) { attachBlockLyrics(cutLine, [line], "", warnings, "the chord line"); continue; }
+      if (cutLine) { attachBlockLyrics(cutLine, [line], "", warnings, "the chord line", { beatsPerMeasure, legacy: opts.legacy, where: opts.where || "Chart" }); continue; }
       let text = line.slice(1).trim();
       const variantMatch = LYRIC_VARIANT_RE.exec(text);
       const variant = variantMatch ? variantMatch[1] : null;
       if (variantMatch) text = text.slice(variantMatch[0].length);
+      checkLyricLine(text, rows[rows.length - 1].measures.length, beatsPerMeasure, opts.where || "Chart", opts.legacy || warnings, warnings);
       rows[rows.length - 1].lyrics.push({ text, variant });
       continue;
     }
@@ -1350,7 +1427,7 @@ function parseSongSectionsInner(text, beatsPerMeasure, legacy) {
       if (fed.error) return { error: `Notation block "${s.name}": ${fed.error}` };
       if (lyricLines.length) {
         if (!fed.rows) warnings.push(`Notation block "${s.name}": lyrics need a -[Chords] line to attach to, so its ">" lines are ignored — add "-[Chords] ..." or "-[Chords] auto".`);
-        else attachBlockLyrics(fed.rows, lyricLines, s.name, warnings);
+        else attachBlockLyrics(fed.rows, lyricLines, s.name, warnings, undefined, { beatsPerMeasure, legacy });
       }
       if (fed.rows) { const sec = { name: s.name, abbr: s.abbr, rows: fed.rows, fromNotation: true }; sections.push(sec); fromNotationSections.push(sec); }
       continue;
@@ -1374,7 +1451,8 @@ function parseSongSectionsInner(text, beatsPerMeasure, legacy) {
 // ADR 0016: the ">" lines of a notation block become lyric lines on the
 // chart rows its -[Chords] line made. Each line is one verse, split on "||"
 // into one segment per row; a "(V1)" tag at its start covers every segment.
-function attachBlockLyrics(rows, lyricLines, blockName, warnings, src = "the -[Chords] line") {
+function attachBlockLyrics(rows, lyricLines, blockName, warnings, src = "the -[Chords] line", check = {}) {
+  const where = check.where || (blockName ? `Notation block "${blockName}"` : "Chart");
   for (const line of lyricLines) {
     let text = line.slice(1).trim();
     const variantMatch = LYRIC_VARIANT_RE.exec(text);
@@ -1384,7 +1462,11 @@ function attachBlockLyrics(rows, lyricLines, blockName, warnings, src = "the -[C
     if (segments.length > rows.length) {
       warnings.push(`${blockName ? `Notation block "${blockName}": a` : "A"} ">" lyric line has ${segments.length} row segments (split by "||") but ${src} makes only ${rows.length} chart row${rows.length === 1 ? "" : "s"}; the extra segments are ignored.`);
     }
-    segments.slice(0, rows.length).forEach((seg, i) => { if (seg) rows[i].lyrics.push({ text: seg, variant }); });
+    segments.slice(0, rows.length).forEach((seg, i) => {
+      if (!seg) return;
+      if (check.beatsPerMeasure) checkLyricLine(seg, rows[i].measures.length, check.beatsPerMeasure, where, check.legacy || warnings, warnings);
+      rows[i].lyrics.push({ text: seg, variant });
+    });
   }
 }
 

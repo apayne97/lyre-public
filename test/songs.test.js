@@ -13,7 +13,7 @@ const {
   parseSongText, parseMelodyVoiceLine, parsePercussionVoiceLine,
   parseKeySignature, abbreviateSectionName, resolveStructureEntry, occurrenceIndexForTag, structureOccurrences, sectionAbbreviationWarnings,
   expandNotationRepeats, notationBarCount, notationPlayedBars, notationPlayPlan,
-  SONG_TEXTS, setNotesInRawText, parseSongHeaderTitleArtist, looksMarkdownMangled,
+  SONG_TEXTS, setNotesInRawText, splitLyricSegments, fitLyricFragments, parseSongHeaderTitleArtist, looksMarkdownMangled,
 } = loadLyre();
 
 test("basic chart: sections, bars, and beat count parse", () => {
@@ -302,7 +302,7 @@ test("setNotesInRawText round-trips through parseSongText, replacing old notes",
 test("looksMarkdownMangled flags markdown-escaped songs files, not clean ones", () => {
   // What Drive's markdown editor turned a songs file into (2026-10-28).
   assert.equal(looksMarkdownMangled("Em7 \\| Am7 \\| F\\#m7 \\[2x\\]"), true);
-  assert.equal(looksMarkdownMangled("Title: A\nArtist: B\n\nV:\n|: Em7 | Am7 | F#m7 :|x2\n> la la@1.1"), false);
+  assert.equal(looksMarkdownMangled("Title: A\nArtist: B\n\nV:\n|: Em7 | Am7 | F#m7 :|x2\n> la la@1 |"), false);
   for (const text of Object.values(SONG_TEXTS)) assert.equal(looksMarkdownMangled(text), false);
 });
 
@@ -1011,9 +1011,9 @@ test("block lyrics: a repeated row takes one segment; repeat signs cut rows", ()
 });
 
 test("block lyrics: pins stay in the text and -[Chords] auto rows take lyrics", () => {
-  const s = blockSong("Intro:\n-[Notes] [C4,E4,G4]@1 [D4,F4,A4]@1\n-[Chords] auto\n> la@1.1 la@3.1");
+  const s = blockSong("Intro:\n-[Notes] [C4,E4,G4]@1 [D4,F4,A4]@1\n-[Chords] auto\n> la@1 la@3 |");
   assert.deepEqual(plain(s.warnings), []);
-  assert.deepEqual(lyr(s.sections[0].rows[0]), [":la@1.1 la@3.1"]);
+  assert.deepEqual(lyr(s.sections[0].rows[0]), [":la@1 la@3 |"]);
 });
 
 test("block lyrics: no -[Chords] line warns and drops the lyrics", () => {
@@ -1080,4 +1080,95 @@ test("ADR 0017: [Nx] is an error naming section and line, lists every one, and k
 
 test("ADR 0017: songs-data.txt has no [Nx] left", () => {
   assert.doesNotMatch(require("node:fs").readFileSync(require("node:path").join(__dirname, "..", "songs-data.txt"), "utf8"), /\[\d+x\]/);
+});
+
+// ---- ADR 0018: one lyric grammar ----
+const lyricSong = (rows, lyric) => parseSongText(`Title: T\nBeats: 4\n\nV:\n${rows}\n${lyric}`);
+
+test("lyrics: a line with no | and no pins flows, a bar-split line with beat pins parses", () => {
+  assert.ok(!lyricSong("C | G | Am | F", "> w1 w2 w3 w4").error);
+  const s = lyricSong("C | G | Am | F", "> w1@1 w2@3.3 | w3 | w4@4 | w5");
+  assert.ok(!s.error, s.error);
+  assert.deepEqual(plain(s.warnings), []);
+});
+
+test("lyrics: a pin in a line with no | is an error that gives the converted line", () => {
+  const e = lyricSong("C | G | Am | F", "> w1@1.3 w2 w3@2.1 w4 w5@4.4").error;
+  assert.match(e, /has pins but no "\|"/);
+  assert.match(e, /Replace with: "w1@3 w2 \| w3@1 w4 \| \| w5@4"/);
+  assert.match(e, /e\.g\. "w1@3 w2 \| w3@1"/);
+});
+
+test("lyrics: old unsplit conversion keeps a first @1.1 pickup as its own segment and the 16th", () => {
+  const e = lyricSong("C | G", "> lead w1@1.1 w2@2.3.3 w3").error;
+  assert.match(e, /Replace with: "lead \| w1@1 \| w2@3\.3 w3"/);
+});
+
+test("lyrics: every old line is reported at once, in charts and notation blocks", () => {
+  const song = parseSongText(`Title: T\nBeats: 4\n\nV:\nC | G\n> a@1.1 b\n\nIntro:\n-[Chords] C | G\n-[Notes] C4@1\n> c@2.1`);
+  assert.equal(song.error.split("\n").length, 2);
+  assert.match(song.error, /Section "V"/);
+  assert.match(song.error, /Notation block "Intro"/);
+});
+
+test("lyrics: a one-bar row with pins uses a trailing |, which is ignored", () => {
+  assert.ok(!lyricSong("C", "> w1@3 w2 |").error);
+  assert.deepEqual(plain(splitLyricSegments("w1@3 w2 |")), ["w1@3 w2"]);
+  assert.deepEqual(plain(splitLyricSegments("a | b")), ["a", "b"]);
+});
+
+test("lyrics: a pin with a measure number inside a split line, and out-of-range pins", () => {
+  assert.match(lyricSong("C | G", "> a@2.3.4 | b").error, /has a measure number/);
+  const w = lyricSong("C | G", "> a@5 | b@2.5").warnings;
+  assert.equal(w.length, 2);
+  assert.match(w[0], /outside the bar/);
+});
+
+test("lyrics: pins in a pickup segment warn", () => {
+  const w = lyricSong("C", "> hey@2 | go").warnings;
+  assert.match(w.join("\n"), /pickup segment/);
+});
+
+test("lyrics: the tutorial song uses only the new grammar", () => {
+  const text = fs.readFileSync(path.join(__dirname, "..", "songs-data.txt"), "utf8");
+  assert.ok(!/^>.*@\d+\.\d+\.\d+/m.test(text));
+});
+
+test("fitLyricFragments: roomy fragments are untouched", () => {
+  const r = fitLyricFragments([{ x: 10, w: 40, lastBeat: false }, { x: 100, w: 40, lastBeat: false }], 224);
+  assert.deepEqual(plain(r.map(o => [o.left, o.scale, o.right, o.crowded])), [[10, 1, false, false], [100, 1, false, false]]);
+});
+
+test("fitLyricFragments: a crowded fragment shrinks to its room, down to the 0.6 floor", () => {
+  const r = fitLyricFragments([{ x: 10, w: 120, lastBeat: false }, { x: 90, w: 30, lastBeat: false }], 224);
+  assert.ok(Math.abs(r[0].scale - 0.6) < 1e-9 || r[0].scale < 1);
+  assert.equal(r[0].scale, Math.max(0.6, (90 - 4 - 10) * 0.97 / 120));
+  const tight = fitLyricFragments([{ x: 10, w: 200, lastBeat: false }, { x: 40, w: 30, lastBeat: false }], 224);
+  assert.equal(tight[0].scale, 0.6);
+  assert.equal(tight[0].crowded, true);
+  assert.equal(tight[1].crowded, false);
+});
+
+test("fitLyricFragments: a last-beat word that would cross the barline ends at it", () => {
+  const r = fitLyricFragments([{ x: 10, w: 40, lastBeat: false }, { x: 180, w: 80, lastBeat: true }], 224);
+  assert.equal(r[1].right, true);
+  assert.equal(r[1].left, 224 - 4);
+  assert.equal(r[1].scale, 1);
+  assert.equal(r[0].scale, 1);
+  const fits = fitLyricFragments([{ x: 150, w: 40, lastBeat: true }], 224);
+  assert.equal(fits[0].right, false);
+});
+
+test("fitLyricFragments: the word before a right-aligned one shrinks to leave a gap", () => {
+  const r = fitLyricFragments([{ x: 100, w: 90, lastBeat: false }, { x: 180, w: 80, lastBeat: true }], 224);
+  // The second starts at 220 - 80 = 140, so the first has 140 - 4 - 100 = 36px.
+  assert.equal(r[0].scale, 0.6);
+  assert.equal(r[0].crowded, true);
+});
+
+test("fitLyricFragments: a lone too-wide unpinned segment shrinks to the bar", () => {
+  const r = fitLyricFragments([{ x: 10, w: 400, lastBeat: false }], 224);
+  assert.equal(r[0].scale, 0.6);
+  const ok = fitLyricFragments([{ x: 10, w: 260, lastBeat: false }], 400);
+  assert.equal(ok[0].scale, 1);
 });
