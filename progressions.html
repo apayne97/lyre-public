@@ -582,7 +582,7 @@ function addHungPickup(cap, text) {
   cap.classList.add("bar-caption-pinned");
   const span = document.createElement("span");
   span.textContent = text;
-  span.className = "lyric-pin lyric-pickup lyric-pickup-tag";
+  span.className = "lyric-pin lyric-pickup";
   span.style.left = "calc(100% + 10px)";
   span.dataset.left = span.style.left;
   span.dataset.pct = 100;
@@ -595,7 +595,7 @@ function addHungPickup(cap, text) {
 function addGutterPickup(cap, text) {
   const span = document.createElement("span");
   span.textContent = text;
-  span.className = "lyric-gutter-pickup lyric-pickup-tag";
+  span.className = "lyric-gutter-pickup";
   cap.appendChild(span);
 }
 
