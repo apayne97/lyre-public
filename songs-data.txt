@@ -16,6 +16,7 @@ Notes: Playback features (not in the chart, try them here):
   Sound: pick a timbre (piano, e-piano, pluck, organ...) in the Instrument panel.
   Instrument Play: plays the chord shown as an arpeggio then a block, or the scale ascending.
   Scales page: one left rail switches Scale, Scale + chord and Chord modes; the chord picker, substitution wheels (tritone, resolves to, same notes) and enharmonic scales open the circle with only valid targets lit; Back undoes a jump; the circle has a Tension option.
+  Chords written once: a "-[Chords]" line in a notation block also makes that section's chord-chart row (read like a chart line: unpinned chords spread evenly across the bar; "|: :|xN" becomes a ×N row; "-[Chords] auto" feeds it when there is no written line). Ode to Joy and Repeat Signs show it. Writing a separate chart section with the same name warns.
   Long notation lines: an indented line continues the "-" line above it (join with a space, bars still separated by "|"), so a voice can be wrapped, e.g. 4 bars per line; the MusicXML importer writes voices this way.
   Theme: dark is the default; the light theme is panel blue.
 
