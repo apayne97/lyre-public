@@ -904,3 +904,55 @@ function timbreEnvelope(name, duration) {
   const t = TIMBRES[resolveTimbre(name)];
   return { attack: Math.min(t.attack, duration * 0.3), release: Math.min(t.release, duration * 0.3) };
 }
+
+// ---- Wrap bars (viewer-only setting; never stored in the song) ----
+
+// Normalizes the Wrap control's value: a whole number >= 1 means "N bars per
+// line", anything else (empty, 0, "off", negative, junk) means off (0).
+function parseWrapBars(value) {
+  const n = Math.floor(Number(value));
+  return Number.isFinite(n) && n >= 1 ? n : 0;
+}
+
+// Splits a list into consecutive groups of `n` (n < 1 -> one group).
+function chunkBars(list, n) {
+  if (!(n >= 1)) return list.length ? [list.slice()] : [];
+  const out = [];
+  for (let i = 0; i < list.length; i += n) out.push(list.slice(i, i + n));
+  return out;
+}
+
+// Re-flows a notation block's voices (arrays of events with `pos`/`dur` in
+// 16th-note units) into systems of `bars` bars each. Every system's events
+// are shifted so the system starts at pos 0, and an event that runs past
+// its system's end is clipped there. Systems with no events are dropped.
+// bars < 1 returns a single system with the voices untouched.
+function splitVoicesIntoSystems(voices, beatsPerMeasure, bars) {
+  if (!(bars >= 1)) return [voices];
+  const span = bars * beatsPerMeasure * 4;
+  const last = Math.max(0, ...voices.flat().map(ev => ev.pos));
+  const systems = [];
+  for (let s = 0; s * span <= last; s++) {
+    const lo = s * span, hi = lo + span;
+    const sys = voices.map(events => events
+      .filter(ev => ev.pos >= lo && ev.pos < hi)
+      .map(ev => ({ ...ev, pos: ev.pos - lo, dur: Math.min(ev.dur, hi - ev.pos) })));
+    if (sys.some(events => events.length)) systems.push(sys);
+  }
+  return systems;
+}
+
+// A notation block's repeats ({from, to, times}, bar-boundary indexes) as seen
+// by one wrapped system that starts at bar `base` and holds `bars` bars: opens
+// kept only if they fall on one of its bars (0..bars-1), closes only on
+// boundaries 1..bars, both re-based to the system; the other end becomes -1
+// (never matches a boundary). Unwrapped (bars = Infinity, base = 0) is a no-op.
+function repeatsForSystem(repeats, base, bars) {
+  const out = [];
+  for (const r of repeats || []) {
+    const from = r.from - base, to = r.to - base;
+    const opens = from >= 0 && from < bars, closes = to >= 1 && to <= bars;
+    if (opens || closes) out.push({ ...r, from: opens ? from : -1, to: closes ? to : -1 });
+  }
+  return out;
+}

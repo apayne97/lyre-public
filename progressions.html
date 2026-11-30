@@ -230,6 +230,16 @@ F | G | Em7 | A7"></textarea>
         <label for="lyricSize"><span id="lyricSizeLabel">17</span>px lyrics</label>
         <input type="range" id="lyricSize" min="10" max="32" step="1" value="17">
       </span>
+      <span class="tempo" id="wrapControl">
+        <label for="wrapSel">Wrap</label>
+        <select id="wrapSel" title="Wrap long chord rows and notation into lines of N bars (viewer setting, not saved in the song)">
+          <option value="0">Off</option>
+          <option value="4">4 bars</option>
+          <option value="8">8 bars</option>
+          <option value="custom">Custom…</option>
+        </select>
+        <input type="number" id="wrapCustom" min="1" max="64" step="1" value="6" class="hidden" aria-label="Bars per line" style="width:4em">
+      </span>
     </div>
     <div class="leadsheet" id="leadsheet"></div>
   </main>
@@ -314,6 +324,21 @@ Structure: `;
   // above already exists in the DOM — no need to wait for DOMContentLoaded.
   document.getElementById("lyricSize").value = size;
   document.getElementById("lyricSizeLabel").textContent = size;
+})();
+
+// Wrap (bars per line, 0 = off) — a viewer setting like the lyric size, kept
+// in localStorage only; never written to the song text or any saved state.
+function getWrapBars() {
+  return parseWrapBars(document.getElementById("wrapSel").value === "custom"
+    ? document.getElementById("wrapCustom").value
+    : document.getElementById("wrapSel").value);
+}
+(() => {
+  let n = 0;
+  try { n = parseWrapBars(localStorage.getItem("lyre-wrap-bars")); } catch (e) {}
+  const sel = document.getElementById("wrapSel"), custom = document.getElementById("wrapCustom");
+  if (n === 4 || n === 8) sel.value = String(n);
+  else if (n > 0) { sel.value = "custom"; custom.value = n; custom.classList.remove("hidden"); }
 })();
 
 const INSTRUMENT_ICON = { piano: "\u{1F3B9}", guitar: "\u{1F3B8}", bass: "\u{1F3B5}" };
@@ -668,6 +693,7 @@ function renderLeadsheet(song) {
   // one to paste back into the header once you've found a width you like.
   const beatWidth = Number(document.getElementById("beatWidth").value);
   const showLyrics = document.getElementById("showLyrics").checked;
+  const wrapBars = getWrapBars();
   // Room for a pickup (anacrusis) — a word or chord that lands before beat
   // 1 of a row's first bar (see .lyric-lead-pickup / isPickup below) hangs
   // off to the LEFT of that bar, so without a reserved gutter here it just
@@ -781,6 +807,14 @@ function renderLeadsheet(song) {
         // a 3-beat bar in a mostly-4/4 tune renders at 3/4 the width of a
         // normal bar, a 6-beat bar at 6/4, etc.
         const measureWidth = fitMeasureWidth(Math.max(160, barBeats * beatWidth), availableBarWidth);
+        // Wrap setting: a zero-height full-width flex item forces the next
+        // bar onto a new line. The bars stay in the same row element, so
+        // playback order, loop sync and the lit-chord glow are untouched.
+        if (wrapBars > 0 && barIdx > 0 && barIdx % wrapBars === 0) {
+          const brk = document.createElement("div");
+          brk.className = "wrap-break";
+          rowEl.appendChild(brk);
+        }
         rowEl.appendChild(buildBarUnitEl(measure, barBeats, measureWidth, barPlacements));
       });
 
@@ -1676,6 +1710,7 @@ function renderNotationBlocksFor(shownSong) {
   renderNotationBlocks(
     document.getElementById("notationBlocksRow"), shownSong.notationBlocks, shownSong.beatsPerMeasure,
     () => Number(document.getElementById("bpm").value) || 100,
+    getWrapBars(),
   );
 }
 
@@ -2196,6 +2231,18 @@ async function init() {
     document.documentElement.style.setProperty("--lyric-size", `${e.target.value}px`);
     try { localStorage.setItem("lyre-lyric-size", e.target.value); } catch (err) {}
   });
+
+  // Wrap: re-flow chord rows and notation blocks; remembered per browser.
+  const wrapSel = document.getElementById("wrapSel"), wrapCustom = document.getElementById("wrapCustom");
+  const onWrapChange = () => {
+    wrapCustom.classList.toggle("hidden", wrapSel.value !== "custom");
+    try { localStorage.setItem("lyre-wrap-bars", String(getWrapBars())); } catch (err) {}
+    const shownSong = applyTranspose(SONGS[songSel.value]);
+    renderLeadsheet(shownSong);
+    renderNotationBlocksFor(shownSong);
+  };
+  wrapSel.addEventListener("change", onWrapChange);
+  wrapCustom.addEventListener("input", onWrapChange);
 
   // Re-renders the lead sheet with every chord root shifted to land on
   // the picked key (quality and extensions are untouched — they're

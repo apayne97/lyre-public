@@ -11,6 +11,7 @@ Notes: Playback features (not in the chart, try them here):
   Notation blocks (Ode to Joy, Auto Chords, Key signature) have their own Play/Stop.
   Repeat signs in a notation block: |: ... :| repeats those bars (:|x3 = 3 plays in all) — see Repeat Signs below. Notes are listed once per written bar; Play expands the repeat.
   "+ chords" / "only" on a notation block plays the notes with or without its chords.
+  Wrap: the Wrap menu (Off / 4 / 8 / custom bars) breaks long chord rows and notation blocks into lines of N bars; a viewer setting, the song text is untouched.
   Sound: pick a timbre (piano, e-piano, pluck, organ...) in the Instrument panel.
   Instrument Play: plays the chord shown as an arpeggio then a block, or the scale ascending.
   Scales page: one left rail switches Scale, Scale + chord and Chord modes; the chord picker, substitution wheels (tritone, resolves to, same notes) and enharmonic scales open the circle with only valid targets lit; Back undoes a jump; the circle has a Tension option.
