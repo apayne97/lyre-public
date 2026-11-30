@@ -1,6 +1,6 @@
 # 0015: A note token can carry a sticky `:N` duration
 
-- **Status:** proposed
+- **Status:** accepted
 - **Date:** 2026-11-30
 - **Supersedes:** (none; extends 0006)
 - **Review by:** (optional)
