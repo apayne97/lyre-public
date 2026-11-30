@@ -13,7 +13,7 @@ const {
   parseSongText, parseMelodyVoiceLine, parsePercussionVoiceLine,
   parseKeySignature, abbreviateSectionName, resolveStructureEntry, occurrenceIndexForTag, structureOccurrences, sectionAbbreviationWarnings,
   expandNotationRepeats, notationBarCount, notationPlayedBars, notationPlayPlan,
-  SONG_TEXTS, setNotesInRawText, splitLyricSegments, fitLyricFragments, parseSongHeaderTitleArtist, looksMarkdownMangled,
+  SONG_TEXTS, setNotesInRawText, splitLyricSegments, lyricLineShape, fitLyricFragments, parseSongHeaderTitleArtist, looksMarkdownMangled,
 } = loadLyre();
 
 test("basic chart: sections, bars, and beat count parse", () => {
@@ -1011,9 +1011,9 @@ test("block lyrics: a repeated row takes one segment; repeat signs cut rows", ()
 });
 
 test("block lyrics: pins stay in the text and -[Chords] auto rows take lyrics", () => {
-  const s = blockSong("Intro:\n-[Notes] [C4,E4,G4]@1 [D4,F4,A4]@1\n-[Chords] auto\n> la@1 la@3 |");
+  const s = blockSong("Intro:\n-[Notes] [C4,E4,G4]@1 [D4,F4,A4]@1\n-[Chords] auto\n> | la@1 la@3");
   assert.deepEqual(plain(s.warnings), []);
-  assert.deepEqual(lyr(s.sections[0].rows[0]), [":la@1 la@3 |"]);
+  assert.deepEqual(lyr(s.sections[0].rows[0]), [":| la@1 la@3"]);
 });
 
 test("block lyrics: no -[Chords] line warns and drops the lyrics", () => {
@@ -1087,7 +1087,7 @@ const lyricSong = (rows, lyric) => parseSongText(`Title: T\nBeats: 4\n\nV:\n${ro
 
 test("lyrics: a line with no | and no pins flows, a bar-split line with beat pins parses", () => {
   assert.ok(!lyricSong("C | G | Am | F", "> w1 w2 w3 w4").error);
-  const s = lyricSong("C | G | Am | F", "> w1@1 w2@3.3 | w3 | w4@4 | w5");
+  const s = lyricSong("C | G | Am | F", "> | w1@1 w2@3.3 | w3 | w4@4 | w5");
   assert.ok(!s.error, s.error);
   assert.deepEqual(plain(s.warnings), []);
 });
@@ -1095,8 +1095,8 @@ test("lyrics: a line with no | and no pins flows, a bar-split line with beat pin
 test("lyrics: a pin in a line with no | is an error that gives the converted line", () => {
   const e = lyricSong("C | G | Am | F", "> w1@1.3 w2 w3@2.1 w4 w5@4.4").error;
   assert.match(e, /has pins but no "\|"/);
-  assert.match(e, /Replace with: "w1@3 w2 \| w3@1 w4 \| \| w5@4"/);
-  assert.match(e, /e\.g\. "w1@3 w2 \| w3@1"/);
+  assert.match(e, /Replace with: "\| w1@3 w2 \| w3@1 w4 \| \| w5@4"/);
+  assert.match(e, /e\.g\. "\| w1@3 w2 \| w3@1"/);
 });
 
 test("lyrics: old unsplit conversion keeps a first @1.1 pickup as its own segment and the 16th", () => {
@@ -1112,14 +1112,14 @@ test("lyrics: every old line is reported at once, in charts and notation blocks"
 });
 
 test("lyrics: a one-bar row with pins uses a trailing |, which is ignored", () => {
-  assert.ok(!lyricSong("C", "> w1@3 w2 |").error);
+  assert.ok(!lyricSong("C", "> | w1@3 w2 |").error);
   assert.deepEqual(plain(splitLyricSegments("w1@3 w2 |")), ["w1@3 w2"]);
   assert.deepEqual(plain(splitLyricSegments("a | b")), ["a", "b"]);
 });
 
 test("lyrics: a pin with a measure number inside a split line, and out-of-range pins", () => {
-  assert.match(lyricSong("C | G", "> a@2.3.4 | b").error, /has a measure number/);
-  const w = lyricSong("C | G", "> a@5 | b@2.5").warnings;
+  assert.match(lyricSong("C | G", "> | a@2.3.4 | b").error, /has a measure number/);
+  const w = lyricSong("C | G", "> | a@5 | b@2.5").warnings;
   assert.equal(w.length, 2);
   assert.match(w[0], /outside the bar/);
 });
@@ -1171,4 +1171,36 @@ test("fitLyricFragments: a lone too-wide unpinned segment shrinks to the bar", (
   assert.equal(r[0].scale, 0.6);
   const ok = fitLyricFragments([{ x: 10, w: 260, lastBeat: false }], 400);
   assert.equal(ok[0].scale, 1);
+});
+
+test("ADR 0023: words before the first | are the pickup; a leading | means there is none", () => {
+  assert.deepEqual(plain(lyricLineShape("It's close to | midnight And | dark")), { pickup: "It's close to", bars: ["midnight And", "dark"] });
+  assert.deepEqual(plain(lyricLineShape("| It's close to | midnight And")), { pickup: "", bars: ["It's close to", "midnight And"] });
+  assert.deepEqual(plain(lyricLineShape("| a | b |")), { pickup: "", bars: ["a", "b"] });
+  assert.deepEqual(plain(lyricLineShape("a |")), { pickup: "a", bars: [] });
+});
+
+test("ADR 0023: a pickup is not counted against the bars, so a pickup line and a no-pickup line both fit", () => {
+  assert.deepEqual(plain(lyricSong("C | G | Am | F", "> hey | b1 | b2 | b3 | b4").warnings), []);
+  assert.deepEqual(plain(lyricSong("C | G | Am | F", "> | b1 | b2 | b3 | b4").warnings), []);
+});
+
+test("ADR 0023: more segments than bars is the extra-segments warning, not a longer pickup", () => {
+  const w = lyricSong("C | G", "> | a | b | c").warnings;
+  assert.equal(w.length, 1);
+  assert.match(w[0], /3 bar segments but its chord row has 2 bars; the extra segments are ignored/);
+  // Words first: one pickup, then two bars, so a third bar segment is extra.
+  assert.equal(lyricSong("C | G", "> lead | a | b | c").warnings.length, 1);
+});
+
+test("ADR 0023: pins in the pickup warn; pins in bars still work", () => {
+  assert.match(lyricSong("C", "> hey@2 | go@3").warnings.join("\n"), /pickup segment/);
+  assert.deepEqual(plain(lyricSong("C | G", "> | a@3 | b@2.3").warnings), []);
+});
+
+test("ADR 0023: a pickup under a repeated row, and the old unsplit conversion starts with | when it has no pickup", () => {
+  const s = lyricSong("|: C | G :|x2 | Am", "> | a || | b");
+  assert.ok(!s.error, s.error);
+  const e = lyricSong("C | G", "> w1@1.3 w2 w3@2.1").error;
+  assert.match(e, /Replace with: "\| w1@3 w2 \| w3@1"/);
 });
