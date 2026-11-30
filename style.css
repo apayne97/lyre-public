@@ -1593,3 +1593,17 @@ svg .lit { filter: brightness(1.4) drop-shadow(0 0 5px var(--ink)); stroke: var(
 .play-row .tempo { display: inline-flex; align-items: center; gap: 6px; font-size: 0.8rem; }
 .play-row .tempo input { width: 90px; }
 .chord-head .name-chord { font-size: 1.3rem; }
+
+/* Dev-only commit badge (version.js); never exists on the static site.
+   Fixed-position, so it causes no layout shift. */
+#versionBadge {
+  position: fixed; right: 6px; bottom: 6px; z-index: 50;
+  max-width: min(92vw, 28em); margin: 0; padding: 2px 7px;
+  font: 11px/1.4 ui-monospace, Menlo, monospace; text-align: left;
+  white-space: pre-wrap; word-break: break-all;
+  color: var(--ink-faint); background: var(--bg-elevated);
+  border: 1px solid var(--border); border-radius: 4px;
+  opacity: .8; cursor: pointer;
+}
+#versionBadge:hover, #versionBadge[data-open="1"] { opacity: 1; }
+#versionBadge.dirty { color: var(--text); border-color: #d9822b; border-width: 1.5px; font-weight: 600; }
