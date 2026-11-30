@@ -1,6 +1,6 @@
 # 0019: Saved chord sets live in the browser (localStorage) in a text form that can later become a `Chord Sets:` song header
 
-- **Status:** proposed
+- **Status:** accepted
 - **Date:** 2026-11-30
 - **Supersedes:** (none)
 - **Review by:** (optional)
