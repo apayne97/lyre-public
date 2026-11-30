@@ -931,8 +931,9 @@ function autoChordVoice(voices) {
 // start a new row; a "||" mid-line also forces a row break. A
 // ">"-prefixed line attaches as one more lyric line on the most recently
 // started row (several such lines can share one row).
-function parseSectionLines(lines, beatsPerMeasure) {
+function parseSectionLines(lines, beatsPerMeasure, opts = {}) {
   const rows = [];
+  const warnings = [];
   for (const line of lines) {
     if (line.startsWith(">")) {
       if (rows.length === 0) continue; // a lyric line with no chord row above it — ignore
@@ -951,6 +952,7 @@ function parseSectionLines(lines, beatsPerMeasure) {
       repeatCount = Number(repeatMatch[1]);
       workingLine = workingLine.slice(0, repeatMatch.index).trim();
     }
+    if (!opts.skipEmptyBarCheck && countEmptyBars(workingLine) > 0) warnings.push(emptyBarWarning(workingLine));
 
     if (NC_RE.test(workingLine)) {
       const measure = [{ rest: true, beat: 1, sixteenth: 1 }];
@@ -1010,7 +1012,29 @@ function parseSectionLines(lines, beatsPerMeasure) {
     }
   }
   if (rows.length === 0) return { error: "No chords found." };
-  return { rows };
+  return { rows, warnings };
+}
+
+// An empty bar ("Dm | | G": two bar lines with nothing between) used to
+// vanish silently from the chart. It is still left out, but now warned about
+// (ADR 0014). Counts only gaps with chord content before AND after them, and
+// only between two plain "|" — a repeat sign ("|:", ":|x2") next to a "|" is
+// not an empty bar, and a row break "||" has no gap.
+function countEmptyBars(text) {
+  const re = /:\|:|\|:|:\|(?:x\d+)?|\|\||\|/gi;
+  let last = 0, prev = null, hasContent = false, pending = 0, count = 0, m;
+  while ((m = re.exec(text))) {
+    const gap = text.slice(last, m.index);
+    if (gap.trim() !== "") { hasContent = true; count += pending; pending = 0; }
+    else if (hasContent && prev === "|" && m[0] === "|" && gap.length > 0) pending++;
+    prev = m[0]; last = m.index + m[0].length;
+  }
+  if (text.slice(last).trim() !== "") count += pending;
+  return count;
+}
+function emptyBarWarning(text) {
+  const short = text.length > 40 ? text.slice(0, 40) + "…" : text;
+  return `"${short}" has an empty bar (two "|" with nothing between) — it is skipped. Write "%" to repeat the previous bar or "-" to hold its chord, or remove the extra "|".`;
 }
 
 // Abbreviates a section name to its word-initials, e.g. "Guitar Solo" ->
@@ -1108,7 +1132,7 @@ function parseSongSections(text, beatsPerMeasure) {
         if (t.tag === "key") return t;
         // Repeat signs become plain "|" here so the shape tests below see an ordinary line.
         const { text, marks } = extractRepeatMarks(t.text);
-        return { ...t, text, marks };
+        return { ...t, text, marks, orig: t.text };
       });
       if (s.key) warnings.push(`Notation block "${s.name}": the "Key: ${s.key}" line is the old form — replace it with a line "-[Key] ${s.key}".`);
       const warnUntagged = text => warnings.push(`Notation block "${s.name}": ${untaggedLineAdvice(text)}`);
@@ -1117,7 +1141,7 @@ function parseSongSections(text, beatsPerMeasure) {
       const lineMarks = []; // one entry per line that carries repeat signs: { marks, what }
       let blockKey = s.key; // from a standalone "Key:" line, or a "-[Key]" line below
       for (let i = 0; i < tagged.length; i++) {
-        const { tag, text, marks = [] } = tagged[i];
+        const { tag, text, marks = [], orig } = tagged[i];
         const tokens = text.split(/\s+/).filter(Boolean);
         const barless = tokens.filter(t => t !== "|");
         if (marks.length && tag !== "rhythm" && tag !== "chords" && tag !== "perc" && isPitchOnlyLine(barless)
@@ -1140,7 +1164,7 @@ function parseSongSections(text, beatsPerMeasure) {
         if (tag === "perc") { items.push({ text, perc: true }); continue; }
         if (tag === "chords") {
           if (tokens.length === 1 && tokens[0].toLowerCase() === "auto") items.push({ text: "", auto: true });
-          else items.push({ text: bracketChordTokens(text), chords: true, chartText: text.replace(/\[([^\],]+)\]/g, "$1") });
+          else items.push({ text: "", chords: true, chartText: text.replace(/\[(?!\d+x\])([^\],]+)\]/gi, "$1"), orig });
           continue;
         }
         if (!tag) warnUntagged(text);
@@ -1183,12 +1207,20 @@ function parseSongSections(text, beatsPerMeasure) {
       const voices = [];
       for (let vi = 0; vi < items.length; vi++) {
         if (items[vi].auto) { voices.push(null); continue; } // filled in below, once the other voices exist
+        if (items[vi].chords) {
+          // ADR 0014: a hand-written chord line is read ONCE, with the chart
+          // grammar; the staff's label voice is built from those same measures.
+          const parsed = parseChordsLine(items[vi], beatsPerMeasure);
+          if (parsed.error) return { error: `Notation block "${s.name}": ${parsed.error}` };
+          if (parsed.warnings.length) warnings.push(...parsed.warnings.map(w => `Notation block "${s.name}": ${w}`));
+          Object.assign(items[vi], { rows: parsed.rows, chartSpans: parsed.spans });
+          voices.push(parsed.events);
+          continue;
+        }
         const l = contents[vi];
         const result = percussion ? parsePercussionVoiceLine(l, beatsPerMeasure) : parseMelodyVoiceLine(l, beatsPerMeasure);
         if (result.error) return { error: result.error };
-        // A tagged chord line is a row of labels, not timed music: drop the
-        // filler rests so the renderer treats it as a chord-label voice.
-        voices.push(items[vi].chords ? result.events.filter(ev => ev.chordSymbol) : result.events);
+        voices.push(result.events);
       }
       if (items.some(it => it.auto)) {
         const auto = autoChordVoice(voices);
@@ -1205,6 +1237,17 @@ function parseSongSections(text, beatsPerMeasure) {
           return { error: `Notation block "${s.name}": repeat signs disagree between ${repeatsFrom.what} and ${lm.what} — every voice in a block shares one set of repeats.` };
         }
       }
+      // A chords line's row suffix "[Nx]" is the same repeat as ":|xN" on that
+      // row (ADR 0014): it joins the block's repeats, and must not contradict signs.
+      for (const it of items) {
+        for (const x of it.chartSpans || []) {
+          const clash = repeats.filter(r => r.from < x.to && x.from < r.to);
+          if (clash.some(r => r.from !== x.from || r.to !== x.to || r.times !== x.times)) {
+            return { error: `Notation block "${s.name}": the chords line's "[${x.times}x]" (bars ${x.from + 1}-${x.to}) and the repeat signs describe different repeats for the same bars — write one, or make them agree.` };
+          }
+          if (!clash.length) repeats = [...repeats, x].sort((a, b) => a.from - b.from);
+        }
+      }
       notationBlocks.push({ name: s.name, percussion, keySignature, voices, repeats });
       // ADR 0012: the block's chords also fill the chart — a hand-written
       // line is read with the chart grammar, "auto" from its named chords.
@@ -1215,6 +1258,7 @@ function parseSongSections(text, beatsPerMeasure) {
     }
     const result = parseSectionLines(s.lines, beatsPerMeasure);
     if (result.error) return { error: result.error };
+    warnings.push(...result.warnings.map(w => `Section "${s.name}": ${w}`));
     sections.push({ name: s.name, abbr: s.abbr, rows: result.rows });
   }
   if (sections.length === 0 && notationBlocks.length === 0 && lyricsBlocks.length === 0) {
@@ -1228,6 +1272,43 @@ function parseSongSections(text, beatsPerMeasure) {
   return { sections, notationBlocks, lyricsBlocks, warnings };
 }
 
+// One hand-written "-[Chords]" line -> { rows, events, spans, warnings } or
+// { error } (ADR 0014). The text is read once by parseSectionLines, so every
+// chart bar form works ("%", "%N", "-", "N.C.", "||", a trailing "[Nx]").
+// `events` is the staff's chord-label voice, in 16th units like every other
+// voice: a chord sits at bar*barLen + (beat-1)*4 + (sixteenth-1); a "-" bar
+// draws no new label; an "N.C." bar draws an "N.C." label (chordSymbol.nc).
+// `spans` are the "[Nx]" rows as repeat spans over the written bars.
+function parseChordsLine(item, beatsPerMeasure) {
+  if (item.chartText.split("|").some(b => /^\s*\(\d+\)/.test(b))) {
+    return { error: `per-bar beat counts such as (3) aren't supported in a -[Chords] line yet.` };
+  }
+  const r = parseSectionLines([item.chartText], beatsPerMeasure, { skipEmptyBarCheck: true });
+  if (r.error) return { error: r.error };
+  const warnings = countEmptyBars(item.orig.replace(REPEAT_SUFFIX_RE, "")) > 0 ? [emptyBarWarning(item.orig)] : [];
+  const barLen = beatsPerMeasure * 4;
+  const events = [];
+  const spans = [];
+  let bar = 0;
+  for (const row of r.rows) {
+    if (row.repeatCount > 1) spans.push({ from: bar, to: bar + row.measures.length, times: row.repeatCount });
+    for (const m of row.measures) {
+      for (const ev of m) {
+        if (ev.hold) continue;
+        const pos = bar * barLen + (ev.beat - 1) * 4 + (ev.sixteenth - 1);
+        events.push({ pos, dur: 0, chordSymbol: ev.rest ? { nc: true } : { root: ev.root, chord: ev.chord } });
+      }
+      bar++;
+    }
+  }
+  // A label lasts until the next one, or the end of its own bar.
+  events.forEach((ev, i) => {
+    const barEnd = (Math.floor(ev.pos / barLen) + 1) * barLen;
+    ev.dur = Math.min(barEnd, i + 1 < events.length ? events[i + 1].pos : barEnd) - ev.pos;
+  });
+  return { rows: r.rows, events, spans, warnings };
+}
+
 // Chart rows for the chords of one notation block (ADR 0012): the first
 // hand-written "-[Chords]" line (read by parseSectionLines, so it means what
 // the same text means in a chart section), else the "-[Chords] auto" voice.
@@ -1239,9 +1320,7 @@ function chordsFeedingChart(items, voices, repeats, beatsPerMeasure) {
   const written = items.findIndex(it => it.chords);
   const auto = items.findIndex(it => it.auto);
   if (written >= 0) {
-    const r = parseSectionLines([items[written].chartText], beatsPerMeasure);
-    if (r.error) return { error: r.error };
-    rows = r.rows;
+    rows = items[written].rows;
   } else if (auto >= 0) {
     const barLen = beatsPerMeasure * 4;
     const evs = voices[auto];
@@ -1613,6 +1692,7 @@ function transposeNotationBlock(block, semitones, preferSharp) {
     return { ...p, letter: name[0], acc: name.length > 1 ? (name[1] === "#" ? 1 : -1) : 0, octave: Math.floor(midi / 12) - 1 };
   };
   const transposeEvent = ev => {
+    if (ev.chordSymbol && ev.chordSymbol.nc) return ev;
     if (ev.chordSymbol) return { ...ev, chordSymbol: { ...ev.chordSymbol, root: transposeRootName(ev.chordSymbol.root, semitones, preferSharp) } };
     if (ev.pitches) return { ...ev, pitches: ev.pitches.map(transposePitch) };
     return ev; // rest or percussion hit

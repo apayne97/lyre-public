@@ -1517,7 +1517,13 @@ function chordSymbolPitches(root, chord) {
   });
 }
 
+// What a chord-label event reads as above the staff ("N.C." for no chord).
+function chordLabelText(cs) {
+  return cs.nc ? "N.C." : `${cs.root}${buildChord(cs.chord).symbol}`;
+}
+
 function eventPitches(ev) {
+  if (ev.chordSymbol && ev.chordSymbol.nc) return null; // N.C.: silent
   if (ev.chordSymbol) return chordSymbolPitches(ev.chordSymbol.root, ev.chordSymbol.chord);
   return ev.pitches || null; // null for a rest
 }
@@ -1786,10 +1792,9 @@ function renderCombinedStaff(svg, noteVoices, chordVoices, beatsPerMeasure, cfg)
 
   chordVoices.forEach(events => {
     events.forEach(ev => {
-      const built = buildChord(ev.chordSymbol.chord);
       svg.appendChild(el("text", {
         x: xMap.get(ev.pos), y: cfg.topY - 10, "text-anchor": "middle", "font-size": CHORD_LABEL_FONT_SIZE, "font-weight": 700, fill: "var(--ink)",
-      })).textContent = `${ev.chordSymbol.root}${built.symbol}`;
+      })).textContent = chordLabelText(ev.chordSymbol);
     });
   });
 
@@ -1809,10 +1814,9 @@ function renderCombinedStaff(svg, noteVoices, chordVoices, beatsPerMeasure, cfg)
       // itself uses) rather than spelled out, since mixing spelled chords
       // in with real melody notes reads as clutter.
       if (ev.chordSymbol) {
-        const built = buildChord(ev.chordSymbol.chord);
         svg.appendChild(el("text", {
           x, y: cfg.topY - 10, "text-anchor": "middle", "font-size": CHORD_LABEL_FONT_SIZE, "font-weight": 700, fill: "var(--ink)",
-        })).textContent = `${ev.chordSymbol.root}${built.symbol}`;
+        })).textContent = chordLabelText(ev.chordSymbol);
         continue;
       }
 
