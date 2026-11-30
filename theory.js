@@ -963,3 +963,31 @@ function repeatsForSystem(repeats, base, bars) {
 function repeatsForSystemIndex(repeats, si, wrapBars) {
   return wrapBars >= 1 ? repeatsForSystem(repeats, si * wrapBars, wrapBars) : repeatsForSystem(repeats, 0, Infinity);
 }
+
+// ---- Key signature placement ----
+// Traditional octaves (flats B4 E5 A4 D5 G4 C5 F4, sharps F5 C5 G5 D5 A4 E5 B4)
+// and the conventional left-to-right order.
+const FLAT_ORDER = ["B", "E", "A", "D", "G", "C", "F"];
+const SHARP_ORDER = ["F", "C", "G", "D", "A", "E", "B"];
+const FLAT_OCTAVE = { B: 4, E: 5, A: 4, D: 5, G: 4, C: 5, F: 4 };
+const SHARP_OCTAVE = { F: 5, C: 5, G: 5, D: 5, A: 4, E: 5, B: 4 };
+// Octave that puts each letter INSIDE the treble staff (E4..F5), lowest fit.
+const IN_STAFF_OCTAVE = { E: 4, F: 4, G: 4, A: 4, B: 4, C: 5, D: 5 };
+
+// The marks of a key signature, left to right: [{letter, symbol, octave}].
+// `acc` maps a letter to +1 (sharp) / -1 (flat). A circle-of-fifths set (only
+// sharps or only flats, the first n of the conventional order) keeps the
+// engraved placement. Any other set (E byzantine's G# D#, a mixed set) puts
+// every accidental in its in-staff octave, still in the conventional letter
+// order (flats first), so two marks never share a position.
+function keySignatureMarks(acc) {
+  acc = acc || {};
+  const flats = FLAT_ORDER.filter(l => acc[l] < 0), sharps = SHARP_ORDER.filter(l => acc[l] > 0);
+  const standard = (!flats.length || !sharps.length) &&
+    (flats.length ? flats.every((l, i) => l === FLAT_ORDER[i]) : sharps.every((l, i) => l === SHARP_ORDER[i]));
+  const octave = (l, trad) => (standard ? trad[l] : IN_STAFF_OCTAVE[l]);
+  return [
+    ...flats.map(l => ({ letter: l, symbol: "♭", octave: octave(l, FLAT_OCTAVE) })),
+    ...sharps.map(l => ({ letter: l, symbol: "♯", octave: octave(l, SHARP_OCTAVE) })),
+  ];
+}

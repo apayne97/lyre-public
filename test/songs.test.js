@@ -910,3 +910,19 @@ test("two voices share one bar count (numbers drawn once per block)", () => {
   const block = barBlock("-[Notes] C4@1 | D4@1\n-[Notes] C3@1 | D3@1");
   assert.equal(notationBarCount(block, 4), 2);
 });
+
+test("keySignatureMarks: circle-of-fifths sets keep engraved octaves, others sit inside the staff", () => {
+  const { keySignatureMarks } = loadLyre();
+  const show = key => keySignatureMarks(parseKeySignature(key).accidentals).map(m => m.letter + m.symbol + m.octave).join(" ");
+  assert.equal(show("A"), "F♯5 C♯5 G♯5"); // standard: G#5 stays above the staff
+  assert.equal(show("Eb"), "B♭4 E♭5 A♭4");
+  assert.equal(show("E byzantine"), "G♯4 D♯5"); // G#4 on the 2nd line, D#5
+  assert.equal(show("D dorian"), "");
+  assert.equal(show("C harmonic minor"), "E♭4 A♭4"); // flats E, A: not the traditional B, E, so in-staff
+  assert.equal(keySignatureMarks({ B: -1, F: 1, C: 1 }).map(m => m.letter + m.octave).join(" "), "B4 F4 C5"); // mixed
+  // no two marks share a staff position, and all are within E4..F5
+  for (const key of ["E byzantine", "A", "B", "Db", "C harmonic minor", "D lydian dominant"]) {
+    const pos = keySignatureMarks(parseKeySignature(key).accidentals).map(m => m.octave * 7 + "CDEFGAB".indexOf(m.letter));
+    assert.equal(new Set(pos).size, pos.length);
+  }
+});

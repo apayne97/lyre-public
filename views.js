@@ -1533,15 +1533,8 @@ function halfSpacesForPitch(letter, octave) {
 }
 
 // Key signature (see songs.js's parseKeySignature): `sig.accidentals` maps a
-// letter to +1 (sharp) / -1 (flat). Each accidental sits on its letter's
-// traditional line or space (flats B4 E5 A4 D5 G4 C5 F4, sharps F5 C5 G5 D5 A4
-// E5 B4), drawn in the conventional order, flats before sharps in a mixed set.
-// A set from the circle of fifths therefore looks exactly like the usual
-// signature; a scale like E byzantine just shows its G# and D#.
-const FLAT_ORDER = ["B", "E", "A", "D", "G", "C", "F"];
-const SHARP_ORDER = ["F", "C", "G", "D", "A", "E", "B"];
-const FLAT_OCTAVE = { B: 4, E: 5, A: 4, D: 5, G: 4, C: 5, F: 4 };
-const SHARP_OCTAVE = { F: 5, C: 5, G: 5, D: 5, A: 4, E: 5, B: 4 };
+// letter to +1 (sharp) / -1 (flat); see keySignatureMarks (theory.js) for
+// where each accidental is placed.
 const KEY_SIG_SPACING = 14;
 
 function keySignatureWidth(sig) {
@@ -1557,17 +1550,38 @@ function keySignatureAccFor(letter, sig) {
   return (sig && sig.accidentals && sig.accidentals[letter]) || 0;
 }
 
+// Accidentals are drawn as paths, not text glyphs: a glyph's vertical
+// position depends on the system font's metrics, which made the sharps sit
+// half a glyph too high. Each is centred on (cx, cy) -- the staff line or
+// space of its note -- like engraved music: a sharp's loop centre and a
+// natural's middle on it, a flat's bowl centred on it with the stem above.
+// `k` scales it (1 = key-signature size).
+function drawAccidental(svg, kind, cx, cy, k) {
+  const g = el("g", { transform: `translate(${cx} ${cy}) scale(${k})`, fill: "none", stroke: "var(--ink)", "stroke-linecap": "butt" });
+  const path = (d, w) => g.appendChild(el("path", { d, "stroke-width": w }));
+  if (kind === "flat") {
+    path("M-3 -21 V8", 1.8); // stem
+    path("M-3 8 C 6 3 9 -2 5 -5 C 2 -7 -2 -5 -3 -2", 2); // bowl, spans about cy-6..cy+8
+  } else if (kind === "natural") {
+    path("M-4 -15 V6 M4 -6 V15", 1.8); // stems
+    path("M-4 -3 L4 -6 M-4 6 L4 3", 3.2); // bars
+  } else { // sharp
+    path("M-3.5 -14 V16 M3.5 -16 V14", 1.8); // stems
+    path("M-7 -3 L7 -7 M-7 7 L7 3", 3.4); // bars
+  }
+  svg.appendChild(g);
+}
+
+const ACC_KIND = { "♭": "flat", "♮": "natural", "♯": "sharp" };
+
 function renderKeySignature(svg, x0, topY, sig) {
   const acc = sig && sig.accidentals ? sig.accidentals : {};
-  const marks = [
-    ...FLAT_ORDER.filter(l => acc[l] < 0).map(l => ({ letter: l, symbol: "♭", octave: FLAT_OCTAVE[l] })),
-    ...SHARP_ORDER.filter(l => acc[l] > 0).map(l => ({ letter: l, symbol: "♯", octave: SHARP_OCTAVE[l] })),
-  ];
+  const marks = keySignatureMarks(acc);
   let x = x0;
   for (const { letter, symbol, octave } of marks) {
     const halfSpaces = halfSpacesForPitch(letter, octave);
     const y = topY + 4 * STAFF_LINE_SPACING - halfSpaces * (STAFF_LINE_SPACING / 2);
-    svg.appendChild(el("text", { x, y: y + 13, "text-anchor": "middle", "font-size": 42, fill: "var(--ink)" })).textContent = symbol;
+    drawAccidental(svg, ACC_KIND[symbol], x, y, 1);
     x += KEY_SIG_SPACING;
   }
 }
@@ -1902,7 +1916,8 @@ function renderCombinedStaff(svg, noteVoices, chordVoices, beatsPerMeasure, cfg)
         const impliedAcc = keySignatureAccFor(p.letter, cfg.keySignature);
         const symbol = p.acc === impliedAcc ? "" : (p.acc === 0 ? "♮" : accidentalSymbolFor(p.acc));
         if (symbol) {
-          svg.appendChild(el("text", { x: x + p.dx - 20, y: p.y + 6, "text-anchor": "middle", "font-size": 26, fill: "var(--ink)" })).textContent = symbol;
+          if (ACC_KIND[symbol]) drawAccidental(svg, ACC_KIND[symbol], x + p.dx - 20, p.y, 0.62);
+          else svg.appendChild(el("text", { x: x + p.dx - 20, y: p.y + 6, "text-anchor": "middle", "font-size": 26, fill: "var(--ink)" })).textContent = symbol;
         }
         drawNotehead(svg, x + p.dx, p.y, value);
       });
