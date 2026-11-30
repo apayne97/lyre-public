@@ -9,11 +9,41 @@ import http.server
 import json
 import os
 import re
+import subprocess
 import sys
+import time
 
 PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 8934
 DATA_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "songs-data.txt")
 SEP = "\n---\n"
+REPO_DIR = os.path.dirname(DATA_FILE)
+VERSION_TTL = 5  # seconds; the badge polls every 60 s, this just absorbs bursts
+_version_cache = (0.0, None)
+
+
+def _git(*args):
+    return subprocess.run(["git", *args], cwd=REPO_DIR, capture_output=True,
+                          text=True, timeout=3, check=True).stdout
+
+
+def read_version():
+    """Which commit this checkout is on, and whether the working tree has
+    local changes (which block `git pull --ff-only`). Read-only; never raises."""
+    global _version_cache
+    now = time.monotonic()
+    if _version_cache[1] is not None and now - _version_cache[0] < VERSION_TTL:
+        return _version_cache[1]
+    try:
+        commit, date, subject = _git("log", "-1", "--format=%H%n%cI%n%s").split("\n", 2)
+        branch = _git("rev-parse", "--abbrev-ref", "HEAD").strip()
+        files = [l[3:] for l in _git("status", "--porcelain").splitlines()]
+        info = {"commit": commit, "short": commit[:7], "date": date,
+                "subject": subject.strip(), "branch": branch,
+                "dirty": bool(files), "dirty_files": files}
+    except (OSError, subprocess.SubprocessError, ValueError) as e:
+        info = {"error": "git unavailable: %s" % e.__class__.__name__}
+    _version_cache = (now, info)
+    return info
 
 
 def read_blocks():
@@ -75,6 +105,9 @@ class NoCacheHandler(http.server.SimpleHTTPRequestHandler):
     def do_GET(self):
         if self.path == "/api/songs":
             self._json(200, read_blocks())
+            return
+        if self.path.split("?")[0] == "/api/version":
+            self._json(200, read_version())
             return
         super().do_GET()
 
