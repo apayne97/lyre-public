@@ -155,6 +155,7 @@ F | G | Em7 | A7"></textarea>
         <div class="song-btn-row">
           <button type="button" id="mxImportInsertBtn">Add to editor</button>
           <button type="button" id="mxImportCopyBtn">Copy</button>
+          <button type="button" id="mxImportCloseBtn" title="Close" aria-label="Close import panel">× Close</button>
         </div>
       </div>
       <div id="songError" class="song-error hidden"></div>
@@ -1737,7 +1738,6 @@ function openSongLoadErrorInEditor(id) {
   errorEl.classList.remove("hidden");
   fixingLoadErrorId = id;
   textarea.scrollIntoView({ behavior: "smooth", block: "center" });
-  textarea.focus();
 }
 
 // Deletes a failed-to-parse saved entry directly from storage by
@@ -2669,7 +2669,6 @@ async function init() {
     fixingLoadErrorId = null;
     const textarea = document.getElementById("songText");
     textarea.value = `${NEW_SONG_HEADER}\n\nVerse:\nCmaj7 | A-7 | D-7 | G7`;
-    textarea.focus();
     // End of NEW_SONG_HEADER's first line ("Title:") — computed rather
     // than hardcoded, so this can't quietly drift out of sync the way it
     // just did when a trailing space after "Title:" got stripped.
@@ -2731,8 +2730,9 @@ async function init() {
       } else {
         textarea.value = `${textarea.value.replace(/\s+$/, "")}\n\n${lastImport.text}`;
       }
-      textarea.focus();
+      panel.classList.add("hidden");
     });
+    document.getElementById("mxImportCloseBtn").addEventListener("click", () => panel.classList.add("hidden"));
   }
 
   document.getElementById("loadSongBtn").addEventListener("click", () => {
