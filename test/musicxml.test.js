@@ -57,7 +57,7 @@ test("imported notation transposes like hand-written notation", async () => {
 test("unsupported features each produce a visible warning", async () => {
   const { result } = await importAndParse("warnings.musicxml");
   const all = result.warnings.join("\n");
-  for (const expected of ["2 parts", "more than one staff", "Grace notes", "Tuplets", "Ornaments", "slash-chord", "Repeat signs", "tied across a barline", "Lyrics"]) {
+  for (const expected of ["2 parts", "more than one staff", "Grace notes", "Tuplets", "Ornaments", "slash-chord", "Volta endings", "tied across a barline", "Lyrics"]) {
     assert.ok(all.includes(expected), `missing warning containing "${expected}" in:\n${all}`);
   }
 });
@@ -96,4 +96,69 @@ test("an imported voice is written as one indented continuation line per 4 bars"
   assert.match(melody[1], /^ {2}\| \(/);
   assert.equal(melody[0].split(" | ").length, 4);
   assert.equal(song.notationBlocks[0].voices.length, 1);
+});
+
+// A part of N one-note bars (C5 whole notes in 4/4) with the given barline XML inside each bar.
+function barsXml(n, barlines = {}) {
+  let out = "";
+  for (let i = 1; i <= n; i++) {
+    const b = barlines[i] || {};
+    out += `<measure number="${i}">${i === 1 ? "<attributes><divisions>1</divisions><time><beats>4</beats><beat-type>4</beat-type></time></attributes>" : ""}${b.left || ""}` +
+      `<note><pitch><step>C</step><octave>5</octave></pitch><duration>4</duration></note>${b.right || ""}</measure>`;
+  }
+  return `<score-partwise><part-list><score-part id="P1"/></part-list><part id="P1">${out}</part></score-partwise>`;
+}
+const FWD = '<barline location="left"><repeat direction="forward"/></barline>';
+const back = t => `<barline location="right"><repeat direction="backward"${t ? ` times="${t}"` : ""}/></barline>`;
+async function importXml(xml) {
+  const result = await importMusicXml(new TextEncoder().encode(xml));
+  assert.equal(result.error, undefined);
+  const song = parseSongText(`Title: T\nBeats: 4\n\n${result.text}`);
+  assert.equal(song.error, undefined);
+  return { result, song };
+}
+
+test("plain repeats import as |: and :| (ADR 0009), with the count and no warning", async () => {
+  const { result, song } = await importXml(barsXml(4, { 2: { left: FWD }, 3: { right: back(3) } }));
+  assert.deepEqual(plain(result.warnings), []);
+  assert.equal(result.text, "Melody:\n-[Notes] (C5@1-) |: (C5@1-) | (C5@1-) :|x3 (C5@1-)");
+  assert.deepEqual(plain(song.notationBlocks[0].repeats), [{ from: 1, to: 3, times: 3 }]);
+});
+
+test("a backward repeat with no opener repeats from the first bar; :|: joins two repeats", async () => {
+  const a = await importXml(barsXml(3, { 2: { right: back() } }));
+  assert.equal(a.result.text, "Melody:\n-[Notes] (C5@1-) | (C5@1-) :| (C5@1-)");
+  assert.deepEqual(plain(a.song.notationBlocks[0].repeats), [{ from: 0, to: 2, times: 2 }]);
+  const b = await importXml(barsXml(4, { 1: { left: FWD }, 2: { right: back() }, 3: { left: FWD }, 4: { right: back(4) } }));
+  assert.equal(b.result.text, "Melody:\n-[Notes] |: (C5@1-) | (C5@1-) :|: (C5@1-) | (C5@1-) :|x4");
+  assert.deepEqual(plain(b.song.notationBlocks[0].repeats), [{ from: 0, to: 2, times: 2 }, { from: 2, to: 4, times: 4 }]);
+});
+
+test("repeat signs can fall at the start of an indented continuation line, in every voice", async () => {
+  // 6 bars, two voices, repeat over bars 5-6: line 1 ends before the |:, line 2 starts with it
+  let xml = barsXml(6, { 5: { left: FWD }, 6: { right: back() } });
+  const note = (step, v) => `<note><pitch><step>${step}</step><octave>4</octave></pitch><duration>4</duration><voice>${v}</voice></note>`;
+  xml = xml.replace(/<note><pitch><step>C<\/step><octave>5<\/octave><\/step>/g, "").replace(/<note><pitch><step>C<\/step><octave>5<\/octave><\/pitch><duration>4<\/duration><\/note>/g,
+    note("C", 1).replace("octave>4", "octave>5") + '<backup><duration>4</duration></backup>' + note("E", 2));
+  const { result, song } = await importXml(xml);
+  assert.deepEqual(plain(result.warnings), []);
+  const lines = result.text.split("\n");
+  assert.deepEqual(lines.filter(l => /^ {2}/.test(l)), ["  |: (C5@1-) | (C5@1-) :|", "  |: (E4@1-) | (E4@1-) :|"]);
+  assert.deepEqual(plain(song.notationBlocks[0].repeats), [{ from: 4, to: 6, times: 2 }]);
+  assert.equal(song.notationBlocks[0].voices.length, 2);
+});
+
+test("repeats with volta endings or in a nested layout warn and are not written", async () => {
+  const ending = await importXml(barsXml(3, { 1: { left: FWD }, 2: { left: '<barline location="left"><ending number="1" type="start"/></barline>', right: back() } }));
+  assert.ok(ending.result.warnings.some(w => w.includes("Volta endings")));
+  assert.ok(!/[:][|]|[|][:]/.test(ending.result.text));
+  const nested = await importXml(barsXml(4, { 1: { left: FWD }, 2: { left: FWD }, 3: { right: back() }, 4: { right: back() } }));
+  assert.ok(nested.result.warnings.some(w => w.includes("Repeat signs could not be written")));
+  assert.ok(!/[:][|]|[|][:]/.test(nested.result.text));
+});
+
+test("D.C./D.S./coda jumps still warn", async () => {
+  const xml = barsXml(2).replace("<note>", '<direction><sound dacapo="yes"/></direction><note>');
+  const { result } = await importXml(xml);
+  assert.ok(result.warnings.some(w => w.includes("D.C.")));
 });

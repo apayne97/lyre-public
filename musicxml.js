@@ -309,6 +309,8 @@ function musicXmlToNotation(root) {
   const pendingTie = new Map(); // voice -> pitch key of a note tied out of the previous bar
   let barLen = null;
   let hasLyrics = false;
+  const repeatMarks = []; // forward/backward repeat barlines as bar boundaries: {kind, at, times}
+  let hasEndings = false;
 
   measures.forEach((m, mi) => {
     const barNo = m.attrs.number || String(mi + 1);
@@ -344,7 +346,10 @@ function musicXmlToNotation(root) {
         cursor += mxNum(el, "duration") || 0;
         maxCursor = Math.max(maxCursor, cursor);
       } else if (el.name === "barline") {
-        if (mxKid(el, "repeat") || mxKid(el, "ending")) W.add("repeats", "Repeat signs or endings are present: the score was imported once as written, not expanded");
+        const rep = mxKid(el, "repeat");
+        if (rep && rep.attrs.direction === "forward") repeatMarks.push({ kind: "open", at: mi });
+        else if (rep && rep.attrs.direction === "backward") repeatMarks.push({ kind: "close", at: mi + 1, times: Number(rep.attrs.times) || 2 });
+        if (mxKid(el, "ending")) hasEndings = true;
       } else if (el.name === "sound" || el.name === "direction") {
         const snd = el.name === "sound" ? el : mxKid(el, "sound");
         if (snd) {
@@ -415,6 +420,37 @@ function musicXmlToNotation(root) {
   if (beatType !== 4) W.add("meter", `The ${beats}/${beatType} time signature was imported as ${barLen / 4} quarter-note beats per bar`);
   if (hasLyrics) W.add("lyrics", "Lyrics under the notes were dropped");
 
+  // Plain repeats become |: / :| (ADR 0009). Volta endings can't be written, so a
+  // score with any is imported once as written with no signs rather than a wrong repeat.
+  let repeatAt = new Map(); // bar boundary index -> marks there (a close is listed before an open)
+  if (hasEndings) {
+    W.add("endings", "Volta endings (1st/2nd endings) are not carried over: the score was imported once as written, with no repeat signs");
+  } else if (repeatMarks.length) {
+    const maxTimes = typeof MAX_REPEAT_TIMES === "number" ? MAX_REPEAT_TIMES : 32;
+    let open = null, floor = 0, bad = null;
+    for (const mk of repeatMarks) {
+      if (mk.kind === "open") { if (open !== null) bad = "repeats are nested"; open = mk.at; continue; }
+      const from = open !== null ? open : floor;
+      if (mk.at <= from) bad = "a repeat has no bars in it";
+      else if (mk.times > maxTimes) bad = `a repeat count of ${mk.times} is too large`;
+      open = null; floor = mk.at;
+    }
+    if (open !== null) bad = "a repeat is never closed";
+    if (bad) W.add("repeats", `Repeat signs could not be written (${bad}): the score was imported once as written`);
+    else for (const mk of repeatMarks) {
+      if (!repeatAt.has(mk.at)) repeatAt.set(mk.at, []);
+      repeatAt.get(mk.at).push(mk);
+    }
+  }
+  // The separator written before bar i (or after the last bar): "|" or a repeat sign.
+  const sepAt = i => {
+    const here = repeatAt.get(i) || [];
+    const close = here.find(m => m.kind === "close"), open = here.some(m => m.kind === "open");
+    if (!close) return open ? "|:" : "|";
+    if (!open) return close.times === 2 ? ":|" : `:|x${close.times}`;
+    return close.times === 2 ? ":|:" : `:|x${close.times} |:`;
+  };
+
   // ----- text out -----
   const lines = [];
   const chordRows = [];
@@ -447,7 +483,11 @@ function musicXmlToNotation(root) {
       });
       // One indented continuation line per MX_BARS_PER_LINE bars (ADR 0010).
       for (let i = 0; i < bars.length; i += MX_BARS_PER_LINE) {
-        lines.push((i === 0 ? "-[Notes] " : "  | ") + bars.slice(i, i + MX_BARS_PER_LINE).join(" | "));
+        const upTo = Math.min(i + MX_BARS_PER_LINE, bars.length);
+        let row = i === 0 ? "-[Notes] " + (sepAt(0) === "|:" ? "|: " : "") : "  " + sepAt(i) + " ";
+        for (let b = i; b < upTo; b++) row += (b > i ? " " + sepAt(b) + " " : "") + bars[b];
+        if (upTo === bars.length && sepAt(upTo) !== "|") row += " " + sepAt(upTo);
+        lines.push(row);
       }
     }
   } else {

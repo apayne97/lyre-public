@@ -24,6 +24,7 @@
       <note><pitch><step>C</step><octave>3</octave></pitch><duration>24</duration><voice>2</voice><staff>2</staff></note>
     </measure>
     <measure number="2">
+      <barline location="left"><ending number="1" type="start"/></barline>
       <note><pitch><step>A</step><octave>5</octave></pitch><duration>24</duration><voice>1</voice><staff>1</staff><tie type="stop"/></note>
       <barline location="right"><repeat direction="backward"/></barline>
     </measure>
