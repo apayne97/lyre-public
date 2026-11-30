@@ -1558,6 +1558,7 @@ async function persistNotes(key, text) {
     song.notes = text;
     setNotesStatus(`Saved to ${notesDestLabel()}.`, "ok");
   } catch (err) {
+    if (showDriveUnavailable(err)) { setNotesStatus("Couldn't save notes: your Drive file is unavailable (see the editor).", "error"); return; }
     setNotesStatus(`Couldn't save notes: ${err.message || err}. Will retry on your next edit.`, "error");
   }
 }
@@ -1844,6 +1845,10 @@ async function loadSavedSongs(songSel) {
       texts = localFilePermissionGranted ? await loadSongsFromLocalFile(localFileHandle) : [];
     } else if (driveFileId && !viewingPublic) {
       texts = await loadSongsFromDrive(driveFileId);
+      if (!DRIVE_NAME_NOTICE_SHOWN) {
+        DRIVE_NAME_NOTICE = driveNameNotice(lastDriveFileMeta) || "";
+        DRIVE_NAME_NOTICE_SHOWN = true;
+      }
     } else {
       const res = await fetch("/api/songs");
       localApiAvailable = res.ok;
@@ -1873,6 +1878,7 @@ async function loadSavedSongs(songSel) {
     songsLoadFinished = true;
     updateStorageStatusUI();
   } catch (e) {
+    if (e instanceof DriveFileUnavailableError) showDriveUnavailable(e);
     if (viewingPublic || (!driveFileId && !localFileHandle)) { localApiAvailable = false; updateStorageStatusUI(); }
     console.error("Failed to load saved songs:", e);
     songsLoadFinished = true;
@@ -1887,6 +1893,9 @@ async function loadSavedSongs(songSel) {
 // "Reconnect" before the first actual read/write.
 let driveFileId = localStorage.getItem("lyre-drive-file-id") || null;
 let driveFileName = localStorage.getItem("lyre-drive-file-name") || null;
+// One-time (per page load) non-blocking hint when the file isn't named
+// songs-data.txt; shown in the source popover's Drive row.
+let DRIVE_NAME_NOTICE = "", DRIVE_NAME_NOTICE_SHOWN = false;
 
 // Local-file (File System Access API) connection state — mirrors Drive's
 // shape, but the "id" is a live FileSystemFileHandle (see localfile.js),
@@ -2015,6 +2024,7 @@ function updateStorageStatusUI() {
   if (hasDrive) {
     driveStatus.textContent = `${driveFileName || driveFileId} \u00b7 ${src === "drive" ? (needsReconnect ? "signed out \u2014 sign in to open it" : "signed in") : "remembered, not in use"}`;
     if (FILE_MANGLED_WARNING) driveStatus.textContent += MANGLED_WARNING_TEXT;
+    if (DRIVE_NAME_NOTICE) driveStatus.textContent += " \u00b7 " + DRIVE_NAME_NOTICE;
   } else {
     driveStatus.textContent = "No file chosen yet";
   }
@@ -2113,6 +2123,24 @@ async function ensureDriveFolder() {
 // so this is usually a no-op across page navigations within the same tab —
 // it only actually reconnects once the token's ~1hr grant has expired, or
 // on a brand new tab.
+// A stored Drive file that's in the Trash (or gone) is refused by drive.js
+// (DriveFileUnavailableError) rather than silently written to. Shows that
+// error in the song editor's error area, with a button into the existing
+// "Change file" flow. Returns false for any other kind of error.
+function showDriveUnavailable(err) {
+  if (!(err instanceof DriveFileUnavailableError)) return false;
+  setEditorOpen(true);
+  const errorEl = document.getElementById("songError");
+  errorEl.textContent = err.message + " ";
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.textContent = "Change file\u2026";
+  btn.addEventListener("click", () => window.lyreChangeDriveFile && window.lyreChangeDriveFile(btn));
+  errorEl.appendChild(btn);
+  errorEl.classList.remove("hidden");
+  return true;
+}
+
 async function ensureDriveConnected() {
   if (driveAccessToken) return;
   await connectDrive();
@@ -2480,6 +2508,10 @@ async function init() {
     }
   }
   document.getElementById("signInDriveBtn").addEventListener("click", signInToDriveFile);
+  window.lyreChangeDriveFile = async (anchorEl) => {
+    try { await ensureDriveConnected(); await switchDriveFile(anchorEl); }
+    catch (e) { showSongError(`Couldn't switch Google Drive files: ${e.message}`); }
+  };
 
   // Fully forgets whichever of {Drive, local file} is currently active
   // (the two backend-specific Disconnect buttons below) and reloads the
@@ -2861,6 +2893,7 @@ async function init() {
         updateSongLoadErrorBadge();
       }
     } catch (e) {
+      if (showDriveUnavailable(e)) return;
       errorEl.textContent = localFileHandle
         ? `Updated here, but couldn't save to "${localFileName}": ${e.message}`
         : driveFileId
@@ -2907,6 +2940,7 @@ async function init() {
         });
       }
     } catch (e) {
+      showDriveUnavailable(e);
       console.error(localFileHandle ? "Failed to delete from local file:" : driveFileId ? "Failed to delete from Google Drive:" : "Failed to delete from songs-data.txt:", e);
     }
   });

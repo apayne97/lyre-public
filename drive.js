@@ -228,6 +228,67 @@ async function createDriveFile(name, content = "", parentId = null) {
   return res.json();
 }
 
+// The one name Lyre expects a songs file to have. A stored file with any
+// other name still works, but is surfaced (driveNameNotice) because it's
+// usually a sign of a stale/duplicate/renamed file.
+const DRIVE_CANONICAL_NAME = "songs-data.txt";
+
+// Thrown instead of reading/writing when the stored file is in the Trash or
+// no longer reachable. Incident 2026-11-30: the Drive API happily accepts
+// writes to a trashed file, so saves looked "Saved" while going to the Trash.
+// `code` is "trashed" or "gone"; `name` is the file's name when known.
+class DriveFileUnavailableError extends Error {
+  constructor(code, name, message) {
+    super(message);
+    this.name = "DriveFileUnavailableError";
+    this.code = code;
+    this.fileName = name;
+  }
+}
+
+// Pure: decides from a files.get response (HTTP status + parsed metadata)
+// whether the file is safe to use. Returns null if OK, else
+// { code: "trashed"|"gone", message }.
+function driveFileProblem(status, meta) {
+  if (status === 404 || status === 403) {
+    return { code: "gone", message: "Your Drive file is no longer available (deleted, or no longer shared with Lyre). Pick another file." };
+  }
+  if (meta && meta.trashed === true) {
+    return { code: "trashed", message: `Your Drive file "${meta.name || meta.id}" is in the Trash. Restore it in Drive or pick another file.` };
+  }
+  return null;
+}
+
+// Pure: one-time, non-blocking hint when the connected file isn't named the
+// canonical songs-data.txt. Returns text or null.
+function driveNameNotice(meta) {
+  if (!meta || !meta.name || meta.name === DRIVE_CANONICAL_NAME) return null;
+  return `Note: this file is named "${meta.name}", not "${DRIVE_CANONICAL_NAME}".`;
+}
+
+// Name of the most recently checked file (read by progressions.html for
+// driveNameNotice).
+let lastDriveFileMeta = null;
+
+// Checked before EVERY write (and on connect/load), not cached: a file can be
+// trashed mid-session. One small files.get per save. Chosen over only
+// checking `trashed` in the update response because that would refuse after
+// the data had already gone to the trashed file; here nothing is written.
+// (writeDriveFile also verifies `trashed` on the response, closing the tiny
+// window between this check and the write.)
+async function assertDriveFileUsable(fileId) {
+  if (!driveAccessToken) throw new Error("Not connected to Google Drive yet.");
+  const res = await fetch(`https://www.googleapis.com/drive/v3/files/${fileId}?fields=id,name,trashed,mimeType`, {
+    headers: { Authorization: `Bearer ${driveAccessToken}` },
+  });
+  const meta = res.ok ? await res.json() : null;
+  const problem = driveFileProblem(res.status, meta);
+  if (problem) throw new DriveFileUnavailableError(problem.code, meta && meta.name, problem.message);
+  if (!res.ok) throw new Error(`Couldn't check the Drive file (${res.status}).`);
+  lastDriveFileMeta = meta;
+  return meta;
+}
+
 async function readDriveFile(fileId) {
   const res = await fetch(`https://www.googleapis.com/drive/v3/files/${fileId}?alt=media`, {
     headers: { Authorization: `Bearer ${driveAccessToken}` },
@@ -237,13 +298,17 @@ async function readDriveFile(fileId) {
 }
 
 async function writeDriveFile(fileId, content) {
-  const res = await fetch(`https://www.googleapis.com/upload/drive/v3/files/${fileId}?uploadType=media`, {
+  await assertDriveFileUsable(fileId);
+  const res = await fetch(`https://www.googleapis.com/upload/drive/v3/files/${fileId}?uploadType=media&fields=id,name,trashed`, {
     method: "PATCH",
     headers: { Authorization: `Bearer ${driveAccessToken}`, "Content-Type": DRIVE_MIME },
     body: content,
   });
   if (!res.ok) throw new Error(`Couldn't save to the Drive file (${res.status}).`);
-  return res.json();
+  const meta = await res.json();
+  const problem = driveFileProblem(res.status, meta);
+  if (problem) throw new DriveFileUnavailableError(problem.code, meta.name, problem.message);
+  return meta;
 }
 
 function splitDriveBlocks(raw) {
@@ -270,6 +335,7 @@ function driveBlockMatches(blockText, title, artist) {
 // /api/songs returns locally, so loadSavedSongs() can treat them
 // identically regardless of which backend supplied them.
 async function loadSongsFromDrive(fileId) {
+  await assertDriveFileUsable(fileId);
   const raw = await readDriveFile(fileId);
   return splitDriveBlocks(raw);
 }

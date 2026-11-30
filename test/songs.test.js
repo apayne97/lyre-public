@@ -750,3 +750,31 @@ test("a same-name chart section warns, and both are kept", () => {
 test("a notation block with no chords adds no chart section", () => {
   assert.equal(chartOf("Intro:\n-[Notes] C4@1\n\nVerse:\nC | G").sections.length, 1);
 });
+
+// ---- Drive: refuse trashed/missing files (see drive.js) ----
+
+const { driveFileProblem, driveNameNotice, DRIVE_CANONICAL_NAME } = loadLyre();
+
+test("driveFileProblem: normal file is fine", () => {
+  assert.equal(driveFileProblem(200, { id: "x", name: "songs-data.txt", trashed: false }), null);
+  assert.equal(driveFileProblem(200, { id: "x", name: "a.txt" }), null); // trashed field absent
+});
+
+test("driveFileProblem: trashed file is refused with the file name in the message", () => {
+  const p = driveFileProblem(200, { id: "x", name: "songs-data.md", trashed: true });
+  assert.equal(p.code, "trashed");
+  assert.equal(p.message, 'Your Drive file "songs-data.md" is in the Trash. Restore it in Drive or pick another file.');
+});
+
+test("driveFileProblem: 404/403 means the file is no longer available", () => {
+  assert.equal(driveFileProblem(404, null).code, "gone");
+  assert.equal(driveFileProblem(403, null).code, "gone");
+  assert.equal(driveFileProblem(500, null), null); // other failures are handled by the caller
+});
+
+test("driveNameNotice: only for a non-canonical name", () => {
+  assert.equal(DRIVE_CANONICAL_NAME, "songs-data.txt");
+  assert.equal(driveNameNotice({ name: "songs-data.txt" }), null);
+  assert.equal(driveNameNotice(null), null);
+  assert.match(driveNameNotice({ name: "songs-data.md" }), /songs-data\.md/);
+});
