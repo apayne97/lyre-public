@@ -1526,41 +1526,40 @@ function halfSpacesForPitch(letter, octave) {
   return octave * 7 + LETTERS.indexOf(letter) - E4_STEP;
 }
 
-// Traditional key signature (see songs.js's "Key:" line / parseKeySignature
-// — `count` is +sharps/-flats). Octave per letter matches the real
-// traditional treble-clef flat-order zigzag (B4 E5 A4 D5 G4 C5 F4 — each
-// alternating up a 4th/down a 5th from the last); reused as-is for the
-// sharp order too rather than splitting the table, so G# in a 5+-sharp key
-// sits inside the staff (G4) rather than its own traditional above-staff
-// spot — a minor simplification for a rare case in lead-sheet keys.
+// Key signature (see songs.js's parseKeySignature): `sig.accidentals` maps a
+// letter to +1 (sharp) / -1 (flat). Each accidental sits on its letter's
+// traditional line or space (flats B4 E5 A4 D5 G4 C5 F4, sharps F5 C5 G5 D5 A4
+// E5 B4), drawn in the conventional order, flats before sharps in a mixed set.
+// A set from the circle of fifths therefore looks exactly like the usual
+// signature; a scale like E byzantine just shows its G# and D#.
 const FLAT_ORDER = ["B", "E", "A", "D", "G", "C", "F"];
 const SHARP_ORDER = ["F", "C", "G", "D", "A", "E", "B"];
-const KEY_SIG_OCTAVE = { B: 4, E: 5, A: 4, D: 5, G: 4, C: 5, F: 4 };
+const FLAT_OCTAVE = { B: 4, E: 5, A: 4, D: 5, G: 4, C: 5, F: 4 };
+const SHARP_OCTAVE = { F: 5, C: 5, G: 5, D: 5, A: 4, E: 5, B: 4 };
 const KEY_SIG_SPACING = 14;
 
-function keySignatureWidth(count) {
-  return count ? Math.abs(count) * KEY_SIG_SPACING + 10 : 0;
+function keySignatureWidth(sig) {
+  const n = sig && sig.accidentals ? Object.keys(sig.accidentals).length : 0;
+  return n ? n * KEY_SIG_SPACING + 10 : 0;
 }
 
 // The accidental (+1/0/-1) a key signature already implies for a LETTER
-// (any octave) — e.g. Cm (-3, i.e. B/E/A flatted) implies -1 for "B". Used
-// so a note matching its key signature doesn't redundantly show its own
-// accidental too, same as traditional notation.
-function keySignatureAccFor(letter, count) {
-  if (!count) return 0;
-  const order = count > 0 ? SHARP_ORDER : FLAT_ORDER;
-  const idx = order.indexOf(letter);
-  if (idx === -1 || idx >= Math.abs(count)) return 0;
-  return count > 0 ? 1 : -1;
+// (any octave) — e.g. Cm (B/E/A flatted) implies -1 for "B". Used so a note
+// matching its key signature doesn't redundantly show its own accidental
+// too, same as traditional notation.
+function keySignatureAccFor(letter, sig) {
+  return (sig && sig.accidentals && sig.accidentals[letter]) || 0;
 }
 
-function renderKeySignature(svg, x0, topY, count) {
-  if (!count) return;
-  const order = count > 0 ? SHARP_ORDER : FLAT_ORDER;
-  const symbol = count > 0 ? "♯" : "♭";
+function renderKeySignature(svg, x0, topY, sig) {
+  const acc = sig && sig.accidentals ? sig.accidentals : {};
+  const marks = [
+    ...FLAT_ORDER.filter(l => acc[l] < 0).map(l => ({ letter: l, symbol: "♭", octave: FLAT_OCTAVE[l] })),
+    ...SHARP_ORDER.filter(l => acc[l] > 0).map(l => ({ letter: l, symbol: "♯", octave: SHARP_OCTAVE[l] })),
+  ];
   let x = x0;
-  for (let i = 0; i < Math.abs(count); i++) {
-    const halfSpaces = halfSpacesForPitch(order[i], KEY_SIG_OCTAVE[order[i]]);
+  for (const { letter, symbol, octave } of marks) {
+    const halfSpaces = halfSpacesForPitch(letter, octave);
     const y = topY + 4 * STAFF_LINE_SPACING - halfSpaces * (STAFF_LINE_SPACING / 2);
     svg.appendChild(el("text", { x, y: y + 13, "text-anchor": "middle", "font-size": 42, fill: "var(--ink)" })).textContent = symbol;
     x += KEY_SIG_SPACING;
@@ -1847,7 +1846,7 @@ function renderCombinedStaff(svg, noteVoices, chordVoices, beatsPerMeasure, cfg)
         // signature already implies for this letter — a natural sign when
         // the signature flats/sharps it but this note isn't, the actual
         // symbol for anything else, nothing when they already match.
-        const impliedAcc = keySignatureAccFor(p.letter, cfg.keySignature || 0);
+        const impliedAcc = keySignatureAccFor(p.letter, cfg.keySignature);
         const symbol = p.acc === impliedAcc ? "" : (p.acc === 0 ? "♮" : accidentalSymbolFor(p.acc));
         if (symbol) {
           svg.appendChild(el("text", { x: x + p.dx - 20, y: p.y + 6, "text-anchor": "middle", "font-size": 26, fill: "var(--ink)" })).textContent = symbol;

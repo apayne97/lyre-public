@@ -4,6 +4,11 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { loadLyre, plain } = require("./helpers/load-lyre.js");
 
+const sigText = sig => {
+  const order = ["B", "E", "A", "D", "G", "C", "F"], sharps = ["F", "C", "G", "D", "A", "E", "B"];
+  const a = sig.accidentals;
+  return [...order.filter(l => a[l] < 0).map(l => l + "b"), ...sharps.filter(l => a[l] > 0).map(l => l + "#")].join(" ");
+};
 const {
   parseSongText, parseMelodyVoiceLine, parsePercussionVoiceLine,
   parseKeySignature, abbreviateSectionName, resolveStructureEntry, occurrenceIndexForTag, structureOccurrences, sectionAbbreviationWarnings,
@@ -62,11 +67,61 @@ test("abbreviateSectionName takes initials of each word", () => {
 });
 
 test("parseKeySignature accepts major and minor spellings, rejects nonsense", () => {
-  assert.equal(parseKeySignature("Eb").count, -3);
-  assert.equal(parseKeySignature("F#").count, 6);
-  assert.equal(parseKeySignature("Cm").count, -3); // relative minor of Eb major
-  assert.equal(parseKeySignature("C minor").count, -3);
+  assert.equal(sigText(parseKeySignature("Eb")), "Bb Eb Ab");
+  assert.equal(sigText(parseKeySignature("F#")), "F# C# G# D# A# E#");
+  assert.equal(sigText(parseKeySignature("Cm")), "Bb Eb Ab"); // relative minor of Eb major
+  assert.equal(sigText(parseKeySignature("C minor")), "Bb Eb Ab");
+  assert.equal(sigText(parseKeySignature("C aeolian")), "Bb Eb Ab");
+  assert.equal(sigText(parseKeySignature("C ionian")), "");
   assert.ok(parseKeySignature("H").error);
+});
+
+test("parseKeySignature gives the same signature as the circle of fifths for every major and minor key", () => {
+  // The old hand-written tables: signed count, +sharps / -flats.
+  const MAJOR_KEY_SIGNATURES = { C: 0, G: 1, D: 2, A: 3, E: 4, B: 5, "F#": 6, "C#": 7, F: -1, Bb: -2, Eb: -3, Ab: -4, Db: -5, Gb: -6, Cb: -7 };
+  const MINOR_KEY_SIGNATURES = { A: 0, E: 1, B: 2, "F#": 3, "C#": 4, "G#": 5, "D#": 6, "A#": 7, D: -1, G: -2, C: -3, F: -4, Bb: -5, Eb: -6, Ab: -7 };
+  for (const [table, suffix] of [[MAJOR_KEY_SIGNATURES, ""], [MINOR_KEY_SIGNATURES, "m"]]) {
+    for (const [key, count] of Object.entries(table)) {
+      const acc = parseKeySignature(key + suffix).accidentals;
+      const sum = Object.values(acc).reduce((a, v) => a + v, 0);
+      assert.equal(sum, count, `${key}${suffix}`);
+      assert.equal(Object.keys(acc).length, Math.abs(count), `${key}${suffix}`);
+    }
+  }
+});
+
+test("parseKeySignature spells a signature from a scale name", () => {
+  assert.equal(sigText(parseKeySignature("D dorian")), "");                // the notes of C major
+  assert.equal(sigText(parseKeySignature("E byzantine")), "G# D#");        // E F G# A B C D#
+  assert.equal(sigText(parseKeySignature("e Harmonic Minor")), "F# D#");   // E F# G A B C D#
+  assert.equal(sigText(parseKeySignature("C minorPentatonic")), "Bb Eb");  // 5 notes
+  assert.equal(sigText(parseKeySignature("C whole tone")), "F# G# A#");    // 6 notes
+  assert.equal(sigText(parseKeySignature("C hungarian major")), "Bb F# D#"); // flats first, then sharps
+  const r = parseKeySignature("E byzantine");
+  assert.equal(r.tonic, "E");
+  assert.equal(r.scale, "byzantine");
+});
+
+test("parseKeySignature leaves out a letter the scale uses with two accidentals", () => {
+  assert.equal(sigText(parseKeySignature("C blues")), "Bb Eb");            // C Eb F Gb G Bb: Gb and G conflict
+  assert.equal(sigText(parseKeySignature("C diminished whole-half")), "Eb Gb"); // 8 notes, A and Ab conflict
+  assert.equal(sigText(parseKeySignature("C chromatic")), "");
+});
+
+test("parseKeySignature: a tonic needing a double accidental gets no signature and a warning", () => {
+  const r = parseKeySignature("G# major");
+  assert.equal(sigText(r), "");
+  assert.match(r.warning, /double accidental/);
+  assert.ok(!parseKeySignature("C dorian").warning);
+  const song = parseSongText("Title: T\nBeats: 4\n\nBlk:\n-[Key] G# major\n-[Notes] G#4@1\n");
+  assert.match(song.warnings.join("\n"), /G# major.*double accidental/);
+});
+
+test("-[Key] takes a tonic and scale name", () => {
+  const song = parseSongText("Title: T\nBeats: 4\n\nBlk:\n-[Key] E byzantine\n-[Notes] E4@1 G#4@2\n");
+  assert.deepEqual(plain(song.warnings), []);
+  const ks = song.notationBlocks[0].keySignature;
+  assert.deepEqual(plain(ks), { accidentals: { G: 1, D: 1 }, tonic: "E", scale: "byzantine" });
 });
 
 test("\"|\" bars don't swallow the rest between two DIFFERENT legato groups (regression, 2026-09-24)", () => {
@@ -309,9 +364,9 @@ const notePitches = block => block.voices[0].filter(e => e.pitches).map(e => { c
 
 test("transposeSong shifts notation-block pitches, chord labels and key signature", () => {
   const song = notationSong();
-  assert.equal(song.notationBlocks[0].keySignature, 0);
+  assert.equal(sigText(song.notationBlocks[0].keySignature), "");
   const out = transposeSong(song, 2, true).notationBlocks[0]; // C -> D, sharp spelling
-  assert.equal(out.keySignature, 2);
+  assert.equal(sigText(out.keySignature), "F# C#");
   assert.equal(out.voices[0].find(e => e.chordSymbol).chordSymbol.root, "D");
   assert.deepEqual(plain(notePitches(out)), ["F#4", "D4"]);
   assert.ok(out.voices[0].some(e => !e.pitches && !e.chordSymbol)); // the rest survives
@@ -323,7 +378,7 @@ test("transposeSong moves notation pitches the shortest way, across octaves", ()
   const out = transposeSong(notationSong(), 11, false).notationBlocks[0]; // "up 11" = down 1
   assert.deepEqual(plain(notePitches(out)), ["Eb4", "B3"]);
   assert.equal(out.voices[0].find(e => e.chordSymbol).chordSymbol.root, "B");
-  assert.equal(out.keySignature, 5); // B major: 5 sharps
+  assert.equal(sigText(out.keySignature), "F# C# G# D# A#"); // B major: 5 sharps
 });
 
 test("transposeSong with 0 semitones leaves notation blocks as-is", () => {
@@ -333,11 +388,30 @@ test("transposeSong with 0 semitones leaves notation blocks as-is", () => {
 
 test("transposeNotationBlock key signature picks flats or sharps by preference", () => {
   const { transposeNotationBlock } = loadLyre();
-  const blk = { keySignature: 0, voices: [[]] };
-  assert.equal(transposeNotationBlock(blk, 1, false).keySignature, -5); // Db
-  assert.equal(transposeNotationBlock(blk, 1, true).keySignature, 7);  // C#
-  assert.equal(transposeNotationBlock(blk, 6, false).keySignature, -6); // Gb
-  assert.equal(transposeNotationBlock(blk, 6, true).keySignature, 6);  // F#
+  const blk = { keySignature: { accidentals: {}, tonic: "C", scale: "major" }, voices: [[]] };
+  const tonicOf = (semis, sharp) => transposeNotationBlock(blk, semis, sharp).keySignature;
+  assert.equal(sigText(tonicOf(1, false)), "Bb Eb Ab Db Gb"); // Db
+  assert.equal(sigText(tonicOf(1, true)), "F# C# G# D# A# E# B#");  // C#
+  assert.equal(sigText(tonicOf(6, false)), "Bb Eb Ab Db Gb Cb"); // Gb
+  assert.equal(sigText(tonicOf(6, true)), "F# C# G# D# A# E#");  // F#
+});
+
+test("transposing a scale-derived key signature re-spells it for the new tonic", () => {
+  const { transposeNotationBlock } = loadLyre();
+  const ks = parseKeySignature("E byzantine");
+  const blk = { keySignature: { accidentals: ks.accidentals, tonic: ks.tonic, scale: ks.scale }, voices: [[]] };
+  const up = transposeNotationBlock(blk, 1, false).keySignature; // F byzantine: F Gb A Bb C Db E
+  assert.equal(up.tonic, "F");
+  assert.equal(sigText(up), "Bb Db Gb");
+  const same = transposeNotationBlock(blk, 12, false).keySignature;
+  assert.deepEqual(plain(same.accidentals), { G: 1, D: 1 });
+  // a minor key whose flat spelling is impossible falls back to the sharp twin
+  const cm = { keySignature: { accidentals: parseKeySignature("Cm").accidentals, tonic: "C", scale: "minor" }, voices: [[]] };
+  const out = transposeNotationBlock(cm, 1, false).keySignature; // Db minor needs double flats -> C# minor
+  assert.equal(out.tonic, "C#");
+  assert.equal(sigText(out), "F# C# G# D#");
+  // percussion blocks keep what they have
+  assert.equal(transposeNotationBlock({ percussion: true, keySignature: blk.keySignature, voices: [[]] }, 1, false).keySignature, blk.keySignature);
 });
 
 test("fitMeasureWidth / fitLeadsheetGutter cap leadsheet sizes to the container (#9)", () => {
@@ -483,13 +557,13 @@ test("untagged rhythm pair and percussion line each warn with the right tag", ()
 
 test("a standalone Key: line still works but warns to use -[Key]", () => {
   const song = parseSongText("Title: T\nBeats: 4\n\nBlk:\nKey: Ab\n-[Notes] Ab4@1\n");
-  assert.equal(song.notationBlocks[0].keySignature, -4);
+  assert.equal(sigText(song.notationBlocks[0].keySignature), "Bb Eb Ab Db");
   assert.match(song.warnings[0], /-\[Key\] Ab/);
 });
 
 test("-[Key] sets the block key signature", () => {
   const b = blockOf("-[Key] Ab\n-[Notes] Ab4@1 C5@2").notationBlocks[0];
-  assert.equal(b.keySignature, -4);
+  assert.equal(sigText(b.keySignature), "Bb Eb Ab Db");
   assert.equal(b.voices.length, 1); // the key line is not a voice
 });
 

@@ -32,7 +32,7 @@ test("simple .musicxml: melody durations, chords, key and header come through", 
   assert.deepEqual(plain(result.header), { title: "Fixture Tune", artist: "Test Composer", beats: 4, bpm: 96, originalKey: "Eb" });
   assert.equal(song.title, "Fixture Tune");
   assert.equal(song.notationBlocks.length, 1);
-  assert.equal(song.notationBlocks[0].keySignature, -3);
+  assert.deepEqual(plain(song.notationBlocks[0].keySignature.accidentals), { B: -1, E: -1, A: -1 });
   assert.deepEqual(plain(song.warnings), [], "importer output uses the tagged grammar, so no warnings");
   assert.deepEqual(summarize(song.notationBlocks[0].voices[0]), SIMPLE_MELODY);
   // chords: bar 1 Cm7 + Abmaj7 on beat 3, bar 2 Fm7 + Bb7 on beat 3, bar 3 Ebmaj7, then held
@@ -50,7 +50,7 @@ test(".mxl (deflated and stored) imports identically to the plain .musicxml", as
 test("imported notation transposes like hand-written notation", async () => {
   const { song } = await importAndParse("simple.musicxml");
   const out = transposeSong(song, 2, false).notationBlocks[0]; // Eb -> F
-  assert.equal(out.keySignature, -1);
+  assert.deepEqual(plain(out.keySignature.accidentals), { B: -1 });
   assert.deepEqual(summarize(out.voices[0]).slice(0, 3), [[0, 4, "D5"], [4, 4, "E5"], [8, 8, "F5"]]);
 });
 

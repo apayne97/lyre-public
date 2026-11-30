@@ -14,7 +14,7 @@ For each degree use `spellDegree(tonic, interval, letterStep)` with the scale's 
 ## 4. Drawing (`views.js`)
 - Ordinary signature (what the circle-of-fifths gives): same left-to-right order as today (flats B E A D G C F, sharps F C G D A E B).
 - Sharps move to their traditional lines F5 C5 G5 D5 A4 E5 B4. Today sharps reuse the flat table (F# lands on F4), which is a small existing inaccuracy; this change would fix it for all sharp keys.
-- Non-standard set: each accidental sits at its letter's traditional position; draw in conventional order, flats before sharps in a mixed set. The set has no gaps to fill: E byzantine = D♯ then G♯ (sharp order F C G D A E B -> D, G).
+- Non-standard set: each accidental sits at its letter's traditional position; draw in conventional order, flats before sharps in a mixed set. The set has no gaps to fill: E byzantine = G♯ then D♯ (sharp order F C G D A E B).
 - Width = number of accidentals × 14 + 10, as now.
 
 ## 5. 5/6/8/12-note scales
