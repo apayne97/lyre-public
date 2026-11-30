@@ -916,10 +916,16 @@ select optgroup {
 
   .views[data-tab="circle"] #instrumentBlock,
   .views[data-tab="circle"] #notationBlock,
+  .views[data-tab="circle"] #fifthsBlock,
   .views[data-tab="instrument"] #circleBlock,
   .views[data-tab="instrument"] #notationBlock,
+  .views[data-tab="instrument"] #fifthsBlock,
   .views[data-tab="notation"] #circleBlock,
-  .views[data-tab="notation"] #instrumentBlock {
+  .views[data-tab="notation"] #instrumentBlock,
+  .views[data-tab="notation"] #fifthsBlock,
+  .views[data-tab="fifths"] #circleBlock,
+  .views[data-tab="fifths"] #instrumentBlock,
+  .views[data-tab="fifths"] #notationBlock {
     display: none !important;
   }
 }
@@ -1613,3 +1619,13 @@ svg .lit { filter: brightness(1.4) drop-shadow(0 0 5px var(--ink)); stroke: var(
 }
 #versionBadge:hover, #versionBadge[data-open="1"] { opacity: 1; }
 #versionBadge.dirty { color: var(--text); border-color: #d9822b; border-width: 1.5px; font-weight: 600; }
+
+/* Circle of Fifths view (Camelot codes) */
+#fifths { width: 100%; max-width: 600px; height: auto; display: block; margin: 0 auto; }
+.fifths-caption { text-align: center; font-weight: 700; margin-bottom: 6px; min-height: 1.4em; }
+.fifths-wedge path { fill: var(--bg-hover); stroke: var(--bg-elevated); stroke-width: 3; }
+.fifths-wedge.selected path { fill: var(--ocean-deep); }
+.fifths-wedge text { text-anchor: middle; dominant-baseline: middle; fill: var(--text); pointer-events: none; }
+.fifths-note { font-size: 24px; font-weight: 800; }
+.fifths-code { font-size: 17px; font-weight: 700; opacity: 0.8; }
+.fifths-wedge.selected text { fill: #fff; opacity: 1; }
