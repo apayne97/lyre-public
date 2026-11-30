@@ -17,7 +17,7 @@ Notes: Playback features (not in the chart, try them here):
   Sound: pick a timbre (piano, e-piano, pluck, organ...) in the Instrument panel.
   Instrument Play: plays the chord shown as an arpeggio then a block, or the scale ascending.
   Scales page: one left rail switches Scale, Scale + chord and Chord modes; the chord picker, substitution wheels (tritone, resolves to, same notes) and enharmonic scales open the circle with only valid targets lit; Back undoes a jump; the circle has a Tension option.
-  Chords written once: a "-[Chords]" line in a notation block also makes that section's chord-chart row (read like a chart line: unpinned chords spread evenly across the bar; "|: :|xN" becomes a ×N row; "-[Chords] auto" feeds it when there is no written line). Ode to Joy and Repeat Signs show it. Writing a separate chart section with the same name warns.
+  Chords written once: a "-[Chords]" line in a notation block also makes that section's chord-chart row, and it has exactly the grammar of a chart line: "|" bars, "@beat" pins, unpinned chords spread evenly across the bar (the staff and the chart agree), "%" and "%N" repeat bars, "-" holds the chord (no new label on the staff), "N.C." is a no-chord bar (an "N.C." label on the staff), "||" breaks the chart row and a trailing "[Nx]" repeats it, the same as "|: :|xN" (they must agree). "(3)" per-bar beat counts are not supported in a block yet, and an empty bar ("| |") is skipped with a warning. "-[Chords] auto" feeds the chart when there is no written line. Chart Bars, Ode to Joy and Repeat Signs show it. Writing a separate chart section with the same name warns.
   Long notation lines: an indented line continues the "-" line above it (join with a space, bars still separated by "|"), so a voice can be wrapped, e.g. 4 bars per line; the MusicXML importer writes voices this way.
   Theme: dark is the default; the light theme is panel blue. Notation blocks always keep the light look, in both themes.
 
@@ -77,6 +77,10 @@ Auto Chords:
 -[Notes] [E4,G4] [F4,A4] [E4,G4] [D4,F4,B4]
 -[Notes] C4 D4 C3 G3
 -[Chords] auto
+
+Chart Bars (-[Chords] reads like a chart: % - N.C.):
+-[Chords] Dm F | % | G7 | - | N.C. | C
+-[Notes] D4@1 | F4@1 | G4@1 | B3@1 | r@1 | C4@1
 
 Montuno:
 -[Key] Cm

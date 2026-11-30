@@ -470,7 +470,7 @@ test("[Chords] takes bare chord names, same events as the bracketed form", () =>
 
 test("[Chords] accepts minor/7th/sharp names and a dash-minor like C-7", () => {
   const v = blockOf("-[Chords] Am7 F#m | C-7").notationBlocks[0].voices[0];
-  assert.deepEqual(labels(v), ["0:A", "4:F#", "16:C"]);
+  assert.deepEqual(labels(v), ["0:A", "8:F#", "16:C"]);
 });
 
 test("tags are case-insensitive and need no space before the line", () => {
@@ -715,7 +715,7 @@ test("chords feed the chart: same rows as the same text in a chart section", () 
   assert.deepEqual(plain(both.warnings), []);
 });
 
-test("unpinned chords spread evenly in the chart row (successive beats in the staff voice)", () => {
+test("unpinned chords spread evenly in the chart row", () => {
   const s = chartOf("Intro:\n-[Chords] | Dm F | G7 |\n-[Notes] C4@1");
   assert.deepEqual(plain(beatsOf(s.sections[0].rows[0])), [["D1.1", "F3.1"], ["G1.1"]]);
 });
@@ -749,6 +749,92 @@ test("a same-name chart section warns, and both are kept", () => {
 
 test("a notation block with no chords adds no chart section", () => {
   assert.equal(chartOf("Intro:\n-[Notes] C4@1\n\nVerse:\nC | G").sections.length, 1);
+});
+
+// ---- ADR 0014: a -[Chords] line has exactly the chart grammar ----
+const chordVoice = song => song.notationBlocks[0].voices.find(v => v.every(e => e.chordSymbol));
+const labelText = e => e.chordSymbol.nc ? "N.C." : e.chordSymbol.root;
+
+test("staff and chart agree on unpinned multi-chord bars (beats 1 and 3)", () => {
+  const s = chartOf("Intro:\n-[Chords] Dm F | G7\n-[Notes] C4@1 | D4@1");
+  assert.deepEqual(plain(chordVoice(s).map(e => `${e.pos}:${labelText(e)}`)), ["0:D", "8:F", "16:G"]);
+  assert.deepEqual(plain(beatsOf(s.sections[0].rows[0])), [["D1.1", "F3.1"], ["G1.1"]]);
+});
+
+test("-[Chords] positions use bar*16 + (beat-1)*4 + (sixteenth-1)", () => {
+  const s = chartOf("Intro:\n-[Chords] Dm@2.3 | F@4.2\n-[Notes] C4@1 | D4@1");
+  assert.deepEqual(plain(chordVoice(s).map(e => e.pos)), [6, 16 + 13]);
+});
+
+test("%, %N and - work in a -[Chords] line, staff and chart", () => {
+  const s = chartOf("Intro:\n-[Chords] Dm F | % | G | - | Am Bm | %1\n-[Notes] C4@1");
+  const rows = s.sections[0].rows[0].measures;
+  assert.equal(rows.length, 6);
+  assert.deepEqual(plain(chordVoice(s).map(e => `${e.pos}:${labelText(e)}`)), ["0:D", "8:F", "16:D", "24:F", "32:G", "64:A", "72:B", "80:B"]);
+  assert.ok(rows[3][0].hold, "- is a hold in the chart");
+});
+
+test("N.C. in a -[Chords] line is a rest in the chart and an N.C. label on the staff", () => {
+  const s = chartOf("Intro:\n-[Chords] Dm | N.C. | G\n-[Notes] C4@1");
+  assert.equal(s.error, undefined);
+  assert.equal(s.sections[0].rows[0].measures[1][0].rest, true);
+  assert.deepEqual(plain(chordVoice(s).map(e => `${e.pos}:${labelText(e)}`)), ["0:D", "16:N.C.", "32:G"]);
+});
+
+test("a chart with a hold bar draws no new label for it", () => {
+  const s = chartOf("Intro:\n-[Chords] Dm | - | G\n-[Notes] C4@1");
+  assert.deepEqual(plain(chordVoice(s).map(e => e.pos)), [0, 32]);
+});
+
+test("|| starts a new chart row in a -[Chords] line, and bars keep counting", () => {
+  const s = chartOf("Intro:\n-[Chords] Dm | G || C | F\n-[Notes] C4@1");
+  assert.deepEqual(plain(s.sections[0].rows.map(r => r.measures.length)), [2, 2]);
+  assert.deepEqual(plain(chordVoice(s).map(e => e.pos)), [0, 16, 32, 48]);
+});
+
+test("[Nx] on a -[Chords] row is the same repeat as :|xN: chart and playback agree", () => {
+  const suffix = chartOf("Intro:\n-[Chords] Dm | G [3x]\n-[Notes] C4@1 | D4@1");
+  const signs = chartOf("Intro:\n-[Chords] |: Dm | G :|x3\n-[Notes] C4@1 | D4@1");
+  assert.deepEqual(plain(suffix.sections[0].rows), plain(signs.sections[0].rows));
+  assert.deepEqual(plain(suffix.notationBlocks[0].repeats), [{ from: 0, to: 2, times: 3 }]);
+  assert.deepEqual(plain(suffix.notationBlocks[0].repeats), plain(signs.notationBlocks[0].repeats));
+  const played = expandNotationRepeats(suffix.notationBlocks[0], 4);
+  assert.equal(played.endPos, 6 * 16);
+});
+
+test("[Nx] and matching repeat signs together are fine; different ones are an error", () => {
+  const same = chartOf("Intro:\n-[Chords] |: Dm | G :|x3 [3x]\n-[Notes] C4@1 | D4@1");
+  assert.equal(same.error, undefined);
+  assert.deepEqual(plain(same.notationBlocks[0].repeats), [{ from: 0, to: 2, times: 3 }]);
+  assert.match(chartOf("Intro:\n-[Chords] Dm | G [3x]\n-[Notes] |: C4@1 | D4@1 :|x2").error, /different repeats/);
+  assert.match(chartOf("Intro:\n-[Chords] |: Dm | G :|x2 [3x]\n-[Notes] C4@1 | D4@1").error, /different repeats/);
+});
+
+test("[Nx] after a || line applies to both rows, as in a chart", () => {
+  const s = chartOf("Intro:\n-[Chords] Dm | G || C [2x]\n-[Notes] C4@1 | D4@1 | E4@1");
+  assert.deepEqual(plain(s.notationBlocks[0].repeats), [{ from: 0, to: 2, times: 2 }, { from: 2, to: 3, times: 2 }]);
+});
+
+test("(3) per-bar beat counts are a clear error in a -[Chords] line", () => {
+  assert.match(chartOf("Intro:\n-[Chords] Dm | (3) G | C\n-[Notes] C4@1").error, /per-bar beat counts such as \(3\) aren't supported in a -\[Chords\] line yet/);
+});
+
+test("an empty bar warns in a -[Chords] line and in a plain chord section", () => {
+  const s = chartOf("Intro:\n-[Chords] Dm | | G\n-[Notes] C4@1");
+  assert.equal(s.warnings.filter(w => /empty bar/.test(w)).length, 1);
+  assert.equal(s.sections[0].rows[0].measures.length, 2);
+  const c = chartOf("Verse:\nDm | | G");
+  assert.equal(c.warnings.filter(w => /empty bar/.test(w)).length, 1);
+  assert.equal(c.sections[0].rows[0].measures.length, 2);
+  // leading/trailing bar lines, row breaks and repeat signs are not empty bars
+  assert.deepEqual(plain(chartOf("Verse:\n| Dm | G |\n| C || F |").warnings), []);
+  assert.deepEqual(plain(chartOf("Intro:\n-[Chords] |: Dm | G :|x2 | C\n-[Notes] C4@1").warnings), []);
+});
+
+test("-[Chords] auto still feeds staff and chart as before", () => {
+  const s = chartOf("Auto:\n-[Notes] [C4,E4,G4]@1 [C4,E4,G4]@3 | [D4,F4,A4]@1\n-[Chords] auto");
+  assert.deepEqual(plain(chordVoice(s).map(e => `${e.pos}:${labelText(e)}`)), ["0:C", "16:D"]);
+  assert.equal(s.sections[0].rows[0].measures.length, 2);
 });
 
 // ---- Drive: refuse trashed/missing files (see drive.js) ----
