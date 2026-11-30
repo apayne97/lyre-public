@@ -696,7 +696,11 @@ function freqsFor(rootName, tones) {
   const rootInfo = noteInfoFromName(rootName);
   const rootPC = pitchClassOf(rootInfo.letter, rootInfo.acc);
   const rootMidi = 60 + rootPC;
-  return tones.map(t => 440 * Math.pow(2, (rootMidi + t.interval - 69) / 12));
+  return tones.map(t => midiToFreq(rootMidi + t.interval));
+}
+// A chord's frequencies low to high, voiced like the Progressions piano.
+function chordFreqsFor(rootName, tones) {
+  return voiceChord(tones, stackedRootMidi(rootName)).map(v => midiToFreq(v.midi));
 }
 
 // Chords: arpeggiate through the tones, then play them together as a block
@@ -731,12 +735,13 @@ function pitchClassOfName(rootName) {
 
 function playTones(rootName, tones, rate) {
   const ctx = getAudioCtx();
-  const freqs = freqsFor(rootName, tones);
+  const freqs = chordFreqsFor(rootName, tones);
+  const lowToHigh = voiceChord(tones, stackedRootMidi(rootName)).map(v => tones[v.toneIndex]);
 
   const arpGap = 0.5 / rate, arpLen = 0.85 / rate;
   const chordStart = ctx.currentTime + tones.length * arpGap + 0.2;
   const chordLen = 2.2 / rate;
-  schedulePlaybackLights(chordLightSteps(pitchClassOfName(rootName), tones, rate));
+  schedulePlaybackLights(chordLightSteps(pitchClassOfName(rootName), lowToHigh, rate));
 
   freqs.forEach((freq, i) => {
     playNote(ctx, freq, ctx.currentTime + i * arpGap, arpLen, 0.18);
@@ -1423,7 +1428,8 @@ const PIANO_STACKED_MAX_MIDI = 92; // headroom above the highest possible tone (
 
 function renderPianoStacked(rootName, tones, toneIdx) {
   const rootMidi = stackedRootMidi(rootName);
-  const midiByIndex = tones.map(t => rootMidi + t.interval);
+  const midiByIndex = [];
+  voiceChord(tones, rootMidi).forEach(v => { midiByIndex[v.toneIndex] = v.midi; });
   const spellings = tones.map(t => spellDegree(rootName, t.interval, t.letterStep));
   drawPianoAbs(PIANO_STACKED_MIN_MIDI, PIANO_STACKED_MAX_MIDI, midiByIndex, spellings, toneIdx);
 }
