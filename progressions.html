@@ -528,6 +528,8 @@ function splitLyricByBar(text, numBars) {
     return {
       bars: Array.from({ length: numBars }, (_, i) => splitPinnedBarSegment(shape.bars[i] || "")),
       pickup: shape.pickup.replace(/@\d+(?:\.\d+)*/g, "").trim(),
+      // ADR 0022: bars from here on have no segment (the line is short).
+      missingFrom: shape.bars.length < numBars ? shape.bars.length : numBars,
     };
   }
 
@@ -539,7 +541,7 @@ function splitLyricByBar(text, numBars) {
   // Merge each bar's words back into one fragment, all landing on beat 1.
   return { bars: placements.map(ws => ws.length
     ? [{ text: ws.join(" "), beatNum: 1, sixteenth: 1, isPickup: false }]
-    : []), pickup: "" };
+    : []), pickup: "", missingFrom: numBars };
 }
 
 // One bar's caption for one lyric line — positioned with the exact same
@@ -666,8 +668,10 @@ function buildBarUnitEl(measure, beatsPerMeasure, measureWidth, barPlacements) {
   // (a plain CSS sibling selector can't tell two lines sharing the same
   // tag apart from an actual variant change).
   let prevTaggedVariant = null;
-  barPlacements.forEach(({ variant, fragments, isFirstOccurrence, passLabel }) => {
+  barPlacements.forEach(({ variant, fragments, isFirstOccurrence, passLabel, missing }) => {
     const captionEl = buildBarCaptionEl(fragments, beatsPerMeasure);
+    // ADR 0022: a bar with no words on a line that is short of segments.
+    if (missing) captionEl.classList.add("lyric-missing");
     if (passLabel) {
       // ADR 0021: "1.", "2." ... in the gutter left of the first bar.
       const num = document.createElement("span");
@@ -839,7 +843,7 @@ function renderLeadsheet(song) {
       const perLineByBar = shown.map(l => {
         const sp = splitLyricByBar(l.text, numBars);
         const numbered = row.repeatCount > 1 && l.pass !== undefined && passCount(l.variant) > 1;
-        return { variant: l.variant, byBar: sp.bars, pickup: sp.pickup, pass: l.pass, passLabel: numbered ? `${l.pass + 1}.` : "" };
+        return { variant: l.variant, byBar: sp.bars, pickup: sp.pickup, missingFrom: sp.missingFrom, pass: l.pass, passLabel: numbered ? `${l.pass + 1}.` : "" };
       });
       if (perLineByBar.some(l => l.passLabel)) sectionEl.classList.add("has-pass");
 
@@ -847,7 +851,7 @@ function renderLeadsheet(song) {
         const barPlacements = perLineByBar.map(l => {
           const isFirstOccurrence = !!l.variant && !shownVariants.has(l.variant);
           if (isFirstOccurrence) shownVariants.add(l.variant);
-          return { variant: l.variant, fragments: l.byBar[barIdx], isFirstOccurrence, passLabel: barIdx === 0 ? l.passLabel : "" };
+          return { variant: l.variant, fragments: l.byBar[barIdx], isFirstOccurrence, passLabel: barIdx === 0 ? l.passLabel : "", missing: barIdx >= l.missingFrom };
         });
         const barBeats = measure.beatsPerMeasure || song.beatsPerMeasure;
         // A bar with a "(N)" beat-count override is stretched/shrunk

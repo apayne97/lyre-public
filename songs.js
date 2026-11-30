@@ -324,6 +324,12 @@ function checkLyricLine(text, numBars, beatsPerMeasure, where, errors, warnings,
       // ADR 0021: on a chord line cut by repeat signs, a line fills one row's pass.
       ? `${where}: a ">" lyric line has ${bars.length} bar segments; row ${ctx.passRow} has ${numBars} bar${numBars === 1 ? "" : "s"}. Split a line into rows with "||", or write one line per pass.`
       : `${where}: a ">" lyric line has ${bars.length} bar segments but its chord row has ${numBars} bar${numBars === 1 ? "" : "s"}; the extra segments are ignored.`);
+  } else if (bars.length < numBars) {
+    // ADR 0022: the last bars get no words. A line meant to be short is written out with empty segments ("| |").
+    const first = bars.length + 1;
+    const missing = first === numBars ? `bar ${numBars} has` : `bars ${first} to ${numBars} have`;
+    const hint = pickup ? ` If "${pickup.replace(/@\d+(?:\.\d+)*/g, "").trim()}" is bar 1, start the line with "|".` : "";
+    warnings.push(`${where}: a ">" lyric line has ${bars.length} bar segment${bars.length === 1 ? "" : "s"} but its chord row has ${numBars} bar${numBars === 1 ? "" : "s"}; ${missing} no words. Add a "|" where a word splits across a barline, or write an empty segment ("| |") for a bar left blank on purpose.${hint}`);
   }
   bars.forEach((seg) => {
     if (!LYRIC_ANY_PIN_RE.test(seg)) return;
@@ -1451,7 +1457,7 @@ function parseSongSectionsInner(text, beatsPerMeasure, legacy) {
     }
     const result = parseSectionLines(s.lines, beatsPerMeasure, { legacy, where: `Section "${s.name}"` });
     if (result.error) return { error: result.error };
-    warnings.push(...result.warnings.map(w => `Section "${s.name}": ${w}`));
+    warnings.push(...result.warnings.map(w => w.startsWith(`Section "${s.name}"`) ? w : `Section "${s.name}": ${w}`));
     sections.push({ name: s.name, abbr: s.abbr, rows: result.rows });
   }
   if (sections.length === 0 && notationBlocks.length === 0 && lyricsBlocks.length === 0) {

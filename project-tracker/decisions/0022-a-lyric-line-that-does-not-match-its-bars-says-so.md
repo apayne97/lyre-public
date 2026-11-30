@@ -20,7 +20,7 @@ A line is silent when its count matches. A line meant to be short is written out
 
 ### On the chart
 - A bar with no words, on a line that mismatched as in 1, is drawn with a faint dashed outline on its caption line (`lyric-missing`). A line that matched, or that wrote empty segments, shows nothing.
-- A hung-left pickup phrase carries a small `pickup` tag above its first word, in the theme's muted color.
+- A pickup phrase carries no label: it is plain text. (A small `pickup` tag was part of the first version and was dropped after seeing it on the chart; Alex, 2026-11-30.)
 - The tag, the outline and the warning each show on their own: the chart marks show even where warnings are hidden.
 
 ### The pickup stays on screen
@@ -33,7 +33,7 @@ Before (9 segments, 10 bars)                After (same line)
 
 Before (10 segments, 9 bars)                After
 > 'Cause this is | thriller, | ...          warning: first segment hung left of bar 1 as a pickup
-  pickup clipped at the left edge,            chart: pickup phrase fully visible, tagged "pickup",
+  pickup clipped at the left edge,            chart: pickup phrase fully visible,
   over the C1 tag                             margin widened
 ```
 
@@ -50,7 +50,7 @@ Both mismatches are legitimate, and so look identical to a mistake: a short line
 ## Evidence
 - `songs.js`: `attachBlockLyrics`, `parseSectionLines`, `checkLyricLine`; `progressions.html`: `splitLyricByBar`, `buildBarCaptionEl`, `buildBarUnitEl`; `style.css`: `.bar-caption`, `.lyric-pin`.
 - Tests to add: `test/songs.test.js`, an "ADR 0022" block (fewer, more, equal, empty-segment-silenced, trailing `|`, a split-on-`||` line, a pickup under a repeated row).
-- Tutorial: a `Notes:` line for the pickup tag.
+- Tutorial: the blank-bars demo (empty segments) in Tutorial 2.
 
 ## Consequences
 - Songs with a short or pickup lyric line now warn once per line (including songs in Drive) until the line is written to the full count; nothing else about how they draw changes.

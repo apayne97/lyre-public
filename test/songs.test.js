@@ -987,12 +987,12 @@ const lyr = row => plain(row.lyrics.map(l => `${l.variant || ""}:${l.text}`));
 const blockSong = body => parseSongText(`Title: T\nArtist: A\nBeats: 4\n\n${body}`);
 
 test("block lyrics: '||' splits a verse across chart rows, one segment per row", () => {
-  const s = blockSong("Intro:\n-[Chords] C | G || F | C\n-[Notes] C4@1\n> one | two || three\n> four");
+  const s = blockSong("Intro:\n-[Chords] C | G || F | C\n-[Notes] C4@1\n> | one | two || three\n> four");
   assert.deepEqual(plain(s.warnings), []);
   assert.equal(s.notationBlocks.length, 1);
   assert.equal(s.lyricsBlocks.length, 0);
   const rows = s.sections[0].rows;
-  assert.deepEqual(lyr(rows[0]), [":one | two", ":four"]);
+  assert.deepEqual(lyr(rows[0]), [":| one | two", ":four"]);
   assert.deepEqual(lyr(rows[1]), [":three"]);
 });
 
@@ -1251,4 +1251,32 @@ test("ADR 0021: a chord line not cut by repeat signs still stacks its > lines un
   const s = chartOf("V:\nC | G\n> a\n> b\n> c");
   assert.deepEqual(plain(s.sections[0].rows[0].lyrics.map(l => l.text)), ["a", "b", "c"]);
   assert.equal(s.sections[0].rows[0].lyrics[0].pass, undefined);
+});
+
+test("ADR 0022: fewer segments than bars warns once, names the blank bars, and is silenced by empty segments", () => {
+  const w = lyricSong("C | G | Am | F", "> | a | b | c").warnings;
+  assert.equal(w.length, 1);
+  assert.match(w[0], /3 bar segments but its chord row has 4 bars; bar 4 has no words\. Add a "\|" where a word splits across a barline, or write an empty segment \("\| \|"\)/);
+  assert.match(lyricSong("C | G | Am | F", "> | a | b").warnings[0], /bars 3 to 4 have no words/);
+  assert.deepEqual(plain(lyricSong("C | G | Am | F", "> | a | b | | |").warnings), []);
+  assert.equal(lyricSong("C | G | Am | F", "> | a | b | c |").warnings.length, 1);
+});
+
+test("ADR 0022: equal counts and flowing lines are silent; a trailing | is not a segment", () => {
+  assert.deepEqual(plain(lyricSong("C | G", "> | a | b").warnings), []);
+  assert.deepEqual(plain(lyricSong("C | G", "> | a | b |").warnings), []);
+  assert.deepEqual(plain(lyricSong("C | G", "> just flowing words").warnings), []);
+});
+
+test("ADR 0022: a line that starts with words and is one bar short gets the \"start with |\" hint", () => {
+  const w = lyricSong("C | G | Am | F", "> 'Cause this is | thriller | night | ever | more").warnings;
+  assert.deepEqual(plain(w), []);
+  const old = lyricSong("C | G | Am | F", "> 'Cause this is | thriller | night | ever").warnings;
+  assert.equal(old.length, 1);
+  assert.match(old[0], /If "'Cause this is" is bar 1, start the line with "\|"\./);
+});
+
+test("ADR 0022: a pass line (cut chord line) is compared with its own row, and the \"||\" segments each with theirs", () => {
+  assert.match(slotChart(["> | a"]).warnings.join("\n"), /1 bar segment but its chord row has 2 bars; bar 2 has no words/);
+  assert.deepEqual(plain(slotChart(["> | a | b || | c | d"]).warnings), []);
 });

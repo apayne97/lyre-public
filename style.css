@@ -826,6 +826,11 @@ select optgroup {
   color: var(--ink-faint);
 }
 .leadsheet-section.has-pass { --pass-w: 22px; }
+/* ADR 0022: a faint dashed outline on a bar with no words on a short line. */
+.bar-caption.lyric-missing {
+  outline: 1px dashed var(--border);
+  outline-offset: -1px;
+}
 .lyric-pin {
   position: absolute;
   top: 0;
