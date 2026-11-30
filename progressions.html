@@ -618,7 +618,7 @@ function fitGutters() {
     });
     sec.style.setProperty("--gutter-w", `${G}px`);
     const hasLabel = sec.classList.contains("lyrics-all-variants") && !!sec.querySelector("[data-lyric-variant-first]");
-    rows.style.marginLeft = `${Math.max(0, G + 8 + (hasLabel ? 30 : 0) - base)}px`;
+    rows.style.marginLeft = `${Math.max(0, G + 8 + (sec.classList.contains("has-pass") ? 22 : 0) + (hasLabel ? 30 : 0) - base)}px`;
   });
 }
 
@@ -666,8 +666,15 @@ function buildBarUnitEl(measure, beatsPerMeasure, measureWidth, barPlacements) {
   // (a plain CSS sibling selector can't tell two lines sharing the same
   // tag apart from an actual variant change).
   let prevTaggedVariant = null;
-  barPlacements.forEach(({ variant, fragments, isFirstOccurrence }) => {
+  barPlacements.forEach(({ variant, fragments, isFirstOccurrence, passLabel }) => {
     const captionEl = buildBarCaptionEl(fragments, beatsPerMeasure);
+    if (passLabel) {
+      // ADR 0021: "1.", "2." ... in the gutter left of the first bar.
+      const num = document.createElement("span");
+      num.className = "pass-num";
+      num.textContent = passLabel;
+      captionEl.appendChild(num);
+    }
     // Tagged (see LYRIC_VARIANT_RE in songs.js) -> only visible while
     // that occurrence is the one selected (applyLyricVariant toggles
     // .hidden on these); untagged lines get no attribute at all, so
@@ -825,17 +832,22 @@ function renderLeadsheet(song) {
 
       const numBars = row.measures.length;
       // perLineByBar[verseIdx] = { variant, byBar: [that verse's fragments for each bar] }.
-      const perLineByBar = showLyrics
-        ? row.lyrics
-            .filter(keepLine)
-            .map(l => ({ variant: l.variant, ...(() => { const sp = splitLyricByBar(l.text, numBars); return { byBar: sp.bars, pickup: sp.pickup }; })() }))
-        : [];
+      // ADR 0021: on a repeated row cut from a longer chord line, each lyric
+      // line is one pass; with several of a tag they are numbered 1., 2., 3.
+      const shown = showLyrics ? row.lyrics.filter(keepLine) : [];
+      const passCount = (v) => shown.filter(l => l.variant === v && l.pass !== undefined).length;
+      const perLineByBar = shown.map(l => {
+        const sp = splitLyricByBar(l.text, numBars);
+        const numbered = row.repeatCount > 1 && l.pass !== undefined && passCount(l.variant) > 1;
+        return { variant: l.variant, byBar: sp.bars, pickup: sp.pickup, pass: l.pass, passLabel: numbered ? `${l.pass + 1}.` : "" };
+      });
+      if (perLineByBar.some(l => l.passLabel)) sectionEl.classList.add("has-pass");
 
       row.measures.forEach((measure, barIdx) => {
         const barPlacements = perLineByBar.map(l => {
           const isFirstOccurrence = !!l.variant && !shownVariants.has(l.variant);
           if (isFirstOccurrence) shownVariants.add(l.variant);
-          return { variant: l.variant, fragments: l.byBar[barIdx], isFirstOccurrence };
+          return { variant: l.variant, fragments: l.byBar[barIdx], isFirstOccurrence, passLabel: barIdx === 0 ? l.passLabel : "" };
         });
         const barBeats = measure.beatsPerMeasure || song.beatsPerMeasure;
         // A bar with a "(N)" beat-count override is stretched/shrunk
@@ -877,9 +889,14 @@ function renderLeadsheet(song) {
         if (!line.pickup) return;
         const caps = (rowEl) => { const units = rowEl.querySelectorAll(".bar-unit"); return [...units[units.length - 1].querySelectorAll(".bar-caption")]; };
         let target = null;
-        if (r > 0) {
+        const sameTag = (x) => x.variant === line.variant;
+        if (line.pass > 0) {
+          // A later pass hangs its pickup at the end of the previous pass's last bar.
+          const j = dr.lines.findIndex(x => sameTag(x) && x.pass === line.pass - 1);
+          if (j >= 0) target = caps(dr.rowEl)[j];
+        } else if (r > 0) {
           const prev = drawnRows[r - 1];
-          for (let j = prev.lines.length - 1; j >= 0; j--) if (prev.lines[j].variant === line.variant) { target = caps(prev.rowEl)[j]; break; }
+          for (let j = prev.lines.length - 1; j >= 0; j--) if (sameTag(prev.lines[j])) { target = caps(prev.rowEl)[j]; break; }
         }
         if (target) addHungPickup(target, line.pickup);
         else {
