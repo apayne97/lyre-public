@@ -1718,6 +1718,30 @@ function barlineX(bp, sortedPositions, xMap, notesX0) {
   return (beforeX + afterX) / 2;
 }
 
+// Draws the barline at one bar boundary. `rep` = { opens, closes } from the
+// block's repeats (see songs.js buildRepeatSpans): a closing boundary is
+// dots + thin + thick, an opening one thick + thin + dots, both for ":|:".
+// `dotYs` are where the two dots go (the staff's 2nd/3rd spaces, or either
+// side of a percussion line); `times` > 2 adds a "×N" above the closing line.
+function drawBarline(svg, x, y1, y2, dotYs, labelY, isStart, rep) {
+  // Nudge a repeat barline off the stem/notehead of the note beside it (the
+  // plain barline sits at the midpoint between neighbouring notes; the dots
+  // need more room on the repeated side). A ":|:" keeps the midpoint.
+  if (rep.closes && !rep.opens) x += 9;
+  else if (rep.opens && !rep.closes) x -= isStart ? 28 : 9;
+  const line = (lx, w) => svg.appendChild(el("line", { x1: lx, y1, x2: lx, y2, stroke: "var(--ink)", "stroke-width": w }));
+  const dots = dx => dotYs.forEach(dy => svg.appendChild(el("circle", { cx: dx, cy: dy, r: 2.6, fill: "var(--ink)" })));
+  if (rep.closes) { dots(x - 13); line(x - 7, 1.5); line(x, 4); }
+  if (rep.opens) { line(x, 4); line(x + 7, 1.5); dots(x + 13); }
+  if (!rep.closes && !rep.opens) line(x, isStart ? 4 : 1.5);
+  if (rep.closes && rep.closes.times > 2) {
+    svg.appendChild(el("text", { x: x - 3, y: labelY, "text-anchor": "end", "font-size": 15, "font-style": "italic", fill: "var(--ink)" })).textContent = `×${rep.closes.times}`;
+  }
+}
+function repeatAtBoundary(repeats, i) {
+  return { opens: (repeats || []).some(r => r.from === i), closes: (repeats || []).find(r => r.to === i) };
+}
+
 // Shared staff/clef/key-signature/barline scaffolding for a block's
 // combined content — `noteVoices` (each rendered with its own rhythm, but
 // see stem-direction below) and `chordVoices` (pure chord-symbol voices,
@@ -1755,10 +1779,11 @@ function renderCombinedStaff(svg, noteVoices, chordVoices, beatsPerMeasure, cfg)
   }
 
   const staffBottom = cfg.topY + 4 * STAFF_LINE_SPACING;
-  for (const bp of barPositions) {
+  barPositions.forEach((bp, i) => {
     const bx = barlineX(bp, sortedPositions, xMap, cfg.notesX0);
-    svg.appendChild(el("line", { x1: bx, y1: cfg.topY, x2: bx, y2: staffBottom, stroke: "var(--ink)", "stroke-width": bp === 0 ? 4 : 1.5 }));
-  }
+    const dotYs = [cfg.topY + 1.5 * STAFF_LINE_SPACING, cfg.topY + 2.5 * STAFF_LINE_SPACING];
+    drawBarline(svg, bx, cfg.topY, staffBottom, dotYs, cfg.topY - 12, bp === 0, repeatAtBoundary(cfg.repeats, i));
+  });
 
   chordVoices.forEach(events => {
     events.forEach(ev => {
@@ -1856,10 +1881,10 @@ function renderPercussionVoice(svg, events, beatsPerMeasure, cfg) {
   const x1 = Math.max(...xMap.values(), cfg.notesX0) + 40;
 
   svg.appendChild(el("line", { x1: cfg.x0, y1: cfg.topY, x2: x1, y2: cfg.topY, stroke: "var(--ink)", "stroke-width": 2 }));
-  for (const bp of barPositions) {
+  barPositions.forEach((bp, i) => {
     const bx = barlineX(bp, sortedPositions, xMap, cfg.notesX0);
-    svg.appendChild(el("line", { x1: bx, y1: cfg.topY - 16, x2: bx, y2: cfg.topY + 16, stroke: "var(--ink)", "stroke-width": bp === 0 ? 4 : 1.5 }));
-  }
+    drawBarline(svg, bx, cfg.topY - 16, cfg.topY + 16, [cfg.topY - 7, cfg.topY + 7], cfg.topY - 20, bp === 0, repeatAtBoundary(cfg.repeats, i));
+  });
 
   for (const ev of events) {
     const x = xMap.get(ev.pos);
@@ -1947,11 +1972,14 @@ function buildNotationBlockEl(block, beatsPerMeasure, getBpm) {
   const topPad = 20;
   let maxX = 0, totalHeight;
 
+  // A repeat opening at the very first bar needs room before the first note.
+  const startRepeatRoom = (block.repeats || []).some(r => r.from === 0) ? 30 : 0;
   if (block.percussion) {
     block.voices.forEach((events, i) => {
       const cfg = {
-        topY: topPad, x0: STAFF_LINES_X0, notesX0: STAFF_LINES_X0 + 20,
+        topY: topPad, x0: STAFF_LINES_X0, notesX0: STAFF_LINES_X0 + 20 + startRepeatRoom,
         percussionOffset: block.voices.length === 1 ? 0 : (i === 0 ? -1 : 1),
+        repeats: block.repeats,
       };
       maxX = Math.max(maxX, renderPercussionVoice(svg, events, beatsPerMeasure, cfg));
     });
@@ -1971,8 +1999,8 @@ function buildNotationBlockEl(block, beatsPerMeasure, getBpm) {
     const topY = topPad + Math.max(0, range.max - 8) * (STAFF_LINE_SPACING / 2) + (hasLabels ? CHORD_LABEL_HEADROOM : 0);
     const keySigWidth = keySignatureWidth(block.keySignature);
     const cfg = {
-      topY, x0: STAFF_LINES_X0, notesX0: STAFF_LINES_X0 + 85 + keySigWidth, drawClef: true,
-      keySignature: block.keySignature, keySigX0: STAFF_LINES_X0 + 85,
+      topY, x0: STAFF_LINES_X0, notesX0: STAFF_LINES_X0 + 85 + keySigWidth + startRepeatRoom, drawClef: true,
+      keySignature: block.keySignature, keySigX0: STAFF_LINES_X0 + 85, repeats: block.repeats,
     };
     maxX = renderCombinedStaff(svg, noteVoices, chordVoices, beatsPerMeasure, cfg);
     totalHeight = topY + 4 * STAFF_LINE_SPACING + Math.max(0, -range.min) * (STAFF_LINE_SPACING / 2) + 30;
@@ -2041,7 +2069,9 @@ function playNotationBlock(block, beatsPerMeasure, bpm, withChords = true, btn =
   const secPerUnit = (60 / bpm) / 4; // a beat (quarter) = 4 units
   const startTime = ctx.currentTime + 0.05;
   const before = new Set(activeOscillators);
-  block.voices.forEach(events => {
+  // Repeat signs are expanded here only — the staff draws the block as written.
+  const played = expandNotationRepeats(block, beatsPerMeasure);
+  played.voices.forEach(events => {
     events.forEach(ev => {
       if (ev.chordSymbol && !withChords) return;
       if (ev.hit) { playClaveHit(ctx, startTime + ev.pos * secPerUnit, 0.2); return; }
@@ -2060,8 +2090,7 @@ function playNotationBlock(block, beatsPerMeasure, bpm, withChords = true, btn =
     });
   });
 
-  const allEvents = block.voices.flat();
-  const endPos = Math.max(...allEvents.map(ev => ev.pos + ev.dur));
+  const endPos = played.endPos;
   // Same click/toggle as the main chord-chart playback (see playProgression)
   // — reuses playClick and the #metronome checkbox rather than its own.
   if (document.getElementById("metronome").checked) {

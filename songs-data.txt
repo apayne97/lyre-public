@@ -9,6 +9,7 @@ Notes: Playback features (not in the chart, try them here):
   Transpose: the key menu beside the title shifts the whole chart.
   Play / Stop: the bar above the chart plays the progression; the same button stops it.
   Notation blocks (Ode to Joy, Auto Chords, Key signature) have their own Play/Stop.
+  Repeat signs in a notation block: |: ... :| repeats those bars (:|x3 = 3 plays in all) — see Repeat Signs below. Notes are listed once per written bar; Play expands the repeat.
   "+ chords" / "only" on a notation block plays the notes with or without its chords.
   Sound: pick a timbre (piano, e-piano, pluck, organ...) in the Instrument panel.
   Instrument Play: plays the chord shown as an arpeggio then a block, or the scale ascending.
@@ -80,6 +81,11 @@ Key signature (add a -[Key] line):
 -[Key] Ab
 -[Notes] Ab4@1.1 C5 Eb5 C5 | Db5@2.1 Bb4 Ab4 Eb4 | [Ab4,C5]@3.1
 -[Chords] Ab | Db | Ab
+
+Repeat Signs:
+-[Chords] |: C | G :|x3 | C
+-[Rhythm] |: (@1 @2 @3 @4) | (@1 @2 @3 @4) :|x3 | (@1 @3)
+-[Notes] C4 D4 E4 F4 G4 F4 E4 D4 C4 G4
 
 Clave:
 -[Perc] 1.1 2.3 4 | 2 3

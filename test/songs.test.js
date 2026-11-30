@@ -7,6 +7,7 @@ const { loadLyre, plain } = require("./helpers/load-lyre.js");
 const {
   parseSongText, parseMelodyVoiceLine, parsePercussionVoiceLine,
   parseKeySignature, abbreviateSectionName, resolveStructureEntry, occurrenceIndexForTag, structureOccurrences, sectionAbbreviationWarnings,
+  expandNotationRepeats,
   SONG_TEXTS, setNotesInRawText, parseSongHeaderTitleArtist, looksMarkdownMangled,
 } = loadLyre();
 
@@ -496,4 +497,86 @@ test("-[Key] errors: unknown key, missing name, or set twice", () => {
   assert.ok(blockOf("-[Key] H\n-[Notes] C4@1").error);
   assert.ok(blockOf("-[Key]\n-[Notes] C4@1").error);
   assert.ok(parseSongText("Title: T\nBeats: 4\n\nBlk:\nKey: C\n-[Key] G\n-[Notes] C4@1\n").error);
+});
+
+// ---- Repeat signs in notation blocks (ADR 0009) ----
+const repeatsOf = body => {
+  const song = blockOf(body);
+  return song.error ? song : plain(song.notationBlocks[0].repeats);
+};
+const playedPositions = (body, voice = 0) => {
+  const block = blockOf(body).notationBlocks[0];
+  const { voices, endPos } = expandNotationRepeats(block, 4);
+  return { pos: plain(voices[voice].filter(e => e.pitches).map(e => e.pos)), endPos };
+};
+
+test("|: and :|x3 record one repeat span; voices stay as written", () => {
+  const block = blockOf("-[Notes] |: C4@1 | E4@1 :|x3 | G4@1").notationBlocks[0];
+  assert.deepEqual(plain(block.repeats), [{ from: 0, to: 2, times: 3 }]);
+  assert.equal(block.voices[0].filter(e => e.pitches).length, 3, "3 written notes, not 7");
+});
+
+test("a block without signs has repeats: []", () => {
+  assert.deepEqual(repeatsOf("-[Notes] C4@1 | E4@1"), []);
+});
+
+test("the default count is 2 plays, and :|: closes one repeat and opens the next", () => {
+  assert.deepEqual(repeatsOf("-[Notes] |: C4@1 :|: E4@1 :|x4"), [{ from: 0, to: 1, times: 2 }, { from: 1, to: 2, times: 4 }]);
+});
+
+test("a :| with no |: repeats from the first bar", () => {
+  assert.deepEqual(repeatsOf("-[Notes] C4@1 | E4@1 :|"), [{ from: 0, to: 2, times: 2 }]);
+});
+
+test("the signs sit on the [Rhythm] line and the pitch line lists notes once per written bar", () => {
+  const body = "-[Rhythm] |: @1 @3 | @1 :|x2 | @1\n-[Notes] C4 D4 E4 G4";
+  assert.deepEqual(repeatsOf(body), [{ from: 0, to: 2, times: 2 }]);
+  assert.deepEqual(playedPositions(body), { pos: [0, 8, 16, 32, 40, 48, 64], endPos: 80 });
+});
+
+test("signs on the untagged rhythm line of a rhythm/pitch pair work too", () => {
+  assert.deepEqual(repeatsOf("-|: @1 @3 :|x2\n-C4 D4").error, undefined);
+});
+
+test("a pitch-only line can't carry signs", () => {
+  assert.match(repeatsOf("-[Rhythm] @1 @2\n-[Notes] |: C4 D4 :|").error, /pitch line has no bars/);
+});
+
+test("chord and percussion lines take signs too", () => {
+  assert.deepEqual(repeatsOf("-[Chords] |: C | G :|x3"), [{ from: 0, to: 2, times: 3 }]);
+  assert.deepEqual(repeatsOf("-[Perc] |: 1 3 | 2 :|x3"), [{ from: 0, to: 2, times: 3 }]);
+});
+
+test("other voices follow the signs; an unmarked line is repeated with the rest", () => {
+  const body = "-[Notes] |: C4@1 | E4@1 :|\n-[Notes] G4@1 | A4@1";
+  assert.deepEqual(playedPositions(body, 1).pos, [0, 16, 32, 48]);
+});
+
+test("two lines whose signs differ are an error", () => {
+  assert.match(repeatsOf("-[Notes] |: C4@1 | E4@1 :|\n-[Notes] |: C4@1 :| E4@1").error, /disagree/);
+});
+
+test("unclosed, nested, empty, and bad-count repeats are errors", () => {
+  assert.match(repeatsOf("-[Notes] |: C4@1 | E4@1").error, /never closed/);
+  assert.match(repeatsOf("-[Notes] |: C4@1 |: E4@1 :| :|").error, /nested/);
+  assert.match(repeatsOf("-[Notes] C4@1 |: :|").error, /no bars/);
+  assert.match(repeatsOf("-[Notes] |: C4@1 :|x1").error, /2 to 32/);
+  assert.match(repeatsOf("-[Notes] |: C4@1 :|x99").error, /2 to 32/);
+});
+
+test("a repeat in the middle shifts what follows it; notes before it are untouched", () => {
+  const body = "-[Notes] C4@1 | |: E4@1 | G4@1 :|x3 | A4@1";
+  assert.deepEqual(playedPositions(body), { pos: [0, 16, 32, 48, 64, 80, 96, 112], endPos: 128 });
+});
+
+test("expandNotationRepeats leaves a block with no repeats alone", () => {
+  const block = blockOf("-[Notes] C4@1 | E4@1").notationBlocks[0];
+  const { voices, endPos } = expandNotationRepeats(block, 4);
+  assert.equal(voices, block.voices);
+  assert.equal(endPos, 32);
+});
+
+test("transposeSong keeps the repeats", () => {
+  const song = blockOf("-[Notes] |: C4@1 | E4@1 :|x2");
+  assert.deepEqual(plain(transposeSong(song, 2, true).notationBlocks[0].repeats), [{ from: 0, to: 2, times: 2 }]);
 });
