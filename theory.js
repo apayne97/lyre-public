@@ -786,10 +786,29 @@ function stackedRootMidi(rootName) {
   return 57 + ((pitchClassOf(info.letter, info.acc) - 9 + 12) % 12);
 }
 
+// The one place a chord's tones get absolute pitches. Returns
+// [{ toneIndex, midi }] in strictly ascending pitch: each tone sits at
+// rootMidi + its interval (9th/11th/13th an octave up, never folded down),
+// and the tones are ordered low to high, so a tone the builder lists late but
+// that sits low (add2, add4) is heard in its place, not after the 5th. A
+// chord that would top `maxMidi` is shifted down whole octaves, never
+// clipped. `options.voicing` is the seam for later voicings (inversions,
+// drop-2, spread): only "root" (root position) exists today.
+function voiceChord(tones, rootMidi, options = {}) {
+  const maxMidi = options.maxMidi ?? CHORD_VOICE_MAX_MIDI;
+  const voiced = tones
+    .map((t, toneIndex) => ({ toneIndex, midi: rootMidi + t.interval }))
+    .sort((a, b) => a.midi - b.midi || a.toneIndex - b.toneIndex);
+  const top = voiced.length ? voiced[voiced.length - 1].midi : 0;
+  const shift = top > maxMidi ? 12 * Math.ceil((top - maxMidi) / 12) : 0;
+  return voiced.map(v => ({ toneIndex: v.toneIndex, midi: v.midi - shift }));
+}
+const CHORD_VOICE_MAX_MIDI = 92; // the Progressions piano's top key (G#6)
+
 // Chord: each tone on its own, low to high, then all together as a block.
 function chordPlaybackSteps(rootName, tones) {
   const rootMidi = stackedRootMidi(rootName);
-  const midis = tones.map(t => rootMidi + t.interval).sort((a, b) => a - b);
+  const midis = voiceChord(tones, rootMidi).map(v => v.midi);
   const arpGap = 0.5, arpLen = 0.85, blockLen = 2.2;
   const steps = midis.map((m, i) => ({ start: i * arpGap, dur: arpLen, midis: [m] }));
   const blockStart = midis.length * arpGap + 0.2;

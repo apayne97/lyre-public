@@ -219,6 +219,60 @@ test("playback: chord arpeggiates low-to-high, then a block of the same notes", 
   assert.ok(steps[steps.length - 1].start > steps[steps.length - 2].start);
 });
 
+// voiceChord: every chord from C and from B voices strictly upward, with the
+// extensions an octave up rather than folded down. Names are Eb-style flats.
+test("voiceChord: common chords ascend strictly from the root, from C and from B", () => {
+  const { voiceChord, stackedRootMidi } = loadLyre();
+  const base = { quality: "major", size: "triad", seventhKey: "dominant7" };
+  const chords = {
+    triad: [base, [0, 4, 7]],
+    minor: [{ ...base, quality: "minor" }, [0, 3, 7]],
+    "7": [{ ...base, size: "7th" }, [0, 4, 7, 10]],
+    "9": [{ ...base, size: "9th", alt9: "nat" }, [0, 4, 7, 10, 14]],
+    "11": [{ ...base, size: "11th", alt9: "nat", alt11: "nat" }, [0, 4, 7, 10, 14, 17]],
+    "13": [{ ...base, size: "13th", alt9: "nat", alt11: "nat", alt13: "nat" }, [0, 4, 7, 10, 14, 17, 21]],
+    "7#9": [{ ...base, size: "9th", alt9: "s" }, [0, 4, 7, 10, 15]],
+    "7#9b13": [{ ...base, size: "13th", alt9: "s", alt11: "omit", alt13: "b" }, [0, 4, 7, 10, 15, 20]],
+    sus2: [{ ...base, quality: "sus2" }, [0, 2, 7]],
+    sus4: [{ ...base, quality: "sus4" }, [0, 5, 7]],
+    "7b5": [{ ...base, size: "7th", alt5: "b" }, [0, 4, 6, 10]],
+    add2: [{ ...base, addTone: 2 }, [0, 2, 4, 7]],
+    add4: [{ ...base, addTone: 4 }, [0, 4, 5, 7]],
+    "6": [{ ...base, addTone: 6 }, [0, 4, 7, 9]],
+    add9: [{ ...base, addTone: 9 }, [0, 4, 7, 14]],
+    "add4b5": [{ ...base, addTone: 4, alt5: "b" }, [0, 4, 5, 6]],
+  };
+  for (const root of ["C", "B"]) {
+    const rootMidi = stackedRootMidi(root);
+    assert.equal(rootMidi, root === "C" ? 60 : 59);
+    for (const [name, [chord, offsets]] of Object.entries(chords)) {
+      const tones = buildChord(chord).tones;
+      const voiced = plain(voiceChord(tones, rootMidi));
+      assert.deepEqual(voiced.map(v => v.midi - rootMidi), offsets, `${root} ${name}`);
+      for (let i = 1; i < voiced.length; i++) assert.ok(voiced[i].midi > voiced[i - 1].midi, `${root} ${name} ascends`);
+      assert.equal(voiced[0].midi, rootMidi, `${root} ${name} starts on the root`);
+      // each voiced note still names its own tone
+      voiced.forEach(v => assert.equal(v.midi - rootMidi, tones[v.toneIndex].interval));
+    }
+  }
+});
+
+test("voiceChord: a chord past maxMidi shifts down whole octaves, never clips", () => {
+  const { voiceChord } = loadLyre();
+  const tones = buildChord({ quality: "major", size: "13th", seventhKey: "dominant7", alt9: "nat", alt11: "nat", alt13: "s" }).tones;
+  const low = plain(voiceChord(tones, 68));
+  assert.equal(low[low.length - 1].midi, 90); // 68 + 22 fits under the default 92
+  const shifted = plain(voiceChord(tones, 68, { maxMidi: 80 }));
+  assert.equal(shifted.length, tones.length);
+  assert.deepEqual(shifted.map(v => v.midi), low.map(v => v.midi - 12));
+});
+
+test("playback: add2 sounds in pitch order (D between C and E), not after the 5th", () => {
+  const { chordPlaybackSteps } = loadLyre();
+  const { steps } = plain(chordPlaybackSteps("C", buildChord({ quality: "major", size: "triad", addTone: 2 }).tones));
+  assert.deepEqual(steps.slice(0, -1).map(s => s.midis[0]), [60, 62, 64, 67]);
+});
+
 test("playback: stacked root stays between A3 and A4", () => {
   const { stackedRootMidi } = loadLyre();
   assert.equal(stackedRootMidi("A"), 57);
