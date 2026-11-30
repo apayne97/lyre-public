@@ -1,56 +1,57 @@
-Title: Feature Tutorial
+Title: Start here
+Artist: Lyre Demo
+Beats: 4
+BPM: 90
+Notes: Open the four tutorials in order, they follow this song in the list.
+  1. Tutorial 1: Chart basics
+  2. Tutorial 2: Lyrics
+  3. Tutorial 3: Notation
+  4. Tutorial 4: Rhythm and playback
+
+Start:
+(S)
+Cmaj7 | Fmaj7
+
+---
+Title: Tutorial 1: Chart basics
 Artist: Lyre Demo
 Beats: 4
 BPM: 90
 BeatWidth: 70
 Original Key: C
-Structure: Intro, Basics, Rhythm Tricks, New Chords, Odd Meter, Lyrics Demo, Bridge, Interlude, Bridge, Head, Solo, Head, Solo, Outro
-Notes: Playback features (not in the chart, try them here):
-  Transpose: the key menu beside the title shifts the whole chart.
-  Play / Stop: the bar above the chart plays the progression; the same button stops it.
-  Notation blocks (Ode to Joy, Auto Chords, Key signature) have their own Play/Stop.
-  Bar numbers: every bar of a notation block has a small number above it (repeats count once). Click one to start Play from that bar (marked with a flag; click again to clear); while playing, the sounding bar's number lights up.
-  Key signature from a scale: "-[Key] E byzantine" or "-[Key] D dorian" draws the accidentals of that scale (G# and D# for E byzantine; none for D dorian) instead of a circle-of-fifths key; "-[Key] Ab" and "-[Key] Cm" still work, and transposing re-spells it for the new tonic.
-  Repeat signs: |: ... :| repeats those bars (:|x3 = 3 plays in all), in a notation block or in a plain chord line ("|: Em7 | A7 :|x6"; the old trailing-count suffix is gone) — see Repeat Signs below. Notes are listed once per written bar; Play expands the repeat.
-  "+ chords" / "only" on a notation block plays the notes with or without its chords.
-  Wrap: the Wrap menu (Off / 4 / 8 / custom bars) breaks long chord rows and notation blocks into lines of N bars; a viewer setting, the song text is untouched.
-  Sound: pick a timbre (piano, e-piano, pluck, organ...) in the Instrument panel.
-  Instrument Play: plays the chord shown as an arpeggio then a block, or the scale ascending. Chords are voiced low to high from one base octave, so a chord's notes always ascend in the arpeggio, the block and the piano.
-  Scales page: one left rail switches Scale, Scale + chord and Chord modes; the chord picker, substitution wheels (tritone, resolves to, same notes) and enharmonic scales open the circle with only valid targets lit; Back undoes a jump; the circle has a Tension option; the Chord set tray (in the chord panel) saves an ordered, named list of chords in this browser: add the current chord, click a chip or Prev/Next to load it into the circle and piano, drag to reorder, Play set, and Copy text / Paste as `Name: Dm7 G7 Cmaj7`.
-  Circle of Fifths: the Scales page View menu has a Circle of Fifths view, C at the top, majors outside and relative minors inside, each key with its Camelot code (C major 8B, A minor 8A) and the current scale lit; modes take their relative major's code, and exotic scales have none.
-  Chords written once: a "-[Chords]" line in a notation block also makes that section's chord-chart row, and it has exactly the grammar of a chart line: "|" bars, "@beat" pins, unpinned chords spread evenly across the bar (the staff and the chart agree), "%" and "%N" repeat bars, "-" holds the chord (no new label on the staff), "N.C." is a no-chord bar (an "N.C." label on the staff), "||" breaks the chart row (a repeat can't cross it), and "|: ... :|xN" repeats bars just as in a chart section. "(3)" per-bar beat counts are not supported in a block yet, and an empty bar ("| |") is skipped with a warning. "-[Chords] auto" feeds the chart when there is no written line. Chart Bars, Chart Rows ("%1", "||", "|: :|x2"), Ode to Joy and Repeat Signs show it. Writing a separate chart section with the same name warns.
-  Lyrics in a block: ">" lines in a notation block are lyrics for the chart rows its "-[Chords]" line makes (also "auto"), shown in the chart only, not on the staff. Each ">" line is one verse; "||" in it moves to the next chart row, and "@beat" pins, "(V1)" tags and "|" bar splits work as in a chart. The "Lyrics in a block" section shows it; ">" lines with no "-[Chords]" line warn and are ignored.
-  Lyric lines: split a lyric line into bars with "|" (one segment per bar) and pin a word with word@beat (or word@beat.16th, "@3.3" = the "&" of beat 3), the same as a chord pin; a line with no "|" and no pins just flows across the row. A pin without "|" (the old word@bar.beat) is an error that shows the converted line. An extra segment out front is a pickup left of bar 1. A crowded bar's text shrinks (down to 60%, then a dotted underline) instead of overprinting, and a word pinned in a bar's last beat that would cross the barline ends at it. See Lyrics Demo.
-  Long notation lines: an indented line continues the "-" line above it (join with a space, bars still separated by "|"), so a voice can be wrapped, e.g. 4 bars per line; the MusicXML importer writes voices this way.
-  Accidentals: sharps and flats are drawn centred on their line or space; a key signature from a non-standard scale (E byzantine) puts its accidentals inside the staff.
-  MusicXML import: repeat barlines in a score become |: and :| (with the count) in the imported notation.
-  Import panel: the Close button (top right) dismisses it without importing; it no longer grabs the keyboard when it opens.
-  Google Drive: saving to a file that is in the Trash or no longer shared shows a clear message instead of failing silently; restore it in Drive or pick another file.
-  Note durations: "C4:8 D E F G A B C5" is eight eighth notes. ":N" after a note, chord or rest sets its length (:1 whole, :2 half, :4 quarter, :8 eighth, :16 sixteenth, a trailing "." dots it: ":8.") and stays in force for the following notes of that line, across bars, until the next ":N". With a duration set, notes follow each other without "@" pins; a pin still sets where a note starts. See Note durations below.
-  Dev site: the self-hosted dev copy shows a small badge with the commit it is serving, and keeps song storage read-only so updating it can never be blocked by local edits (not on the public site).
-  Theme: dark is the default; the light theme is panel blue. Notation blocks always keep the light look, in both themes.
-
-Intro:
-(I)
-Cmaj7 | Fmaj7
 
 Basics:
-(Bas)
 Cmaj7 | Dm7 G7 | Em7 A7@3 | Dm7@1 G7@3.3
 
-Rhythm Tricks:
-|: Fmaj7 | % | Dm7 G7 | %1 :|x2
+Repeats and holds:
+Cmaj7 | % | Dm7 G7 | %1
 Cmaj7 | - | N.C. | Cmaj7 || Dm7 G7 | N.C.
 
-New Chords:
+Repeat signs:
+|: Fmaj7 | Dm7 G7 :|x2 | Cmaj7
+
+Odd meter:
+Cmaj7 | (3) Am7 | Dm7 G7
+
+New chords:
 Csus4 | Csus2 | Cadd9 | C6
 Cm6 | Cm+ | G7#9 | G7b13
 Ddim7 | Gø7 | C-Δ7 | Caug
 
-Odd Meter:
-Cmaj7 | (3) Am7 | Dm7 G7
+---
+Title: Tutorial 2: Lyrics
+Artist: Lyre Demo
+Beats: 4
+BPM: 90
+BeatWidth: 46
+Original Key: C
+Structure: Verse, Pins, Bridge, Bridge
 
-Lyrics Demo:
+Verse:
+Cmaj7 | Am7 | Dm7 | G7
+> hey | first bar | second bar | on the beat now | late in the bar
+
+Pins:
 Cmaj7 | Am7 | Dm7 | G7
 > hey | first bar | second bar@3 | on@1 the@2 beat@3 now@4 | late in the bar wonderfully@4
 > a very crowded bar of small words | short | tail words@3 | end@4
@@ -63,47 +64,21 @@ Fmaj7 | G7
 > (B1) first time through the bridge, these words
 > (B2) second time through, entirely different words
 
-Interlude:
-(Int)
-Dm7 | G7
-
-Head:
-Cmaj7 | Fmaj7
-
-Solo:
-Dm7 | G7
-
-Outro:
-|: Cmaj7 :|x2
+---
+Title: Tutorial 3: Notation
+Artist: Lyre Demo
+Beats: 4
+BPM: 90
+BeatWidth: 70
+Original Key: C
 
 Ode to Joy:
 -[Notes] [E4,G4]@1.1 [E,G] [F,A] [G,B] | [G,B] [F,A] [E,G] [D,F]
 -[Notes] C4@1.1 B3 A G | F E D G
 -[Chords] C | G
 
-Auto Chords:
--[Rhythm] (@1 @3) | (@1 @3)
--[Notes] [E4,G4] [F4,A4] [E4,G4] [D4,F4,B4]
--[Notes] C4 D4 C3 G3
--[Chords] auto
-
-Chart Bars (-[Chords] reads like a chart: % - N.C.):
--[Chords] Dm F | % | G7 | - | N.C. | C
--[Notes] D4@1 | F4@1 | G4@1 | B3@1 | r@1 | C4@1
-
-Chart Rows:
--[Chords] C Am | %1 || |: F G | C :|x2
--[Notes] C4@1 | A3@1 | F3@1 | C4@1
-
-Lyrics in a block (">" lines fill the chart rows):
--[Chords] C Am | F || |: G | C :|x2
--[Notes] C4@1 | A3@1 | F3@1 | G3@1 | C4@1
-> a lyric line | with a pin@3.1 || a second row
-> (V2) second verse | words || more words
-
-Montuno:
--[Key] Cm
--[Notes] [G3,G4]@1 [C4,Eb4]@1.3 [Ab3,Ab4]@1.4 [C4,Eb4]@2.2 [G3,G4]@2.4 [C4,Eb4]@3.2 [Ab3,Ab4]@3.4 [Ab3,Ab4]@4 [C4,Eb4]@4.3
+Note durations (C4:8 sets an eighth, and it sticks):
+-[Notes] C4:8 D E F G A B C5 | R:4 E4:8 G E:4 D:8 C | C4:8. D:16 E:4 F G
 
 Key signature (add a -[Key] line):
 -[Key] Ab
@@ -115,16 +90,46 @@ Key signature from a scale (-[Key] <tonic> <scale>):
 -[Notes] E4@1.1 F4 G#4 A4 | B4@2.1 C5 D#5 E5 | [E4,G#4,B4]@3.1
 -[Chords] E | E | E
 
-Repeat Signs:
--[Chords] |: C | G :|x3 | C
--[Rhythm] |: (@1 @2 @3 @4) | (@1 @2 @3 @4) :|x3 | (@1 @3)
--[Notes] C4 D4 E4 F4 G4 F4 E4 D4 C4 G4
+Block repeats:
+-[Notes] |: C4 D4 E4 F4 | G4 F4 E4 D4 :|x3 | C4@1
 
-Note durations (C4:8 sets an eighth, and it sticks):
--[Notes] C4:8 D E F G A B C5 | R:4 E4:8 G E:4 D:8 C | C4:8. D:16 E:4 F G
+Auto Chords:
+-[Notes] [E4,G4] [F4,A4] [E4,G4] [D4,F4,B4]
+-[Notes] C4 D4 C3 G3
+-[Chords] auto
 
-Clave:
+Chart grammar in a block (-[Chords] reads like a chart):
+-[Chords] C Am | %1 || |: F G | C :|x2 | N.C. | -
+-[Notes] C4@1 | A3@1 | F3@1 | G3@1 | C4@1 | r@1 | C4@1
+
+Lyrics in a block (">" lines fill the chart rows):
+-[Chords] C Am | F || G | C
+-[Notes] C4@1 | A3@1 | F3@1 | G3@1 | C4@1
+> a lyric line | with a pin@3.1 || a second row
+> (V2) second verse | words || more words
+
+---
+Title: Tutorial 4: Rhythm and playback
+Artist: Lyre Demo
+Beats: 4
+BPM: 100
+BeatWidth: 70
+Original Key: Cm
+Notes: Load this song in the editor (Edit) to see the text behind each example.
+
+Montuno (click a bar number to play from there):
+-[Rhythm] (@1.1 @2.1 @2.3 @3.3 @4.3) | (@1.3 @2.3 @3.1 @4) | (@1.1 @2.1 @2.3 @3.3 @4.3) | (@1.3 @2.3 @3.1 @4)
+-[Notes] [G3,G4] [C4,Eb4] [Ab3,Ab4] [C4,Eb4] [G3,G4] [C4,Eb4] [Ab3,Ab4] [Ab3,Ab4] [C4,Eb4] [G3,G4] [B3,D4] [F3,F4] [F#3,F#4] [G3,G4] [B3,D4] [G3,G4] B3 D4
+
+Tumbao (a rhythm and a tie, see Edit):
+-[Notes] (C4@1 F3@2.3 G3@4) | D4@2.3-C4@4
+
+Clave (-[Perc] hits have no pitch):
 -[Perc] 1.1 2.3 4 | 2 3
+
+Chords:
+Cm | Cm | G7 | G7
+
 ---
 Title: Funk Vamp
 Artist: i7 - IV7 (Dorian)
