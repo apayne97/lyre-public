@@ -1183,7 +1183,11 @@ function parseSongSections(text, beatsPerMeasure) {
       });
       continue;
     }
-    if (s.lines.every(l => l.startsWith("-"))) {
+    // ADR 0016: "-" lines with ">" lines are still a notation block; the ">"
+    // lines are lyrics for the chart rows its -[Chords] line makes.
+    if (s.lines.some(l => l.startsWith("-")) && s.lines.every(l => l.startsWith("-") || l.startsWith(">"))) {
+      const lyricLines = s.lines.filter(l => l.startsWith(">"));
+      s.lines = s.lines.filter(l => l.startsWith("-"));
       // Fold rhythm lines into pitch lines, resolve line tags, and mark
       // "[Chords] auto" lines for later — all before anything else looks at
       // these (see isRhythmOnlyLine above and "Line tags" below it).
@@ -1317,6 +1321,10 @@ function parseSongSections(text, beatsPerMeasure) {
       // line is read with the chart grammar, "auto" from its named chords.
       const fed = chordsFeedingChart(items, voices, repeats, beatsPerMeasure);
       if (fed.error) return { error: `Notation block "${s.name}": ${fed.error}` };
+      if (lyricLines.length) {
+        if (!fed.rows) warnings.push(`Notation block "${s.name}": lyrics need a -[Chords] line to attach to, so its ">" lines are ignored — add "-[Chords] ..." or "-[Chords] auto".`);
+        else attachBlockLyrics(fed.rows, lyricLines, s.name, warnings);
+      }
       if (fed.rows) { const sec = { name: s.name, abbr: s.abbr, rows: fed.rows, fromNotation: true }; sections.push(sec); fromNotationSections.push(sec); }
       continue;
     }
@@ -1334,6 +1342,23 @@ function parseSongSections(text, beatsPerMeasure) {
     }
   }
   return { sections, notationBlocks, lyricsBlocks, warnings };
+}
+
+// ADR 0016: the ">" lines of a notation block become lyric lines on the
+// chart rows its -[Chords] line made. Each line is one verse, split on "||"
+// into one segment per row; a "(V1)" tag at its start covers every segment.
+function attachBlockLyrics(rows, lyricLines, blockName, warnings) {
+  for (const line of lyricLines) {
+    let text = line.slice(1).trim();
+    const variantMatch = LYRIC_VARIANT_RE.exec(text);
+    const variant = variantMatch ? variantMatch[1] : null;
+    if (variantMatch) text = text.slice(variantMatch[0].length);
+    const segments = text.split("||").map(t => t.trim());
+    if (segments.length > rows.length) {
+      warnings.push(`Notation block "${blockName}": a ">" lyric line has ${segments.length} row segments (split by "||") but the -[Chords] line makes only ${rows.length} chart row${rows.length === 1 ? "" : "s"}; the extra segments are ignored.`);
+    }
+    segments.slice(0, rows.length).forEach((seg, i) => { if (seg) rows[i].lyrics.push({ text: seg, variant }); });
+  }
 }
 
 // One hand-written "-[Chords]" line -> { rows, events, spans, warnings } or

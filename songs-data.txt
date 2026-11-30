@@ -18,6 +18,7 @@ Notes: Playback features (not in the chart, try them here):
   Instrument Play: plays the chord shown as an arpeggio then a block, or the scale ascending.
   Scales page: one left rail switches Scale, Scale + chord and Chord modes; the chord picker, substitution wheels (tritone, resolves to, same notes) and enharmonic scales open the circle with only valid targets lit; Back undoes a jump; the circle has a Tension option.
   Chords written once: a "-[Chords]" line in a notation block also makes that section's chord-chart row, and it has exactly the grammar of a chart line: "|" bars, "@beat" pins, unpinned chords spread evenly across the bar (the staff and the chart agree), "%" and "%N" repeat bars, "-" holds the chord (no new label on the staff), "N.C." is a no-chord bar (an "N.C." label on the staff), "||" breaks the chart row and a trailing "[Nx]" repeats it, the same as "|: :|xN" (they must agree). "(3)" per-bar beat counts are not supported in a block yet, and an empty bar ("| |") is skipped with a warning. "-[Chords] auto" feeds the chart when there is no written line. Chart Bars, Chart Rows ("%1", "||", "[2x]"), Ode to Joy and Repeat Signs show it. Writing a separate chart section with the same name warns.
+  Lyrics in a block: ">" lines in a notation block are lyrics for the chart rows its "-[Chords]" line makes (also "auto"), shown in the chart only, not on the staff. Each ">" line is one verse; "||" in it moves to the next chart row, and "@beat" pins, "(V1)" tags and "|" bar splits work as in a chart. The "Lyrics in a block" section shows it; ">" lines with no "-[Chords]" line warn and are ignored.
   Long notation lines: an indented line continues the "-" line above it (join with a space, bars still separated by "|"), so a voice can be wrapped, e.g. 4 bars per line; the MusicXML importer writes voices this way.
   Accidentals: sharps and flats are drawn centred on their line or space; a key signature from a non-standard scale (E byzantine) puts its accidentals inside the staff.
   MusicXML import: repeat barlines in a score become |: and :| (with the count) in the imported notation.
@@ -90,6 +91,12 @@ Chart Bars (-[Chords] reads like a chart: % - N.C.):
 Chart Rows:
 -[Chords] C Am | %1 || F G | C [2x]
 -[Notes] C4@1 | A3@1 | F3@1 | C4@1
+
+Lyrics in a block (">" lines fill the chart rows):
+-[Chords] C Am | F || G | C [2x]
+-[Notes] C4@1 | A3@1 | F3@1 | G3@1 | C4@1
+> a lyric line | with a pin@3.1 || a second row
+> (V2) second verse | words || more words
 
 Montuno:
 -[Key] Cm
