@@ -87,3 +87,13 @@ test("fallback XML parser handles entities, CDATA, DOCTYPE and self-closing tags
   assert.equal(tree.children.length, 2);
   assert.equal(tree.children[1].text, "<x> <y>");
 });
+
+test("an imported voice is written as one indented continuation line per 4 bars", async () => {
+  const { result, song } = await importAndParse("simple.musicxml");
+  const melody = result.text.split("\n").filter(l => l.startsWith("-[Notes]") || /^\s+\| \(/.test(l));
+  assert.equal(melody.length, 2, "5 bars -> 4 + 1");
+  assert.match(melody[0], /^-\[Notes\] /);
+  assert.match(melody[1], /^ {2}\| \(/);
+  assert.equal(melody[0].split(" | ").length, 4);
+  assert.equal(song.notationBlocks[0].voices.length, 1);
+});
