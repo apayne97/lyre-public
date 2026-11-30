@@ -17,7 +17,7 @@ Notes: Playback features (not in the chart, try them here):
   Instrument Play: plays the chord shown as an arpeggio then a block, or the scale ascending.
   Scales page: one left rail switches Scale, Scale + chord and Chord modes; the chord picker, substitution wheels (tritone, resolves to, same notes) and enharmonic scales open the circle with only valid targets lit; Back undoes a jump; the circle has a Tension option.
   Long notation lines: an indented line continues the "-" line above it (join with a space, bars still separated by "|"), so a voice can be wrapped, e.g. 4 bars per line; the MusicXML importer writes voices this way.
-  Theme: dark is the default; the light theme is panel blue.
+  Theme: dark is the default; the light theme is panel blue. Notation blocks always keep the light look, in both themes.
 
 Intro:
 (I)

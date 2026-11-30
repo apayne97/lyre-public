@@ -22,7 +22,14 @@
   --coral: #F74598;
   --coral-light: #F590BF;
   --terracotta: #e59572;
-
+}
+/* The light palette is defined on :root AND .notation-block, so a notation
+   block keeps these values under [data-theme="dark"] too (the block's own
+   declaration beats the inherited dark one): notation always looks like
+   light mode, and a light-palette change carries over by itself. See
+   project-tracker/decisions/0013. */
+:root,
+.notation-block {
   /* Theme surface/ink colors — everything else (page/panel backgrounds,
      borders, body text, and the hardcoded SVG colors in views.js for the
      circle/piano/fretboard/notation) reads from these instead of a literal
@@ -1244,6 +1251,7 @@ svg {
   border-radius: 8px;
   padding: 10px 14px;
   background: var(--bg-elevated);
+  color: var(--text);
 }
 .notation-block-header {
   display: flex;
