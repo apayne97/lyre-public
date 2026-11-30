@@ -1,0 +1,38 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chord sets mockup (static)</title>
+<script>document.documentElement.dataset.theme=new URLSearchParams(location.search).get("theme")||"dark";</script>
+<link rel="stylesheet" href="../../../style.css">
+<style>
+.mock{display:flex;gap:16px;padding:12px;flex-wrap:wrap;align-items:flex-start}
+.mock aside{width:300px;max-width:100%;background:var(--bg-elevated);border:1px solid var(--border);border-radius:10px;padding:12px;color:var(--text)}
+.mock .stage{flex:1;min-width:240px;height:260px;border:1px dashed var(--border);border-radius:10px;display:flex;align-items:center;justify-content:center;color:var(--text)}
+.sec-title{font-size:13px;font-weight:700;margin:12px 0 6px;display:flex;justify-content:space-between;align-items:center}
+.row{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:6px 0}
+.chip{border:1px solid var(--border);background:var(--bg);color:var(--text);border-radius:16px;padding:4px 10px;font-weight:700;cursor:pointer;position:relative}
+.chip.cur{background:var(--ocean-deep,#046997);color:#fff;border-color:transparent}
+.chip .x{margin-left:6px;opacity:.6;font-weight:400}
+.chip.ghost{border-style:dashed;font-weight:400}
+.mock button,.mock select{font:inherit;color:var(--text);background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:4px 8px}
+.mock .hint{font-size:12px;opacity:.75;margin:4px 0}
+.mock code{background:var(--bg);padding:1px 4px;border-radius:4px}
+</style></head><body>
+<div class="mock">
+<aside>
+  <div class="rail-title" style="font-weight:700">Scale: C major · Chord: Dm7</div>
+  <div class="sec-title"><span>Chord set</span><span class="hint">3 of 4</span></div>
+  <div class="row"><select aria-label="Set"><option>ii–V–I in C</option><option>Rhythm changes A</option><option>+ New set…</option></select><button title="Rename">✎</button><button title="Delete set">🗑</button></div>
+  <div class="row" aria-label="Chips (drag to reorder)">
+    <span class="chip">Dm7<span class="x">×</span></span>
+    <span class="chip">G7<span class="x">×</span></span>
+    <span class="chip cur">Cmaj7<span class="x">×</span></span>
+    <span class="chip">A7<span class="x">×</span></span>
+    <span class="chip ghost">+ Dm7 (current)</span>
+  </div>
+  <div class="row"><button>◀ Prev</button><button>Next ▶</button><button>▶ Play set</button></div>
+  <div class="row"><button>Copy as text</button><button>Paste…</button></div>
+  <div class="hint">Click a chip to load it into the circle and piano. Drag chips to reorder. Stored in this browser.</div>
+  <div class="hint">Text form: <code>ii–V–I in C: Dm7 G7 Cmaj7 A7</code></div>
+</aside>
+<div class="stage">(chord circle / piano — unchanged)</div>
+</div>
+</body></html>
