@@ -14,6 +14,9 @@ Wants=network-online.target
 [Service]
 Type=simple
 WorkingDirectory=%h/lyre-dev
+# Read-only songs: saves would dirty the tracked songs-data.txt and block the
+# auto-update's `git pull --ff-only`. Use Drive or a local file to save.
+Environment=LYRE_READONLY=1
 ExecStart=/usr/bin/python3 devserver.py 8934
 Restart=always
 RestartSec=3

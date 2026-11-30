@@ -49,7 +49,13 @@ origins** on the OAuth client in the Google Cloud console. Plain
 
 ## Notes
 
-- "Add your own" saves on this site write `~/lyre-dev/songs-data.txt` on edoras
-  (gitignored, so it never blocks the fast-forward pull).
+- The server runs with `LYRE_READONLY=1`: Save/Delete to "this server" are
+  refused (403), because `songs-data.txt` is **tracked** in this repo and a
+  save would dirty the checkout and block the `git pull --ff-only` update.
+  To save songs from this site, connect Google Drive or a local file (Chrome,
+  Edge or Brave on desktop: the file can be anywhere on your own computer,
+  e.g. `songs-data.txt` in a checkout on your Mac). Existing units need
+  `systemctl --user daemon-reload && systemctl --user restart lyre-dev.service`
+  after the unit file changes.
 - If someone edits files in `~/lyre-dev` by hand, the pull may start failing;
   keep the clone clean.

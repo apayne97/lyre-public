@@ -46,6 +46,13 @@ def read_version():
     return info
 
 
+# Set LYRE_READONLY=1 (the edoras dev service does) to refuse song saves and
+# deletes: the tracked songs-data.txt in the checkout must stay clean or
+# `git pull --ff-only` stops working.
+READONLY = os.environ.get("LYRE_READONLY", "") not in ("", "0")
+READONLY_MSG = "This server is read-only: connect Google Drive or a local file to save songs."
+
+
 def read_blocks():
     if not os.path.exists(DATA_FILE):
         return []
@@ -112,6 +119,9 @@ class NoCacheHandler(http.server.SimpleHTTPRequestHandler):
         super().do_GET()
 
     def do_POST(self):
+        if READONLY and self.path == "/api/songs":
+            self._json(403, {"error": READONLY_MSG})
+            return
         if self.path != "/api/songs":
             self.send_response(404)
             self.end_headers()
@@ -140,6 +150,9 @@ class NoCacheHandler(http.server.SimpleHTTPRequestHandler):
         self._json(200, {"ok": True, "replaced": replaced})
 
     def do_DELETE(self):
+        if READONLY and self.path == "/api/songs":
+            self._json(403, {"error": READONLY_MSG})
+            return
         if self.path != "/api/songs":
             self.send_response(404)
             self.end_headers()
