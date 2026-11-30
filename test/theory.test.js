@@ -382,7 +382,7 @@ test("playback steps: chord arpeggio then all together; scale up and down", () =
 
 // ---- Wrap bars helpers ----
 {
-  const { parseWrapBars, chunkBars, splitVoicesIntoSystems, repeatsForSystem } = loadLyre();
+  const { parseWrapBars, chunkBars, splitVoicesIntoSystems, repeatsForSystem, repeatsForSystemIndex } = loadLyre();
 
   test("parseWrapBars: whole numbers >= 1 wrap, anything else is off", () => {
     assert.equal(parseWrapBars("4"), 4);
@@ -428,5 +428,12 @@ test("playback steps: chord arpeggio then all together; scale up and down", () =
     assert.deepEqual(plain(repeatsForSystem([{ from: 0, to: 4, times: 2 }], 4, 4)), []);
     // unwrapped = untouched
     assert.deepEqual(plain(repeatsForSystem(reps, 0, Infinity)), plain(reps));
+  });
+
+  test("repeatsForSystemIndex: wrap Off keeps every repeat (regression: 0 * Infinity = NaN dropped them)", () => {
+    const reps = [{ from: 1, to: 6, times: 2 }];
+    assert.deepEqual(plain(repeatsForSystemIndex(reps, 0, 0)), plain(reps));
+    assert.deepEqual(plain(repeatsForSystemIndex(reps, 0, 4)), [{ from: 1, to: -1, times: 2 }]);
+    assert.deepEqual(plain(repeatsForSystemIndex(reps, 1, 4)), [{ from: -1, to: 2, times: 2 }]);
   });
 }

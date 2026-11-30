@@ -1977,8 +1977,7 @@ function buildNotationBlockEl(block, beatsPerMeasure, getBpm, wrapBars = 0) {
   // Repeat signs follow their bars: each system gets the repeats re-based to
   // its own first bar. A repeat opening at a system's first bar needs room
   // before that system's first note.
-  const barsPerSystem = wrapBars > 0 ? wrapBars : Infinity;
-  const sysRepeats = si => repeatsForSystem(block.repeats, si * barsPerSystem, barsPerSystem);
+  const sysRepeats = si => repeatsForSystemIndex(block.repeats, si, wrapBars);
   const roomFor = reps => reps.some(r => r.from === 0) ? 30 : 0;
   if (block.percussion) {
     const sysHeight = topPad + 60;
