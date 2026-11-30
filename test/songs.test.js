@@ -579,6 +579,7 @@ test("expandNotationRepeats leaves a block with no repeats alone", () => {
 test("transposeSong keeps the repeats", () => {
   const song = blockOf("-[Notes] |: C4@1 | E4@1 :|x2");
   assert.deepEqual(plain(transposeSong(song, 2, true).notationBlocks[0].repeats), [{ from: 0, to: 2, times: 2 }]);
+});
 
 // ---- Continuation lines: an indented line continues the "-" line above ----
 test("an indented line continues the line above, even mid-bar", () => {
