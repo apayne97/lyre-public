@@ -18,7 +18,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 
 const REPO_ROOT = path.join(__dirname, "..", "..");
-const FILES = ["theory.js", "songs.js", "musicxml.js"];
+const FILES = ["theory.js", "songs.js", "musicxml.js", "drive.js"];
 
 function topLevelNames(src) {
   const names = [];
