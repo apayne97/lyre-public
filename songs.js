@@ -853,6 +853,21 @@ function parsePercussionVoiceLine(line, beatsPerMeasure) {
 function isRhythmOnlyLine(tokens) {
   return tokens.length > 0 && tokens.every(t => t === "|" || /^\(*@\d+(\.\d+)?\)*$/.test(t));
 }
+// One token of a [Rhythm] line: a bar line, or a position pin (optionally in "(...)").
+const isRhythmToken = t => t === "|" || /^\(*@\d+(\.\d+)?\)*$/.test(t);
+// The error for a [Rhythm] line that isRhythmOnlyLine rejected: names the first
+// offending token, and when it's a bar line stuck to a pin ("@4|") says how to fix it.
+function rhythmLineError(tokens, blockName) {
+  const bad = tokens.find(t => !isRhythmToken(t));
+  const where = `Notation block "${blockName}": `;
+  if (bad && bad.includes("|")) {
+    const spaced = bad.replace(/\|+/g, " | ").trim().replace(/\s+/g, " ");
+    if (spaced.split(" ").every(isRhythmToken)) {
+      return `${where}"${bad}" has a bar line stuck to it: write "${spaced}" (a "|" needs a space on each side in a [Rhythm] line).`;
+    }
+  }
+  return `${where}a [Rhythm] line must be only position pins like "(@1.1 @2.1) | @1" — no pitches.${bad ? ` First thing that isn't a pin: "${bad}".` : ""}`;
+}
 function isPitchOnlyLine(tokens) {
   return tokens.length > 0 && tokens.every(t => !/[@|():]/.test(t)); // a ":N" duration makes a line self-timed (ADR 0015), never a pitch list to pair with a rhythm line
 }
@@ -1370,7 +1385,7 @@ function parseSongSectionsInner(text, beatsPerMeasure, legacy) {
           continue;
         }
         if (tag === "rhythm") {
-          if (!isRhythmOnlyLine(tokens)) return { error: `Notation block "${s.name}": a [Rhythm] line must be only position pins like "(@1.1 @2.1) | @1" — no pitches.` };
+          if (!isRhythmOnlyLine(tokens)) return { error: rhythmLineError(tokens, s.name) };
           stickyRhythm = tokens;
           if (marks.length) lineMarks.push({ marks, what: "the [Rhythm] line" });
           continue;

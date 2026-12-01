@@ -497,6 +497,18 @@ test("a [Rhythm] line with pitches in it is rejected", () => {
   assert.ok(blockOf("-[Rhythm] C4@1\n-[Notes] C4 D4").error);
 });
 
+test("a [Rhythm] bar line glued to a pin names the token and the fix", () => {
+  const e = blockOf("-[Rhythm] | @1 @2 @2.2 @3 @4| |\n-[Notes] C4 D4 E4 F4 G4").error;
+  assert.match(e, /"@4\|" has a bar line stuck to it: write "@4 \|"/);
+  assert.match(blockOf("-[Rhythm] |@1 @2\n-[Notes] C4 D4").error, /"\|@1" has a bar line stuck to it: write "\| @1"/);
+});
+
+test("other bad [Rhythm] tokens keep the generic message but are named", () => {
+  const e = blockOf("-[Rhythm] @1 C4@2\n-[Notes] C4 D4").error;
+  assert.match(e, /only position pins/);
+  assert.match(e, /"C4@2"/);
+});
+
 test("[Chords] auto names chords from the stacked notes, on change only", () => {
   const song = blockOf("-[Notes] [C4,E4,G4]@1 [C4,E4,G4]@3 | [D4,F4,A4]@1\n-[Chords] auto");
   const auto = song.notationBlocks[0].voices[1];
