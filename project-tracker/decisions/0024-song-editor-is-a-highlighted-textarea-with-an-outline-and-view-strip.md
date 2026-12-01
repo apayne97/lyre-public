@@ -1,6 +1,6 @@
 # 0024: The song editor stays a plain textarea, drawn over a highlighted mirror, with an outline and a view strip
 
-- **Status:** proposed
+- **Status:** accepted
 - **Date:** 2026-11-30
 - **Supersedes:** (none)
 - **Review by:** (optional)

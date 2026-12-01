@@ -1,6 +1,6 @@
 # 0027: `[Rhythm]` lines read the sticky `:N` note length
 
-- **Status:** proposed
+- **Status:** accepted
 - **Date:** 2026-11-30
 - **Supersedes:** 0015, in part: only its statement that `:N` is not read in `[Rhythm]` lines. The rest of 0015 stands (`:N` in notes lines, still not read in `[Perc]` or `[Chords]`, and a line holding its own `:N` is never taken for a flat pitch line). 0015 is accepted and is not edited.
 - **Review by:** (optional)

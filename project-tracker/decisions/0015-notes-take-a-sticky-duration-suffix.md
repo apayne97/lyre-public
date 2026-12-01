@@ -29,3 +29,6 @@ Today an eighth can only be written as a pair of 16th pins inside a legato group
 
 ## Consequences
 `:` now has a meaning inside note tokens; the repeat-sign scan must keep ignoring colons that are not next to a `|`. Triplets (`:8t`) are not covered: they need a finer position grid than 16ths. The MusicXML importer can later write `:N` only when a voice's duration changes instead of a pin per note.
+
+## Update 2026-11-30
+Partly superseded by 0027: only the statement that `:N` is not read in [Rhythm] lines.

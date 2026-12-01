@@ -1,6 +1,6 @@
 # 0025: Rehearsal and Live views: a line tagged `(rehearsal)` or `(live)`, or a section tagged `-[Tag]`, is hidden in the other mode
 
-- **Status:** proposed
+- **Status:** accepted
 - **Date:** 2026-11-30
 - **Supersedes:** (none)
 - **Review by:** (optional)
