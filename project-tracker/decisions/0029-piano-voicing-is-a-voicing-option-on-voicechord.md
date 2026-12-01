@@ -1,4 +1,4 @@
-# 0027: The piano voicing is one option that voiceChord applies to view and audio
+# 0029: The piano voicing is one option that voiceChord applies to view and audio
 
 - **Status:** proposed
 - **Date:** 2026-11-30
