@@ -1,6 +1,6 @@
 # 0028: A setlist is a `Setlist:` block in the songs file, played through on the Progressions page with swipe and Prev/Next
 
-- **Status:** proposed
+- **Status:** accepted
 - **Date:** 2026-11-30
 - **Supersedes:** (none)
 - **Review by:** (optional)
