@@ -1247,6 +1247,26 @@ test("ADR 0021: a line too long for its row says to split with || or write one p
   assert.match(w[0], /3 bar segments; row 1 has 2 bars\. Split a line into rows with "\|\|", or write one line per pass\./);
 });
 
+test("ADR 0021: one whole-line repeat (|: ... :|x4) fills one pass per > line, with pickups of later passes kept", () => {
+  const rep = (lines) => chartOf("V:\n|: Ebm7 | Ab7 | Ebm7 | Ab7 :|x4\n" + lines.join("\n"));
+  const s = rep(["> (V1) | a | b | c | d", "> (V1) w | e | f | g | h", "> (V1) w | i | j | k | l", "> (V1) w | m | n | o | p"]);
+  assert.deepEqual(plain(s.warnings), []);
+  assert.equal(s.sections[0].rows.length, 1);
+  assert.deepEqual(plain(s.sections[0].rows[0].lyrics.map(l => l.pass)), [0, 1, 2, 3]);
+  // A fifth line has no pass left: the extra-line warning still fires.
+  const t = rep(["> (V1) a", "> (V1) b", "> (V1) c", "> (V1) d", "> (V1) e"]);
+  assert.equal(t.warnings.length, 1);
+  assert.match(t.warnings[0], /no free pass to go on \(the chord line makes 4 slots for \(V1\): row 1 x4\)/);
+});
+
+test("ADR 0021: a whole-line repeat in a -[Chords] notation block fills passes too, and an unrepeated row is unchanged", () => {
+  const b = parseSongText("Title: T\nBeats: 4\n\nV:\n-[Notes] c4 d e f\n-[Chords] |: C | G :|x3\n> a\n> b\n> c");
+  const row = b.sections[0].rows[0];
+  assert.deepEqual(plain(row.lyrics.map(l => l.pass)), [0, 1, 2]);
+  const u = parseSongText("Title: T\nBeats: 4\n\nV:\n-[Notes] c4 d e f\n-[Chords] C | G\n> a\n> b");
+  assert.equal(u.sections[0].rows[0].lyrics[0].pass, undefined);
+});
+
 test("ADR 0021: a chord line not cut by repeat signs still stacks its > lines under the last row", () => {
   const s = chartOf("V:\nC | G\n> a\n> b\n> c");
   assert.deepEqual(plain(s.sections[0].rows[0].lyrics.map(l => l.text)), ["a", "b", "c"]);
