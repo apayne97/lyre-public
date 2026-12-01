@@ -1356,7 +1356,7 @@ function drawPianoAbs(minMidi, maxMidi, notes, spellings, toneIdx) {
 // to sit under a different root every chord. The root always lands
 // between A3 and A4 (whichever of those 12 keys matches its pitch class),
 // and every other tone stacks upward from there in natural chord order.
-const PIANO_STACKED_MIN_MIDI = 43; // G2 — room for the separate bass root of the shell/rootless/bass voicings (an octave under a root of A3 or higher = A2 or higher)
+const PIANO_STACKED_MIN_MIDI = 40; // E2 — room for the separate bass root of the shell/rootless/bass voicings (BASS_MIN_MIDI in theory.js)
 const PIANO_STACKED_MAX_MIDI = 92; // headroom above the highest possible tone (root G#4=68 plus a #13 = 22, so 90)
 
 // `voiced` is a voiceChord result (the caller picks the voicing; Smooth

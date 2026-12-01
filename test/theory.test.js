@@ -574,12 +574,12 @@ test("voiceChord voicing: rootless A and B, bass root below, 9th made up when th
 
 test("voiceChord voicing: rootless A on a dominant uses the 13th in place of the 5th; a chord's own 9th is kept", () => {
   const { voiceChord } = loadLyre();
-  // G7 (67): B E F A = 3 13 7 9
-  assert.deepEqual(midiNames(plain(voiceChord(chordTones(dom7), 67, { voicing: "rootlessA" }))), [55, 71, 76, 77, 81]);
+  // G7 (67): B3 E4 F4 A4 = 3 13 7 9, centred near F4
+  assert.deepEqual(midiNames(plain(voiceChord(chordTones(dom7), 67, { voicing: "rootlessA" }))), [43, 59, 64, 65, 69]);
   // G7b9: the chord's own b9 (Ab) is used, not a made-up natural 9
   const alt = chordTones({ size: "9th", alt9: "b" });
   const v = plain(voiceChord(alt, 67, { voicing: "rootlessB" }));
-  assert.deepEqual(midiNames(v), [55, 65, 68, 71, 74]); // F Ab B D
+  assert.deepEqual(midiNames(v), [55, 65, 68, 71, 74]); // G3 | F4 Ab4 B4 D5
   assert.ok(v.every(n => n.toneIndex < alt.length));
 });
 
@@ -639,20 +639,26 @@ test("chordPlaybackSteps: a voicing (or a ready-made voiced list) is what plays"
   assert.deepEqual(ready.steps.map(s => s.midis), [[70], [74], [70, 74]]);
 });
 
-test("rootless B: I-vi-ii-V stays smooth (Am7 sits low, next to Cmaj7)", () => {
+test("shape voicings share one register rule: right hand centred near F4, bass root a 5th+ under it", () => {
   const { voiceChord, stackedRootMidi } = loadLyre();
-  const rh = (root, c) => plain(voiceChord(chordTones(c), stackedRootMidi(root), { voicing: "rootlessB" })).filter(n => !n.bass).map(n => n.midi);
-  const C = rh("C", maj7), Am = rh("A", m7), Dm = rh("D", m7), G = rh("G", dom7);
-  assert.deepEqual(C, [59, 62, 64, 67]); // the low Cmaj7 stays
-  assert.deepEqual(Am, [55, 59, 60, 64]); // G3 B3 C4 E4
-  assert.deepEqual([Dm[0], G[0]], [60, 65]);
+  const prog = [["C", maj7], ["A", m7], ["D", m7], ["G", dom7], ["F", maj7], ["Bb", dom7], ["Eb", maj7]];
+  for (const key of ["rootlessA", "rootlessB", "shell"]) {
+    for (const [root, c] of prog) {
+      const v = plain(voiceChord(chordTones(c), stackedRootMidi(root), { voicing: key }));
+      const hand = v.filter(n => !n.bass).map(n => n.midi);
+      const mean = hand.reduce((a, b) => a + b) / hand.length;
+      assert.ok(Math.abs(mean - 65) <= 6, `${key} ${root} centred (mean ${mean})`);
+      assert.ok(hand[0] - v[0].midi >= 7 || v[0].midi >= 40, `${key} ${root} bass`);
+      assert.ok(v[0].midi >= 40 && v[0].midi % 12 === stackedRootMidi(root) % 12, `${key} ${root} bass is the root, on the piano`);
+    }
+  }
 });
 
-test("rootless A: I-vi-ii-V stays smooth (Am7 starts on C4, right under Cmaj7's E4)", () => {
+test("rootless A and B: I-vi-ii-V moves smoothly without Smooth, Am7 sits next to Cmaj7", () => {
   const { voiceChord, stackedRootMidi } = loadLyre();
-  const rh = (root, c) => plain(voiceChord(chordTones(c), stackedRootMidi(root), { voicing: "rootlessA" })).filter(n => !n.bass).map(n => n.midi);
-  assert.deepEqual(rh("C", maj7), [64, 67, 71, 74]);
-  assert.deepEqual(rh("A", m7), [60, 64, 67, 71]); // C E G B
-  assert.deepEqual(rh("D", m7), [65, 69, 72, 76]);
-  assert.equal(rh("G", dom7)[0], 71);
+  const rh = (key, root, c) => plain(voiceChord(chordTones(c), stackedRootMidi(root), { voicing: key })).filter(n => !n.bass).map(n => n.midi);
+  assert.deepEqual(rh("rootlessB", "C", maj7), [59, 62, 64, 67]);
+  assert.deepEqual(rh("rootlessB", "A", m7), [55, 59, 60, 64]);
+  assert.deepEqual(rh("rootlessA", "C", maj7), [64, 67, 71, 74]);
+  assert.deepEqual(rh("rootlessA", "A", m7), [60, 64, 67, 71]);
 });

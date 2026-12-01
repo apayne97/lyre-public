@@ -824,9 +824,11 @@ const VOICINGS = [
   { key: "rootlessB", label: "Rootless B: 7-9-3-5", family: "rootless" },
   { key: "bassFull", label: "Bass root + full chord", family: null },
 ];
-// Lowest right-hand note of a rootless voicing sits at the first such pitch at
-// or above these keys, so A and B live in the same register in every key.
-const ROOTLESS_A_FLOOR = 60, ROOTLESS_B_FLOOR = 55;
+// Voicings that are only a shape (shell, rootless A/B) have no root to hang
+// their register on, so they all use one rule: the right hand is placed, in
+// whole octaves, where its average pitch is closest to this key (F4). The
+// separate bass root then sits at least BASS_GAP semitones under the right hand.
+const VOICING_CENTER = 65, BASS_GAP = 7, BASS_MIN_MIDI = 40; // E2, the Progressions piano's lowest key
 const NATURAL_9 = { interval: 14, letterStep: 8 }, NATURAL_13 = { interval: 21, letterStep: 12 };
 
 // The notes ([{ toneIndex, midi, interval, letterStep, bass? }], unsorted) of
@@ -856,17 +858,24 @@ function voicingNotes(tones, rootMidi, voicing) {
   const made = def => ({ toneIndex: extra++, ...def });
   const part = i => i === null ? null : own(i);
 
+  // Shape voicings: stack the right-hand tones upward in order, centre that
+  // stack on VOICING_CENTER, then put the bass root under it.
+  const withBass = (parts) => {
+    const out = [];
+    let at = 0;
+    for (const t of parts) { at = atOrAbove(t.interval, out.length ? at + 1 : 0); out.push({ ...t, midi: at }); }
+    const mean = out.reduce((sum, n) => sum + n.midi, 0) / out.length;
+    const shift = 12 * Math.round((VOICING_CENTER - mean) / 12);
+    out.forEach(n => { n.midi += shift; });
+    const lowest = out[0].midi - BASS_GAP;
+    let bassMidi = rootMidi + 12 * Math.floor((lowest - rootMidi) / 12);
+    if (bassMidi < BASS_MIN_MIDI) bassMidi += 12;
+    return [{ ...bassRoot(), midi: bassMidi }, ...out];
+  };
+
   if (voicing === "shell") {
     // Bass root, then the 7th (the 5th if the chord has no 7th) and above it the 3rd.
-    const guide = part(seventh ?? fifth), mid = part(third);
-    const out = [bassRoot()];
-    let at = rootMidi - 12;
-    for (const t of [guide, mid]) {
-      if (!t) continue;
-      at = atOrAbove(t.interval, at + 1);
-      out.push({ ...t, midi: at });
-    }
-    return out;
+    return withBass([part(seventh ?? fifth), part(third)].filter(Boolean));
   }
   if (voicing === "rootlessA" || voicing === "rootlessB") {
     const dominant = seventh !== null && tones[seventh].letterStep === 6 && tones[seventh].interval === 10 && third !== null && tones[third].interval === 4;
@@ -881,14 +890,7 @@ function voicingNotes(tones, rootMidi, voicing) {
         ? [part(seventh), ninth(), part(third), part(fifth)]
         : dominant ? [part(third), thirteenth(), part(seventh), ninth()] : [part(third), part(fifth), part(seventh), ninth()];
     }
-    roles = roles.filter(Boolean);
-    const out = [bassRoot()];
-    let at = null;
-    for (const t of roles) {
-      at = atOrAbove(t.interval, at === null ? (voicing === "rootlessA" ? ROOTLESS_A_FLOOR : ROOTLESS_B_FLOOR) : at + 1);
-      out.push({ ...t, midi: at });
-    }
-    return out;
+    return withBass(roles.filter(Boolean));
   }
   return rootPosition(); // "root" and any unknown name
 }
@@ -904,17 +906,17 @@ function voicedToneList(tones, voiced) {
 // Smooth voicing: walks a song's chords in order, and for each picks, among
 // the voicings in the chosen one's family, the voicing whose right-hand notes
 // (everything but a separate bass root) move least from the previous chord's.
-// Inversions may also be tried an octave up or down so a line can stay put.
+// Each is also tried an octave up or down so a line can stay put.
 // `chords` is [{ rootName, tones } | null] (null = a rest, skipped, the
 // previous chord carries over); the result is parallel to it, each entry the
 // voiceChord result or null. The first chord uses the chosen voicing as is.
 // A voicing with no family (shell, bass + chord) has nothing to choose
 // between. voiceChord itself stays stateless: this just calls it per chord.
-const SMOOTH_MIN_MIDI = 52, SMOOTH_MAX_MIDI = CHORD_VOICE_MAX_MIDI; // inversions shifted by an octave stay on the piano
+const SMOOTH_MIN_MIDI = 52, SMOOTH_MAX_MIDI = CHORD_VOICE_MAX_MIDI; // right hand shifted by an octave stays on the piano
 function smoothVoicings(chords, voicing, options = {}) {
   const family = (VOICINGS.find(v => v.key === voicing) || {}).family;
   const keys = family ? VOICINGS.filter(v => v.family === family).map(v => v.key) : [voicing];
-  const shifts = family === "inversions" ? [0, -12, 12] : [0];
+  const shifts = family ? [0, -12, 12] : [0];
   let prev = null;
   return chords.map(chord => {
     if (!chord) return null;
@@ -925,7 +927,8 @@ function smoothVoicings(chords, voicing, options = {}) {
       for (const shift of prev ? shifts : [0]) {
         const voiced = voiceChord(chord.tones, rootMidi, { ...options, voicing: key })
           .map(v => ({ ...v, midi: v.midi + shift }));
-        if (shift && (voiced[0].midi < SMOOTH_MIN_MIDI || voiced[voiced.length - 1].midi > SMOOTH_MAX_MIDI)) continue;
+        const hand = voiced.filter(v => !v.bass);
+        if (shift && (hand[0].midi < SMOOTH_MIN_MIDI || voiced[voiced.length - 1].midi > SMOOTH_MAX_MIDI)) continue;
         const cost = prev ? voicingMovement(prev, voiced) : 0;
         // strict < keeps the first of equals: the chosen voicing, unshifted, wins ties
         if (!best || cost < best.cost) best = { voiced, cost };
