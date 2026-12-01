@@ -496,7 +496,7 @@ select optgroup {
   border-radius: 10px;
 }
 .prog-editor-panel .options {
-  max-width: 700px;
+  max-width: 860px;
 }
 
 /* Desktop: sidebar (controls) + main grid (views) — used by Chords/Scales.
@@ -590,6 +590,75 @@ select optgroup {
   resize: vertical;
   background: var(--bg);
   color: var(--text);
+}
+
+/* ---- Song editor (ADR 0024) ----
+   The textarea and its highlighted mirror MUST draw text identically, so one
+   rule sets every property that affects layout (test/editor.test.js pins it). */
+.editor-layer {
+  margin: 0;
+  box-sizing: border-box;
+  padding: 8px;
+  border: 1.5px solid transparent;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.78rem;
+  line-height: 1.45;
+  letter-spacing: normal;
+  tab-size: 4;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: normal;
+}
+.editor-main { display: flex; gap: 10px; align-items: flex-start; }
+.editor-box { position: relative; flex: 1; min-width: 0; }
+.editor-box textarea.editor-layer { display: block; width: 100%; border-color: var(--border); }
+.editor-box.no-softwrap .editor-layer { white-space: pre; overflow-wrap: normal; }
+.editor-mirror, .editor-measure { display: none; }
+.editor-measure { position: absolute; left: 0; top: 0; visibility: hidden; pointer-events: none; height: 0; overflow: hidden; }
+.editor-measure { display: block; }
+.editor-box.editor-overlay .editor-mirror {
+  display: block; position: absolute; top: 0; left: 0; right: 0; bottom: 0;
+  overflow: hidden; pointer-events: none; color: var(--text); border-radius: 6px;
+}
+.editor-box.editor-overlay textarea.editor-layer {
+  position: relative; background: transparent;
+  color: transparent; -webkit-text-fill-color: transparent; caret-color: var(--text);
+}
+.editor-box.editor-overlay::before { /* the textarea's own background, behind the mirror */
+  content: ""; position: absolute; inset: 0; background: var(--bg); border-radius: 6px;
+}
+.editor-box.editor-overlay .editor-mirror { z-index: 0; }
+.editor-box.editor-overlay textarea.editor-layer { z-index: 1; }
+.hl-b0 { background: rgba(77, 190, 223, 0.13); }
+.hl-b1 { background: transparent; }
+.hl-bar { color: var(--terracotta); }
+.hl-sect, .hl-hkey { color: var(--ocean-deep); }
+.hl-tag { color: #9a6ad0; }
+.hl-dur { color: var(--terracotta); }
+.editor-strip, .editor-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin-bottom: 8px; font-size: 0.8rem; }
+.editor-strip .vs-ctl, .editor-tools .et-group { display: inline-flex; align-items: center; gap: 4px; }
+.editor-strip input[type=number], .editor-strip input[type=text], .editor-tools input[type=number] {
+  width: 4.2em; padding: 3px 4px; border: 1.5px solid var(--border); border-radius: 5px;
+  background: var(--bg); color: var(--text); font: inherit;
+}
+.editor-strip input[type=text] { width: 3.2em; }
+.editor-strip button, .editor-tools button, .editor-tools select { padding: 3px 8px; font-size: 0.78rem; }
+.editor-strip .vs-write:disabled { opacity: 0.4; cursor: default; }
+.vs-mark { color: var(--ocean-deep); font-size: 0.72rem; font-weight: 600; }
+.vs-toggle { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
+.enharmonic-row .vs-toggle input[type="checkbox"] { appearance: auto; -webkit-appearance: checkbox; width: 14px; height: 14px; opacity: 1; position: static; pointer-events: auto; }
+.editor-outline {
+  position: sticky; top: 8px; align-self: flex-start; width: 120px; flex: none;
+  max-height: 60vh; overflow-y: auto; display: flex; flex-direction: column; gap: 3px;
+}
+.editor-outline button {
+  text-align: left; padding: 3px 6px; font-size: 0.76rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  background: var(--bg); border: 1px solid var(--border); border-radius: 5px; color: var(--text); cursor: pointer;
+}
+.editor-outline button:hover { background: var(--bg-hover); }
+/* Phones: the plain textarea, with no strip, outline or buttons. */
+@media (max-width: 767px) {
+  .editor-desktop { display: none !important; }
 }
 .song-btn-row {
   display: flex;
