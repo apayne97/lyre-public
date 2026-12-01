@@ -1,4 +1,4 @@
-# 0026: `[Rhythm]` lines read the sticky `:N` note length
+# 0027: `[Rhythm]` lines read the sticky `:N` note length
 
 - **Status:** proposed
 - **Date:** 2026-11-30
