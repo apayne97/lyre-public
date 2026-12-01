@@ -638,3 +638,12 @@ test("chordPlaybackSteps: a voicing (or a ready-made voiced list) is what plays"
   const ready = plain(chordPlaybackSteps("C", t, { voiced: [{ midi: 70 }, { midi: 74 }] }));
   assert.deepEqual(ready.steps.map(s => s.midis), [[70], [74], [70, 74]]);
 });
+
+test("rootless B: I-vi-ii-V stays smooth (Am7 sits low, next to Cmaj7)", () => {
+  const { voiceChord, stackedRootMidi } = loadLyre();
+  const rh = (root, c) => plain(voiceChord(chordTones(c), stackedRootMidi(root), { voicing: "rootlessB" })).filter(n => !n.bass).map(n => n.midi);
+  const C = rh("C", maj7), Am = rh("A", m7), Dm = rh("D", m7), G = rh("G", dom7);
+  assert.deepEqual(C, [59, 62, 64, 67]); // the low Cmaj7 stays
+  assert.deepEqual(Am, [55, 59, 60, 64]); // G3 B3 C4 E4
+  assert.deepEqual([Dm[0], G[0]], [60, 65]);
+});
