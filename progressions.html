@@ -1388,19 +1388,8 @@ function playProgression(song, bpm, startBeat) {
     const startTime = ctx.currentTime + relBeat * beatDuration;
 
     if (!ev.rest) {
-      const built = buildChord(ev.chord);
-      const rootInfo = noteInfoFromName(ev.root);
-      const rootPC = pitchClassOf(rootInfo.letter, rootInfo.acc);
-      const rootMidi = 60 + rootPC; // comping register
-      if (currentVoicing() === "root") {
-        built.tones.forEach(t => {
-          const freq = 440 * Math.pow(2, (rootMidi + t.interval - 69) / 12);
-          playNote(ctx, freq, startTime, durationSec, 0.14);
-        });
-      } else {
-        // a chosen voicing sounds the notes the piano shows (Smooth included)
-        voicedFor(ev.root, ev.chord, ev.el).forEach(v => playNote(ctx, midiToFreq(v.midi), startTime, durationSec, 0.14));
-      }
+      // sounds the notes the piano shows (chosen voicing, Smooth included)
+      voicedFor(ev.root, ev.chord, ev.el).forEach(v => playNote(ctx, midiToFreq(v.midi), startTime, durationSec, 0.14));
     }
 
     const el = ev.el;
