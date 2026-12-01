@@ -1301,7 +1301,7 @@ function buildPianoKeysAbs(minMidi, maxMidi) {
 // draws the keyboard over `[minMidi, maxMidi]` and labels whichever keys
 // are in `notes` (voiceChord's result: tone `toneIndex` sounds at `midi`; the
 // root of a bass + chord voicing appears twice, an octave or more apart).
-function drawPianoAbs(minMidi, maxMidi, notes, spellings, toneIdx) {
+function drawPianoAbs(minMidi, maxMidi, notes, spellings, degrees) {
   const { whites, blacks, whiteCount } = buildPianoKeysAbs(minMidi, maxMidi);
   const MARGIN = PIANO_BW / 2;
 
@@ -1314,13 +1314,17 @@ function drawPianoAbs(minMidi, maxMidi, notes, spellings, toneIdx) {
     const i = toneIdxByMidi.get(midi);
     if (i === undefined) return null;
     const spelled = spellings[i];
-    return { text: spelled.letter + accidentalSymbolFor(spelled.acc), color: toneColor(toneIdx, i) };
+    return { text: spelled.letter + accidentalSymbolFor(spelled.acc), color: DEGREE_COLOR[degrees[i].group], degree: degrees[i].label };
   };
-  // Keys stay plain; each sounding note is a marker disc in its interval
-  // colour (the same look as the Scales page's chord mode), outlined dark on
-  // a white key and light on a black one. The disc carries data-note-midi,
-  // which is what playback lights, so the glow marks the note, not the key.
+  // Keys stay plain; each sounding note is a marker disc in its degree
+  // colour (DEGREE_COLOR), outlined dark on a white key and light on a black
+  // one, with the degree (3, ♭7, 13...) in small type above it. The disc
+  // carries data-note-midi, which is what playback lights, so the glow marks
+  // the note, not the key.
   const addNote = (label, midi, cx, cy, r, ring, textSize) => {
+    svg.appendChild(el("text", {
+      x: cx, y: cy - r - 4, "text-anchor": "middle", "font-size": 14, "font-weight": 700, fill: ring,
+    })).textContent = label.degree;
     svg.appendChild(el("circle", { cx, cy, r, fill: label.color, stroke: ring, "stroke-width": 2, "data-note-midi": midi }));
     svg.appendChild(el("text", {
       x: cx, y: cy + textSize * 0.36, "text-anchor": "middle", "font-size": textSize,
@@ -1359,16 +1363,21 @@ function drawPianoAbs(minMidi, maxMidi, notes, spellings, toneIdx) {
 const PIANO_STACKED_MIN_MIDI = 40; // E2 — room for the separate bass root of the shell/rootless/bass voicings (BASS_MIN_MIDI in theory.js)
 const PIANO_STACKED_MAX_MIDI = 92; // headroom above the highest possible tone (root G#4=68 plus a #13 = 22, so 90)
 
+// One colour per chord degree on the Progressions piano (the 2nd, 4th and 6th
+// share the 9th's, 11th's and 13th's), so a 3rd or 7th looks the same in
+// every chord. Reuses the app's existing colours. NOTE: the circle, fretboard
+// and notation views still colour by the interval from the previous tone;
+// whether they should move to degree colours too is an open question.
+const DEGREE_COLOR = { 1: "var(--dot)", 3: "var(--major)", 5: "var(--fifth)", 7: "var(--tritone)", 9: "var(--whole)", 11: "var(--minor)", 13: "var(--half)" };
+
 // `voiced` is a voiceChord result (the caller picks the voicing; Smooth
 // picks it per chord), or omitted for root position.
 function renderPianoStacked(rootName, tones, toneIdx, voiced) {
   voiced = voiced || voiceChord(tones, stackedRootMidi(rootName));
   // a voicing may sound notes the chord doesn't list (rootless 9th/13th)
   const shown = voicedToneList(tones, voiced);
-  const rootPC = toneIdx[0];
-  const shownIdx = shown.map((t, i) => i < toneIdx.length ? toneIdx[i] : (rootPC + t.interval) % 12);
   const spellings = shown.map(t => spellDegree(rootName, t.interval, t.letterStep));
-  drawPianoAbs(PIANO_STACKED_MIN_MIDI, PIANO_STACKED_MAX_MIDI, voiced, spellings, shownIdx);
+  drawPianoAbs(PIANO_STACKED_MIN_MIDI, PIANO_STACKED_MAX_MIDI, voiced, spellings, shown.map(chordDegree));
 }
 
 // ---------- Notation view (noteheads only, no rhythm) ----------

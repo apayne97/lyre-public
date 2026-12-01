@@ -670,3 +670,17 @@ test("rootless A and B: I-vi-ii-V moves smoothly without Smooth, Am7 sits next t
   assert.deepEqual(rh("rootlessA", "C", maj7), [64, 67, 71, 74]);
   assert.deepEqual(rh("rootlessA", "A", m7), [60, 64, 67, 71]);
 });
+
+test("chordDegree: labels and colour groups (3, b7, #9, 13; 2/4/6 colour like 9/11/13)", () => {
+  const { chordDegree } = loadLyre();
+  const label = (tones, i) => plain(chordDegree(tones[i]));
+  const dom = buildChord({ quality: "major", size: "13th", seventhKey: "dominant7", alt9: "s", alt11: "omit", alt13: "b" }).tones;
+  assert.deepEqual(plain(dom.map((_, i) => label(dom, i).label)), ["1", "3", "5", "♭7", "♯9", "♭13"]);
+  assert.deepEqual(plain(dom.map((_, i) => label(dom, i).group)), [1, 3, 5, 7, 9, 13]);
+  const min = buildChord({ quality: "minor", size: "7th", seventhKey: "minor7" }).tones;
+  assert.deepEqual(plain(min.map((_, i) => label(min, i).label)), ["1", "♭3", "5", "♭7"]);
+  const add2 = buildChord({ quality: "major", size: "triad", addTone: 2 }).tones;
+  assert.deepEqual(plain(chordDegree(add2[3])), { label: "2", group: 9 });
+  const six = buildChord({ quality: "major", size: "triad", addTone: 6 }).tones;
+  assert.deepEqual(plain(chordDegree(six[3])), { label: "6", group: 13 });
+});

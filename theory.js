@@ -904,6 +904,25 @@ function voicingNotes(tones, rootMidi, voicing) {
   return rootPosition(); // no voicing named (ADR 0020's default: root at rootMidi) or an unknown one
 }
 
+// A chord tone as a degree of the chord: { label: "3", "♭7", "♯9", "13", ...,
+// group: the degree it is coloured as }. letterStep says which degree it is
+// (0 root, 1 2nd, 2 3rd ... 6 7th, 8 9th, 10 11th, 12 13th); the interval,
+// compared with the major-scale one, gives the ♭ or ♯. The 2nd, 4th and 6th
+// share the colour group of the 9th, 11th and 13th (the same notes an octave up).
+const DEGREE_BY_LETTERSTEP = [
+  { number: 1, natural: 0, group: 1 }, { number: 2, natural: 2, group: 9 }, { number: 3, natural: 4, group: 3 },
+  { number: 4, natural: 5, group: 11 }, { number: 5, natural: 7, group: 5 }, { number: 6, natural: 9, group: 13 },
+  { number: 7, natural: 11, group: 7 }, null, { number: 9, natural: 14, group: 9 }, null,
+  { number: 11, natural: 17, group: 11 }, null, { number: 13, natural: 21, group: 13 },
+];
+function chordDegree(tone) {
+  const d = DEGREE_BY_LETTERSTEP[tone.letterStep];
+  if (!d) return { label: "", group: 0 };
+  const off = tone.interval - d.natural;
+  const acc = off === 0 ? "" : off < 0 ? "♭".repeat(-off) : "♯".repeat(off);
+  return { label: acc + d.number, group: d.group };
+}
+
 // A chord's tones plus the ones its voicing made up (see voiceChord), so
 // index i of the result is the tone behind `voiced[...].toneIndex === i`.
 function voicedToneList(tones, voiced) {
