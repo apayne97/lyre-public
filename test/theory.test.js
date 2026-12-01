@@ -647,3 +647,12 @@ test("rootless B: I-vi-ii-V stays smooth (Am7 sits low, next to Cmaj7)", () => {
   assert.deepEqual(Am, [55, 59, 60, 64]); // G3 B3 C4 E4
   assert.deepEqual([Dm[0], G[0]], [60, 65]);
 });
+
+test("rootless A: I-vi-ii-V stays smooth (Am7 starts on C4, right under Cmaj7's E4)", () => {
+  const { voiceChord, stackedRootMidi } = loadLyre();
+  const rh = (root, c) => plain(voiceChord(chordTones(c), stackedRootMidi(root), { voicing: "rootlessA" })).filter(n => !n.bass).map(n => n.midi);
+  assert.deepEqual(rh("C", maj7), [64, 67, 71, 74]);
+  assert.deepEqual(rh("A", m7), [60, 64, 67, 71]); // C E G B
+  assert.deepEqual(rh("D", m7), [65, 69, 72, 76]);
+  assert.equal(rh("G", dom7)[0], 71);
+});

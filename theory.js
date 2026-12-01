@@ -826,7 +826,7 @@ const VOICINGS = [
 ];
 // Lowest right-hand note of a rootless voicing sits at the first such pitch at
 // or above these keys, so A and B live in the same register in every key.
-const ROOTLESS_A_FLOOR = 62, ROOTLESS_B_FLOOR = 55;
+const ROOTLESS_A_FLOOR = 60, ROOTLESS_B_FLOOR = 55;
 const NATURAL_9 = { interval: 14, letterStep: 8 }, NATURAL_13 = { interval: 21, letterStep: 12 };
 
 // The notes ([{ toneIndex, midi, interval, letterStep, bass? }], unsorted) of
