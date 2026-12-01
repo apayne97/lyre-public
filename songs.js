@@ -1201,7 +1201,7 @@ function parseSectionLines(lines, beatsPerMeasure, opts = {}) {
       const cut = splitRowsAtRepeats(rows.slice(firstRow), spans);
       if (cut.error) return { error: cut.error };
       rows.splice(firstRow, rows.length - firstRow, ...cut.rows);
-      if (cut.rows.length > 1) { cutLine = cut.rows; cutUsed = new Map(); }
+      if (cut.rows.length > 1 || cut.rows.some(r => r.repeatCount > 1)) { cutLine = cut.rows; cutUsed = new Map(); }
     }
   }
   if (rows.length === 0) return { error: "No chords found." };
@@ -1481,7 +1481,7 @@ function parseSongSectionsInner(text, beatsPerMeasure, legacy) {
 // the taken slots across calls). Each lyric gets `pass`, its 0-based slot.
 function attachBlockLyrics(rows, lyricLines, blockName, warnings, src = "the -[Chords] line", check = {}) {
   const where = check.where || (blockName ? `Notation block "${blockName}"` : "Chart");
-  const slotMode = check.slots !== undefined ? check.slots : (rows.length > 1 && rows.some(r => r.repeatCount > 1));
+  const slotMode = check.slots !== undefined ? check.slots : (rows.some(r => r.repeatCount > 1));
   const used = check.used || new Map(); // verse tag -> taken slots per row
   const slotsOf = (row) => Math.max(1, row.repeatCount || 1);
   const prefix = blockName ? `Notation block "${blockName}": a` : "A";
