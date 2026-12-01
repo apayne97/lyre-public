@@ -602,7 +602,7 @@ select optgroup {
   border: 1.5px solid transparent;
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 0.78rem;
-  line-height: 1.45;
+  line-height: 1.7;
   letter-spacing: normal;
   tab-size: 4;
   white-space: pre-wrap;
@@ -631,6 +631,12 @@ select optgroup {
 .editor-box.editor-overlay textarea.editor-layer { z-index: 1; }
 .hl-b0 { background: rgba(77, 190, 223, 0.13); }
 .hl-b1 { background: transparent; }
+/* Bar numbers sit in the spare space above the text; no layout change, so the layers stay aligned. */
+.hl-b0[data-n], .hl-b1[data-n] { position: relative; }
+.hl-b0[data-n]::before, .hl-b1[data-n]::before {
+  content: attr(data-n); position: absolute; left: 2px; top: -0.62em;
+  font-size: 0.55em; line-height: 1; color: var(--ink-faint); pointer-events: none;
+}
 .hl-bar { color: var(--terracotta); }
 .hl-sect, .hl-hkey { color: var(--ocean-deep); }
 .hl-tag { color: #9a6ad0; }

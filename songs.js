@@ -2257,7 +2257,9 @@ function highlightSongLine(line, inHeader) {
     if (p === "") return;
     const body = dash ? highlightDurations(p) : escapeHtml(p);
     if (p.trim() === "") { html += body; return; } // whitespace between bars isn't a bar
-    html += `<span class="hl-b${barNo % 2}">${body}</span>`;
+    // data-n: the bar's number on this line (restarts every line; the CSS draws it above the bar). Lyric lines get none.
+    const num = /^\s*>/.test(line) ? "" : ` data-n="${barNo + 1}"`;
+    html += `<span class="hl-b${barNo % 2}"${num}>${body}</span>`;
     barNo++;
   });
   return html;

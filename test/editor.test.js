@@ -58,7 +58,7 @@ test("outline lists section headings, not headers, bars, lyrics or notation line
 test("highlight keeps the text exactly, escaped, with bars and lengths marked", () => {
   const text = "Title: A & B\n\nVerse:\n-[Notes] C4:8@1 D4 | E4 <x>\n> la | la\n";
   const html = highlightSongText(text);
-  const stripped = html.replace(/<span class="[^"]*">/g, "").replace(/<\/span>/g, "")
+  const stripped = html.replace(/<span [^>]*>/g, "").replace(/<\/span>/g, "")
     .replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
   assert.equal(stripped, text + " "); // + the filler for the empty last line
   assert.match(html, /hl-sect">Verse:/);
@@ -69,6 +69,11 @@ test("highlight keeps the text exactly, escaped, with bars and lengths marked", 
   assert.match(html, /&lt;x&gt;/);
   // lyric lines shade by their own bar split
   assert.match(html, /^&gt;<span class="hl-b0"> la /m);
+});
+
+test("bars are numbered per line (restarting each line), lyric lines get no numbers", () => {
+  const html = highlightSongText("Title: A\n\nVerse:\nC | F | G\nD | E\n> | la | la\n");
+  assert.deepEqual([...html.matchAll(/data-n="(\d+)"/g)].map(m => m[1]), ["1", "2", "3", "1", "2"]);
 });
 
 test("highlighting a long song reuses cached lines", () => {
