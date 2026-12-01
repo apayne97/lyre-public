@@ -1,6 +1,6 @@
 # 0030: Songs and sections have a time signature, `Time: 7/8` and `-[Time] 7/8`, and the beat is the note its bottom number names
 
-- **Status:** proposed
+- **Status:** accepted
 - **Date:** 2026-11-30
 - **Supersedes:** (none). It extends the `Beats:` header and the `(N)` bar override in `songs.js`; 0015, 0017, 0018 and 0023 stand unchanged (see Consequences).
 - **Review by:** (optional)
