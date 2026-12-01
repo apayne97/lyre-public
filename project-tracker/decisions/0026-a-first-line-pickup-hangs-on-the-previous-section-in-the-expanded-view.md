@@ -1,6 +1,6 @@
 # 0026: In the expanded view, a section's first-line pickup hangs on the last bar of the previous section in `Structure:` order
 
-- **Status:** proposed
+- **Status:** accepted
 - **Date:** 2026-11-30
 - **Supersedes:** the gutter half of 0023's "Where a pickup is drawn" bullet, only for the first lyric line of a section in the expanded view when the section has a predecessor. 0023's other rules stand: a leading `|` means no pickup, a pickup is the words before the first `|`, a later line or pass hangs on the previous one, the gutter is the fallback. Accepted ADR text is not edited; this ADR says so.
 - **Review by:** (optional)
