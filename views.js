@@ -1281,64 +1281,7 @@ function renderPiano(rootName, tones, toneIdx, toneColors, styles, svgId = "pian
   }
 }
 
-// ---------- Voiced piano view (Progressions page) ----------
-// Unlike renderPiano above (root-relative window, every occurrence of
-// each tone highlighted — a reference/theory view), this shows ONE
-// specific jazz-style voicing on a FIXED keyboard window that doesn't
-// move chord to chord, with each voice picking whichever octave keeps it
-// closest to where it sat in the PREVIOUS chord — so consecutive chords
-// read as small, natural hand movements instead of the window jumping to
-// a new root-relative position every time.
-const PIANO_VOICED_MIN_MIDI = 40, PIANO_VOICED_MAX_MIDI = 88; // E2..E6, generous headroom either side
-const PIANO_VOICE_LH_DEFAULT = 48; // C3 — first chord's bass note, absent any previous voicing
-const PIANO_VOICE_RH_DEFAULT = 64; // E4 — first chord's first right-hand tone
-
-function nearestOctaveMidi(pc, refMidi) {
-  const base = refMidi - (((refMidi - pc) % 12) + 12) % 12;
-  const up = base + 12;
-  return Math.abs(base - refMidi) <= Math.abs(up - refMidi) ? base : up;
-}
-
-// Among several candidate previous notes, connects to whichever one is
-// PITCH-CLASS-nearest to the target — not necessarily "the same chord
-// degree as before" (e.g. a chord's 3rd and the next chord's 7th can be
-// the exact same note) — so genuinely shared tones land with zero
-// movement instead of each nominal voice being pinned to its own
-// separate octave history.
-function nearestAmong(pc, refs, fallback) {
-  if (refs.length === 0) return nearestOctaveMidi(pc, fallback);
-  let bestCandidate = null, bestDist = Infinity;
-  for (const ref of refs) {
-    const candidate = nearestOctaveMidi(pc, ref);
-    const dist = Math.abs(candidate - ref);
-    if (dist < bestDist) { bestDist = dist; bestCandidate = candidate; }
-  }
-  return bestCandidate;
-}
-
-// `prevVoicing` is `{ midiByIndex }` from the previous call (or
-// null/undefined for the first chord of a progression). Returns the new
-// `{ midiByIndex }` — the caller threads it into the next call.
-function voiceChordJazz(tones, rootPC, prevVoicing) {
-  const prev = (prevVoicing && prevVoicing.midiByIndex) || [];
-  const prevRH = prev.slice(1).filter(m => m !== undefined);
-
-  const midiByIndex = [];
-  // Left hand: the root alone, low register.
-  midiByIndex.push(nearestOctaveMidi(rootPC, prev[0] !== undefined ? prev[0] : PIANO_VOICE_LH_DEFAULT));
-  // Right hand: everything else, each connecting to the pitch-class-
-  // nearest previous RH note (falling back to chaining off whichever RH
-  // tone was just placed for THIS chord, when there's no previous chord
-  // at all yet — e.g. the very first chord of a progression).
-  for (let i = 1; i < tones.length; i++) {
-    const pc = (rootPC + tones[i].interval) % 12;
-    const refs = prevRH.length > 0 ? prevRH : midiByIndex.slice(1);
-    const fallback = midiByIndex.length > 1 ? midiByIndex[midiByIndex.length - 1] : PIANO_VOICE_RH_DEFAULT;
-    midiByIndex.push(nearestAmong(pc, refs, fallback));
-  }
-  return { midiByIndex };
-}
-
+// ---------- Piano on a fixed keyboard window (Progressions page) ----------
 function buildPianoKeysAbs(minMidi, maxMidi) {
   const whites = [], blacks = [];
   let whiteCount = 0;
@@ -1356,8 +1299,9 @@ function buildPianoKeysAbs(minMidi, maxMidi) {
 
 // Shared by both fixed-window piano views below (voiced and stacked) —
 // draws the keyboard over `[minMidi, maxMidi]` and labels whichever keys
-// are in `midiByIndex` (tones[i] sits at midiByIndex[i]).
-function drawPianoAbs(minMidi, maxMidi, midiByIndex, spellings, toneIdx) {
+// are in `notes` (voiceChord's result: tone `toneIndex` sounds at `midi`; the
+// root of a bass + chord voicing appears twice, an octave or more apart).
+function drawPianoAbs(minMidi, maxMidi, notes, spellings, degrees) {
   const { whites, blacks, whiteCount } = buildPianoKeysAbs(minMidi, maxMidi);
   const MARGIN = PIANO_BW / 2;
 
@@ -1365,18 +1309,22 @@ function drawPianoAbs(minMidi, maxMidi, midiByIndex, spellings, toneIdx) {
   svg.innerHTML = "";
   svg.setAttribute("viewBox", `0 0 ${whiteCount * PIANO_WW + 2 * MARGIN} ${PIANO_WH}`);
 
-  const toneIdxByMidi = new Map(midiByIndex.map((m, i) => [m, i]));
+  const toneIdxByMidi = new Map(notes.map(n => [n.midi, n.toneIndex]));
   const labelFor = midi => {
     const i = toneIdxByMidi.get(midi);
     if (i === undefined) return null;
     const spelled = spellings[i];
-    return { text: spelled.letter + accidentalSymbolFor(spelled.acc), color: toneColor(toneIdx, i) };
+    return { text: spelled.letter + accidentalSymbolFor(spelled.acc), color: DEGREE_COLOR[degrees[i].group], degree: degrees[i].label };
   };
-  // Keys stay plain; each sounding note is a marker disc in its interval
-  // colour (the same look as the Scales page's chord mode), outlined dark on
-  // a white key and light on a black one. The disc carries data-note-midi,
-  // which is what playback lights, so the glow marks the note, not the key.
+  // Keys stay plain; each sounding note is a marker disc in its degree
+  // colour (DEGREE_COLOR), outlined dark on a white key and light on a black
+  // one, with the degree (3, ♭7, 13...) in small type above it. The disc
+  // carries data-note-midi, which is what playback lights, so the glow marks
+  // the note, not the key.
   const addNote = (label, midi, cx, cy, r, ring, textSize) => {
+    svg.appendChild(el("text", {
+      x: cx, y: cy - r - 4, "text-anchor": "middle", "font-size": 14, "font-weight": 700, fill: ring,
+    })).textContent = label.degree;
     svg.appendChild(el("circle", { cx, cy, r, fill: label.color, stroke: ring, "stroke-width": 2, "data-note-midi": midi }));
     svg.appendChild(el("text", {
       x: cx, y: cy + textSize * 0.36, "text-anchor": "middle", "font-size": textSize,
@@ -1405,18 +1353,6 @@ function drawPianoAbs(minMidi, maxMidi, midiByIndex, spellings, toneIdx) {
   }
 }
 
-// Returns the new voicing (`{ midiByIndex }`) so the caller can pass it
-// back in as `prevVoicing` on the next call, threading voice-leading
-// state across a whole progression.
-function renderPianoVoiced(rootName, tones, toneIdx, prevVoicing) {
-  const rootInfo = noteInfoFromName(rootName);
-  const rootPC = pitchClassOf(rootInfo.letter, rootInfo.acc);
-  const voicing = voiceChordJazz(tones, rootPC, prevVoicing);
-  const spellings = tones.map(t => spellDegree(rootName, t.interval, t.letterStep));
-  drawPianoAbs(PIANO_VOICED_MIN_MIDI, PIANO_VOICED_MAX_MIDI, voicing.midiByIndex, spellings, toneIdx);
-  return voicing;
-}
-
 // ---------- Stacked piano view (Progressions page, current default) ----------
 // The same plain full-chord stacking as the Chords page's renderPiano
 // (root + every tone at its true absolute interval — a 9th a full octave
@@ -1424,15 +1360,24 @@ function renderPianoVoiced(rootName, tones, toneIdx, prevVoicing) {
 // to sit under a different root every chord. The root always lands
 // between A3 and A4 (whichever of those 12 keys matches its pitch class),
 // and every other tone stacks upward from there in natural chord order.
-const PIANO_STACKED_MIN_MIDI = 52; // E3 — a few keys of headroom below the lowest possible root (A3 = 57)
+const PIANO_STACKED_MIN_MIDI = 40; // E2 — room for the separate bass root of the shell/rootless/bass voicings (BASS_MIN_MIDI in theory.js)
 const PIANO_STACKED_MAX_MIDI = 92; // headroom above the highest possible tone (root G#4=68 plus a #13 = 22, so 90)
 
-function renderPianoStacked(rootName, tones, toneIdx) {
-  const rootMidi = stackedRootMidi(rootName);
-  const midiByIndex = [];
-  voiceChord(tones, rootMidi).forEach(v => { midiByIndex[v.toneIndex] = v.midi; });
-  const spellings = tones.map(t => spellDegree(rootName, t.interval, t.letterStep));
-  drawPianoAbs(PIANO_STACKED_MIN_MIDI, PIANO_STACKED_MAX_MIDI, midiByIndex, spellings, toneIdx);
+// One colour per chord degree on the Progressions piano (the 2nd, 4th and 6th
+// share the 9th's, 11th's and 13th's), so a 3rd or 7th looks the same in
+// every chord. Reuses the app's existing colours. NOTE: the circle, fretboard
+// and notation views still colour by the interval from the previous tone;
+// whether they should move to degree colours too is an open question.
+const DEGREE_COLOR = { 1: "var(--dot)", 3: "var(--major)", 5: "var(--fifth)", 7: "var(--tritone)", 9: "var(--whole)", 11: "var(--minor)", 13: "var(--half)" };
+
+// `voiced` is a voiceChord result (the caller picks the voicing; Smooth
+// picks it per chord), or omitted for root position.
+function renderPianoStacked(rootName, tones, toneIdx, voiced) {
+  voiced = voiced || voiceChord(tones, stackedRootMidi(rootName));
+  // a voicing may sound notes the chord doesn't list (rootless 9th/13th)
+  const shown = voicedToneList(tones, voiced);
+  const spellings = shown.map(t => spellDegree(rootName, t.interval, t.letterStep));
+  drawPianoAbs(PIANO_STACKED_MIN_MIDI, PIANO_STACKED_MAX_MIDI, voiced, spellings, shown.map(chordDegree));
 }
 
 // ---------- Notation view (noteheads only, no rhythm) ----------
