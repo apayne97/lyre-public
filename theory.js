@@ -789,8 +789,11 @@ function stackedRootMidi(rootName) {
 // The one place a chord's tones get absolute pitches (ADR 0020, 0029).
 // Returns [{ toneIndex, midi, interval, letterStep }] in strictly ascending
 // pitch, so the Progressions piano, the sound and the playback highlight all
-// read the same notes. `options.voicing` names the voicing (see VOICINGS;
-// "root", root position, is the default and the fallback for unknown names).
+// read the same notes. `options.voicing` names the voicing (see VOICINGS).
+// With none (the Scales page), or an unknown name, the chord is in root
+// position with its root at `rootMidi`; the named voicings, "root" included,
+// are all placed by one rule (see `place` in voicingNotes): the right hand
+// centred near VOICING_CENTER, so a progression stays in one register.
 // In root position each tone sits at rootMidi + its interval (9th/11th/13th
 // an octave up, never folded down) and a tone the builder lists late but that
 // sits low (add2, add4) is heard in its place, not after the 5th. Every
@@ -804,7 +807,7 @@ function stackedRootMidi(rootName) {
 // (voicedToneList). A separate bass root is flagged `bass: true`.
 function voiceChord(tones, rootMidi, options = {}) {
   const maxMidi = options.maxMidi ?? CHORD_VOICE_MAX_MIDI;
-  const voiced = voicingNotes(tones, rootMidi, options.voicing || "root")
+  const voiced = voicingNotes(tones, rootMidi, options.voicing)
     .sort((a, b) => a.midi - b.midi || a.toneIndex - b.toneIndex);
   const top = voiced.length ? voiced[voiced.length - 1].midi : 0;
   const shift = top > maxMidi ? 12 * Math.ceil((top - maxMidi) / 12) : 0;
@@ -842,15 +845,28 @@ function voicingNotes(tones, rootMidi, voicing) {
   const third = tones.length > 1 ? 1 : null, fifth = tones.length > 2 ? 2 : null;
   const seventh = step(6) ?? step(5); // a 6th chord's 6th stands in for the 7th
 
+  // Placement (every named voicing): the right hand goes, in whole octaves,
+  // where its average pitch is closest to VOICING_CENTER; a separate bass root
+  // goes under it, BASS_GAP or more semitones below the right hand's lowest note.
+  const place = (hand, bass) => {
+    const mean = hand.reduce((sum, n) => sum + n.midi, 0) / hand.length;
+    const shift = 12 * Math.round((VOICING_CENTER - mean) / 12);
+    const out = hand.map(n => ({ ...n, midi: n.midi + shift }));
+    if (!bass) return out;
+    const lowest = Math.min(...out.map(n => n.midi)) - BASS_GAP;
+    let bassMidi = rootMidi + 12 * Math.floor((lowest - rootMidi) / 12);
+    if (bassMidi < BASS_MIN_MIDI) bassMidi += 12;
+    return [{ ...bassRoot(), midi: bassMidi }, ...out];
+  };
+  if (voicing === "root") return place(rootPosition(), false);
   if (/^inv[1-3]$/.test(voicing)) {
     // Inversion n: the n lowest notes move up an octave. A chord with n or
     // fewer notes has no such inversion, so it stays in root position.
     const n = Number(voicing[3]);
     const notes = rootPosition().sort((a, b) => a.midi - b.midi || a.toneIndex - b.toneIndex);
-    if (n >= notes.length) return notes;
-    return notes.map((v, i) => i < n ? { ...v, midi: v.midi + 12 } : v);
+    return place(n >= notes.length ? notes : notes.map((v, i) => i < n ? { ...v, midi: v.midi + 12 } : v), false);
   }
-  if (voicing === "bassFull") return [bassRoot(), ...rootPosition()];
+  if (voicing === "bassFull") return place(rootPosition(), true);
 
   // Notes made up for a voicing (a natural 9th or 13th) get the next toneIndex.
   let extra = tones.length;
@@ -858,19 +874,12 @@ function voicingNotes(tones, rootMidi, voicing) {
   const made = def => ({ toneIndex: extra++, ...def });
   const part = i => i === null ? null : own(i);
 
-  // Shape voicings: stack the right-hand tones upward in order, centre that
-  // stack on VOICING_CENTER, then put the bass root under it.
+  // Shape voicings: stack the right-hand tones upward in order, then place them.
   const withBass = (parts) => {
     const out = [];
     let at = 0;
     for (const t of parts) { at = atOrAbove(t.interval, out.length ? at + 1 : 0); out.push({ ...t, midi: at }); }
-    const mean = out.reduce((sum, n) => sum + n.midi, 0) / out.length;
-    const shift = 12 * Math.round((VOICING_CENTER - mean) / 12);
-    out.forEach(n => { n.midi += shift; });
-    const lowest = out[0].midi - BASS_GAP;
-    let bassMidi = rootMidi + 12 * Math.floor((lowest - rootMidi) / 12);
-    if (bassMidi < BASS_MIN_MIDI) bassMidi += 12;
-    return [{ ...bassRoot(), midi: bassMidi }, ...out];
+    return place(out, true);
   };
 
   if (voicing === "shell") {
@@ -892,7 +901,7 @@ function voicingNotes(tones, rootMidi, voicing) {
     }
     return withBass(roles.filter(Boolean));
   }
-  return rootPosition(); // "root" and any unknown name
+  return rootPosition(); // no voicing named (ADR 0020's default: root at rootMidi) or an unknown one
 }
 
 // A chord's tones plus the ones its voicing made up (see voiceChord), so

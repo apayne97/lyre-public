@@ -534,17 +534,23 @@ test("voiceChord voicing: unknown or missing name is root position", () => {
   assert.deepEqual(plain(voiceChord(t, 60, { voicing: "root" })), plain(voiceChord(t, 60)));
 });
 
-test("voiceChord voicing: inversions move the lowest notes up an octave; too-short chords stay root", () => {
+test("voiceChord voicing: inversions rotate the lowest notes up an octave, placed near the common centre; too-short chords stay root", () => {
   const { voiceChord } = loadLyre();
   const t = chordTones(dom7); // C E G Bb
-  assert.deepEqual(midiNames(plain(voiceChord(t, 60, { voicing: "inv1" }))), [64, 67, 70, 72]);
-  assert.deepEqual(midiNames(plain(voiceChord(t, 60, { voicing: "inv2" }))), [67, 70, 72, 76]);
-  assert.deepEqual(midiNames(plain(voiceChord(t, 60, { voicing: "inv3" }))), [70, 72, 76, 79]);
+  const inv = n => plain(voiceChord(t, 60, { voicing: n })).map(v => v.midi);
+  // same notes as the rotation of C E G Bb, moved by whole octaves only
+  const pcs = a => a.map(m => m % 12);
+  assert.deepEqual(pcs(inv("inv1")), [4, 7, 10, 0]);
+  assert.deepEqual(pcs(inv("inv2")), [7, 10, 0, 4]);
+  assert.deepEqual(pcs(inv("inv3")), [10, 0, 4, 7]);
+  for (const n of ["root", "inv1", "inv2", "inv3"]) {
+    const m = inv(n);
+    assert.ok(Math.abs(m.reduce((a, b) => a + b) / m.length - 65) <= 6, n);
+    for (let i = 1; i < m.length; i++) assert.ok(m[i] > m[i - 1] && m[i] - m[i - 1] < 12, n);
+  }
   const tri = chordTones({});
-  assert.deepEqual(midiNames(plain(voiceChord(tri, 60, { voicing: "inv2" }))), [67, 72, 76]);
-  assert.deepEqual(midiNames(plain(voiceChord(tri, 60, { voicing: "inv3" }))), [60, 64, 67]);
-  // each note still names its own tone
-  plain(voiceChord(t, 60, { voicing: "inv2" })).forEach(v => assert.equal((v.midi - 60 - t[v.toneIndex].interval) % 12, 0));
+  assert.deepEqual(plain(voiceChord(tri, 60, { voicing: "inv3" })).map(v => v.midi), plain(voiceChord(tri, 60, { voicing: "root" })).map(v => v.midi));
+  plain(voiceChord(t, 60, { voicing: "inv2" })).forEach(v => assert.equal((((v.midi - 60 - t[v.toneIndex].interval) % 12) + 12) % 12, 0));
 });
 
 test("voiceChord voicing: shell is bass root, 7th, 3rd above", () => {
@@ -593,14 +599,16 @@ test("voiceChord voicing: bass root + full chord doubles the root an octave down
 test("voiceChord voicing: same shape in every key, and a tall chord still shifts down whole octaves", () => {
   const { voiceChord } = loadLyre();
   const t = chordTones(dom7);
-  for (const key of ["shell", "inv1", "bassFull"]) {
-    const c = plain(voiceChord(t, 60, { voicing: key })), g = plain(voiceChord(t, 67, { voicing: key }));
-    assert.deepEqual(g.map(v => v.midi - g[0].midi), c.map(v => v.midi - c[0].midi), key);
+  // each note's interval above the root (mod 12), low to high, is the same in every key
+  for (const key of ["root", "shell", "inv1", "bassFull", "rootlessA", "rootlessB"]) {
+    const shape = r => plain(voiceChord(t, r, { voicing: key })).map(v => (v.midi - r + 120) % 12);
+    for (const r of [57, 60, 63, 66, 68]) assert.deepEqual(shape(r), shape(60), `${key} from ${r}`);
   }
   const big = chordTones({ size: "13th", alt9: "nat", alt11: "nat", alt13: "s" });
   const low = plain(voiceChord(big, 68, { voicing: "bassFull" }));
-  const shifted = plain(voiceChord(big, 68, { voicing: "bassFull", maxMidi: 80 }));
-  assert.deepEqual(shifted.map(v => v.midi), low.map(v => v.midi - 12));
+  const shifted = plain(voiceChord(big, 68, { voicing: "bassFull", maxMidi: 70 }));
+  assert.ok(low[low.length - 1].midi > 70);
+  assert.deepEqual(shifted.map(v => v.midi), low.map(v => v.midi - 12 * Math.ceil((low[low.length - 1].midi - 70) / 12)));
 });
 
 test("smoothVoicings: ii-V-I with rootless A/B alternates and keeps the right hand close", () => {
