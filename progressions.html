@@ -183,6 +183,10 @@ F | G | Em7 | A7"></textarea>
       </div>
       <div class="picker-center sound-row">
         <label>Sound <select id="sound"></select></label>
+        <span id="voicingControls">
+          <label>Voicing <select id="voicing"></select></label>
+          <label title="Pick, for each chord, the voicing of this kind that moves least from the previous chord (rootless A/B, inversions)"><input type="checkbox" id="smoothVoicing"> Smooth</label>
+        </span>
       </div>
       <select id="instrument" class="hidden">
         <option value="piano">Piano</option>
@@ -344,7 +348,30 @@ function getWrapBars() {
 
 const INSTRUMENT_ICON = { piano: "\u{1F3B9}", guitar: "\u{1F3B8}", bass: "\u{1F3B5}" };
 
-function showChordOnInstrument(root, chordParams) {
+// The voicing dropdown + Smooth switch, remembered in this browser like the
+// instrument choice (ADR 0029).
+function currentVoicing() {
+  const v = document.getElementById("voicing").value;
+  return VOICINGS.some(x => x.key === v) ? v : "root";
+}
+function smoothVoicingOn() { return document.getElementById("smoothVoicing").checked; }
+// The notes (voiceChord's result) shown and sounded for a chord. Without
+// Smooth: the chosen voicing. With it: the best of the voicing's family given
+// the chord before it in the song, found by walking the leadsheet's chords in
+// order; `el` is the chord's element there (a chord shown from elsewhere,
+// or with no element, just gets the chosen voicing).
+function voicedFor(root, chordParams, el) {
+  const tones = buildChord(chordParams).tones, voicing = currentVoicing();
+  if (smoothVoicingOn() && el) {
+    const els = [...document.querySelectorAll(".chord-event")];
+    const chords = els.map(e => e.lyreChord ? { rootName: e.lyreChord.root, tones: buildChord(e.lyreChord.chord).tones } : null);
+    const at = els.indexOf(el);
+    if (at >= 0) return smoothVoicings(chords, voicing)[at];
+  }
+  return voiceChord(tones, stackedRootMidi(root), { voicing });
+}
+
+function showChordOnInstrument(root, chordParams, el) {
   stopPanelPlay();
   const built = buildChord(chordParams);
   const rootInfo = noteInfoFromName(root);
@@ -355,7 +382,8 @@ function showChordOnInstrument(root, chordParams) {
   document.getElementById("instrumentPickerIcon").textContent = INSTRUMENT_ICON[instrument];
   document.getElementById("piano").classList.toggle("hidden", instrument !== "piano");
   document.getElementById("fret").classList.toggle("hidden", instrument === "piano");
-  if (instrument === "piano") renderPianoStacked(root, built.tones, toneIdx);
+  document.getElementById("voicingControls").classList.toggle("hidden", instrument !== "piano");
+  if (instrument === "piano") renderPianoStacked(root, built.tones, toneIdx, voicedFor(root, chordParams, el));
   else renderFretboard(root, built.tones, toneIdx);
 }
 
@@ -396,9 +424,10 @@ function buildChordEventEl(ev, fontSize) {
       num.textContent = romanNumeral(mainScaleRoot, ev.root, ev.chord.quality);
       el.appendChild(num);
     }
+    el.lyreChord = { root: ev.root, chord: ev.chord }; // Smooth voicing walks the chord elements in song order
     el.addEventListener("click", () => {
-      currentChord = { root: ev.root, chord: ev.chord };
-      showChordOnInstrument(ev.root, ev.chord);
+      currentChord = { root: ev.root, chord: ev.chord, el };
+      showChordOnInstrument(ev.root, ev.chord, el);
       selectSeekPoint(el);
     });
   }
@@ -1363,10 +1392,15 @@ function playProgression(song, bpm, startBeat) {
       const rootInfo = noteInfoFromName(ev.root);
       const rootPC = pitchClassOf(rootInfo.letter, rootInfo.acc);
       const rootMidi = 60 + rootPC; // comping register
-      built.tones.forEach(t => {
-        const freq = 440 * Math.pow(2, (rootMidi + t.interval - 69) / 12);
-        playNote(ctx, freq, startTime, durationSec, 0.14);
-      });
+      if (currentVoicing() === "root") {
+        built.tones.forEach(t => {
+          const freq = 440 * Math.pow(2, (rootMidi + t.interval - 69) / 12);
+          playNote(ctx, freq, startTime, durationSec, 0.14);
+        });
+      } else {
+        // a chosen voicing sounds the notes the piano shows (Smooth included)
+        voicedFor(ev.root, ev.chord, ev.el).forEach(v => playNote(ctx, midiToFreq(v.midi), startTime, durationSec, 0.14));
+      }
     }
 
     const el = ev.el;
@@ -1374,8 +1408,8 @@ function playProgression(song, bpm, startBeat) {
       allChordEls.forEach(c => c.classList.remove("playing"));
       if (el) el.classList.add("playing");
       if (!ev.rest) {
-        currentChord = { root: ev.root, chord: ev.chord };
-        showChordOnInstrument(ev.root, ev.chord);
+        currentChord = { root: ev.root, chord: ev.chord, el };
+        showChordOnInstrument(ev.root, ev.chord, el);
       }
     }, relBeat * beatDuration * 1000);
   });
@@ -1708,8 +1742,9 @@ function render() {
 
   const first = shownSong.measures.flat().find(ev => !ev.rest);
   if (first) {
-    currentChord = { root: first.root, chord: first.chord };
-    showChordOnInstrument(first.root, first.chord);
+    const firstEl = [...document.querySelectorAll(".chord-event")].find(e => e.lyreChord);
+    currentChord = { root: first.root, chord: first.chord, el: firstEl };
+    showChordOnInstrument(first.root, first.chord, firstEl);
   }
 }
 
@@ -1747,7 +1782,8 @@ function startPanelPlay() {
     light = midis => setLit("scalePiano", "data-note-offset", midis && midis.map(m => m - plan.rootMidi));
   } else {
     if (!currentChord) return;
-    plan = chordPlaybackSteps(currentChord.root, buildChord(currentChord.chord).tones);
+    plan = chordPlaybackSteps(currentChord.root, buildChord(currentChord.chord).tones,
+      { voiced: voicedFor(currentChord.root, currentChord.chord, currentChord.el) });
     light = document.getElementById("instrument").value === "piano"
       ? midis => setLit("piano", "data-note-midi", midis)
       : midis => setLit("fret", "data-pc", midis && midis.map(m => m % 12));
@@ -2454,8 +2490,32 @@ async function init() {
 
   document.getElementById("instrument").addEventListener("change", () => {
     stopPanelPlay();
-    if (currentChord) showChordOnInstrument(currentChord.root, currentChord.chord);
+    if (currentChord) showChordOnInstrument(currentChord.root, currentChord.chord, currentChord.el);
   });
+
+  // Voicing dropdown + Smooth switch (ADR 0029): remembered in this browser.
+  // Smooth only has a choice to make for the voicings that come in a family
+  // (inversions, rootless A/B), so it is greyed out for the others.
+  const voicingSel = document.getElementById("voicing"), smoothBox = document.getElementById("smoothVoicing");
+  VOICINGS.forEach(v => voicingSel.appendChild(new Option(v.label, v.key)));
+  try {
+    const saved = localStorage.getItem("lyre-voicing");
+    if (VOICINGS.some(v => v.key === saved)) voicingSel.value = saved;
+    smoothBox.checked = localStorage.getItem("lyre-voicing-smooth") === "1";
+  } catch (err) {}
+  const syncSmoothEnabled = () => { smoothBox.disabled = !VOICINGS.find(v => v.key === voicingSel.value).family; };
+  syncSmoothEnabled();
+  const onVoicingChange = () => {
+    try {
+      localStorage.setItem("lyre-voicing", voicingSel.value);
+      localStorage.setItem("lyre-voicing-smooth", smoothBox.checked ? "1" : "0");
+    } catch (err) {}
+    syncSmoothEnabled();
+    stopPanelPlay();
+    if (currentChord) showChordOnInstrument(currentChord.root, currentChord.chord, currentChord.el);
+  };
+  voicingSel.addEventListener("change", onVoicingChange);
+  smoothBox.addEventListener("change", onVoicingChange);
 
   // Rebuilds SONGS/SONG_RAW_TEXT/the dropdown from scratch — used when
   // switching storage backends (server <-> Drive, or one Drive file to

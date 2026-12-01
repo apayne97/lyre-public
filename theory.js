@@ -786,29 +786,168 @@ function stackedRootMidi(rootName) {
   return 57 + ((pitchClassOf(info.letter, info.acc) - 9 + 12) % 12);
 }
 
-// The one place a chord's tones get absolute pitches. Returns
-// [{ toneIndex, midi }] in strictly ascending pitch: each tone sits at
-// rootMidi + its interval (9th/11th/13th an octave up, never folded down),
-// and the tones are ordered low to high, so a tone the builder lists late but
-// that sits low (add2, add4) is heard in its place, not after the 5th. A
-// chord that would top `maxMidi` is shifted down whole octaves, never
-// clipped. `options.voicing` is the seam for later voicings (inversions,
-// drop-2, spread): only "root" (root position) exists today.
+// The one place a chord's tones get absolute pitches (ADR 0020, 0029).
+// Returns [{ toneIndex, midi, interval, letterStep }] in strictly ascending
+// pitch, so the Progressions piano, the sound and the playback highlight all
+// read the same notes. `options.voicing` names the voicing (see VOICINGS;
+// "root", root position, is the default and the fallback for unknown names).
+// In root position each tone sits at rootMidi + its interval (9th/11th/13th
+// an octave up, never folded down) and a tone the builder lists late but that
+// sits low (add2, add4) is heard in its place, not after the 5th. Every
+// voicing is built from the tones it is given, so a transposed chord keeps
+// its shape, and a chord that would top `maxMidi` is shifted down whole
+// octaves, never clipped.
+// A voicing may sound a note the chord doesn't list (rootless voicings add
+// the 9th, and the 13th of a dominant): that entry's toneIndex is past the
+// end of `tones` (numbered in the order they are made), and its interval and
+// letterStep say what it is, so a caller can spell and colour it
+// (voicedToneList). A separate bass root is flagged `bass: true`.
 function voiceChord(tones, rootMidi, options = {}) {
   const maxMidi = options.maxMidi ?? CHORD_VOICE_MAX_MIDI;
-  const voiced = tones
-    .map((t, toneIndex) => ({ toneIndex, midi: rootMidi + t.interval }))
+  const voiced = voicingNotes(tones, rootMidi, options.voicing || "root")
     .sort((a, b) => a.midi - b.midi || a.toneIndex - b.toneIndex);
   const top = voiced.length ? voiced[voiced.length - 1].midi : 0;
   const shift = top > maxMidi ? 12 * Math.ceil((top - maxMidi) / 12) : 0;
-  return voiced.map(v => ({ toneIndex: v.toneIndex, midi: v.midi - shift }));
+  return voiced.map(v => ({ ...v, midi: v.midi - shift }));
 }
 const CHORD_VOICE_MAX_MIDI = 92; // the Progressions piano's top key (G#6)
 
+// The voicings the Progressions piano offers, in dropdown order. `family`
+// groups the ones Smooth may choose between (null: no choice to make).
+const VOICINGS = [
+  { key: "root", label: "Root position", family: "inversions" },
+  { key: "inv1", label: "1st inversion", family: "inversions" },
+  { key: "inv2", label: "2nd inversion", family: "inversions" },
+  { key: "inv3", label: "3rd inversion (needs 4+ notes)", family: "inversions" },
+  { key: "shell", label: "Shell: root, 7th, 3rd", family: null },
+  { key: "rootlessA", label: "Rootless A: 3-5-7-9", family: "rootless" },
+  { key: "rootlessB", label: "Rootless B: 7-9-3-5", family: "rootless" },
+  { key: "bassFull", label: "Bass root + full chord", family: null },
+];
+// Lowest right-hand note of a rootless voicing sits at the first such pitch at
+// or above these keys, so A and B live in the same register in every key.
+const ROOTLESS_A_FLOOR = 62, ROOTLESS_B_FLOOR = 58;
+const NATURAL_9 = { interval: 14, letterStep: 8 }, NATURAL_13 = { interval: 21, letterStep: 12 };
+
+// The notes ([{ toneIndex, midi, interval, letterStep, bass? }], unsorted) of
+// one voicing, before the shift under the top key.
+function voicingNotes(tones, rootMidi, voicing) {
+  const rootPosition = () => tones.map((t, toneIndex) => ({ toneIndex, midi: rootMidi + t.interval, interval: t.interval, letterStep: t.letterStep }));
+  const bassRoot = () => ({ toneIndex: 0, midi: rootMidi - 12, interval: 0, letterStep: 0, bass: true });
+  // The lowest key at or above `floor` that is `interval` above the root.
+  const atOrAbove = (interval, floor) => floor + ((((rootMidi + interval - floor) % 12) + 12) % 12);
+  const step = s => { const i = tones.findIndex(t => t.letterStep === s); return i < 0 ? null : i; };
+  const third = tones.length > 1 ? 1 : null, fifth = tones.length > 2 ? 2 : null;
+  const seventh = step(6) ?? step(5); // a 6th chord's 6th stands in for the 7th
+
+  if (/^inv[1-3]$/.test(voicing)) {
+    // Inversion n: the n lowest notes move up an octave. A chord with n or
+    // fewer notes has no such inversion, so it stays in root position.
+    const n = Number(voicing[3]);
+    const notes = rootPosition().sort((a, b) => a.midi - b.midi || a.toneIndex - b.toneIndex);
+    if (n >= notes.length) return notes;
+    return notes.map((v, i) => i < n ? { ...v, midi: v.midi + 12 } : v);
+  }
+  if (voicing === "bassFull") return [bassRoot(), ...rootPosition()];
+
+  // Notes made up for a voicing (a natural 9th or 13th) get the next toneIndex.
+  let extra = tones.length;
+  const own = i => ({ toneIndex: i, interval: tones[i].interval, letterStep: tones[i].letterStep });
+  const made = def => ({ toneIndex: extra++, ...def });
+  const part = i => i === null ? null : own(i);
+
+  if (voicing === "shell") {
+    // Bass root, then the 7th (the 5th if the chord has no 7th) and above it the 3rd.
+    const guide = part(seventh ?? fifth), mid = part(third);
+    const out = [bassRoot()];
+    let at = rootMidi - 12;
+    for (const t of [guide, mid]) {
+      if (!t) continue;
+      at = atOrAbove(t.interval, at + 1);
+      out.push({ ...t, midi: at });
+    }
+    return out;
+  }
+  if (voicing === "rootlessA" || voicing === "rootlessB") {
+    const dominant = seventh !== null && tones[seventh].letterStep === 6 && tones[seventh].interval === 10 && third !== null && tones[third].interval === 4;
+    let roles;
+    if (seventh === null) {
+      // No 7th to hang a rootless voicing on: just the chord's own notes above the root.
+      roles = tones.map((t, i) => i).filter(i => i > 0).sort((a, b) => tones[a].interval - tones[b].interval).map(part);
+    } else {
+      const ninth = () => { const i = step(8); return i === null ? made(NATURAL_9) : own(i); };
+      const thirteenth = () => { const i = step(12); return i === null ? made(NATURAL_13) : own(i); };
+      roles = voicing === "rootlessB"
+        ? [part(seventh), ninth(), part(third), part(fifth)]
+        : dominant ? [part(third), thirteenth(), part(seventh), ninth()] : [part(third), part(fifth), part(seventh), ninth()];
+    }
+    roles = roles.filter(Boolean);
+    const out = [bassRoot()];
+    let at = null;
+    for (const t of roles) {
+      at = atOrAbove(t.interval, at === null ? (voicing === "rootlessA" ? ROOTLESS_A_FLOOR : ROOTLESS_B_FLOOR) : at + 1);
+      out.push({ ...t, midi: at });
+    }
+    return out;
+  }
+  return rootPosition(); // "root" and any unknown name
+}
+
+// A chord's tones plus the ones its voicing made up (see voiceChord), so
+// index i of the result is the tone behind `voiced[...].toneIndex === i`.
+function voicedToneList(tones, voiced) {
+  const list = tones.slice();
+  for (const v of voiced) if (v.toneIndex >= tones.length) list[v.toneIndex] = { interval: v.interval, letterStep: v.letterStep };
+  return list;
+}
+
+// Smooth voicing: walks a song's chords in order, and for each picks, among
+// the voicings in the chosen one's family, the voicing whose right-hand notes
+// (everything but a separate bass root) move least from the previous chord's.
+// Inversions may also be tried an octave up or down so a line can stay put.
+// `chords` is [{ rootName, tones } | null] (null = a rest, skipped, the
+// previous chord carries over); the result is parallel to it, each entry the
+// voiceChord result or null. The first chord uses the chosen voicing as is.
+// A voicing with no family (shell, bass + chord) has nothing to choose
+// between. voiceChord itself stays stateless: this just calls it per chord.
+const SMOOTH_MIN_MIDI = 52, SMOOTH_MAX_MIDI = CHORD_VOICE_MAX_MIDI; // inversions shifted by an octave stay on the piano
+function smoothVoicings(chords, voicing, options = {}) {
+  const family = (VOICINGS.find(v => v.key === voicing) || {}).family;
+  const keys = family ? VOICINGS.filter(v => v.family === family).map(v => v.key) : [voicing];
+  const shifts = family === "inversions" ? [0, -12, 12] : [0];
+  let prev = null;
+  return chords.map(chord => {
+    if (!chord) return null;
+    const rootMidi = stackedRootMidi(chord.rootName);
+    let best = null;
+    const candidates = prev ? keys : [voicing];
+    for (const key of candidates) {
+      for (const shift of prev ? shifts : [0]) {
+        const voiced = voiceChord(chord.tones, rootMidi, { ...options, voicing: key })
+          .map(v => ({ ...v, midi: v.midi + shift }));
+        if (shift && (voiced[0].midi < SMOOTH_MIN_MIDI || voiced[voiced.length - 1].midi > SMOOTH_MAX_MIDI)) continue;
+        const cost = prev ? voicingMovement(prev, voiced) : 0;
+        // strict < keeps the first of equals: the chosen voicing, unshifted, wins ties
+        if (!best || cost < best.cost) best = { voiced, cost };
+      }
+    }
+    prev = best.voiced;
+    return best.voiced;
+  });
+}
+// How far `next`'s right-hand notes are from `prev`'s: each note's distance
+// to the nearest previous right-hand note, summed (shared notes cost 0).
+function voicingMovement(prev, next) {
+  const before = prev.filter(v => !v.bass).map(v => v.midi);
+  return next.filter(v => !v.bass).reduce((sum, v) => sum + Math.min(...before.map(m => Math.abs(m - v.midi))), 0);
+}
+
 // Chord: each tone on its own, low to high, then all together as a block.
-function chordPlaybackSteps(rootName, tones) {
+// `options.voicing` picks the voicing; `options.voiced` is a ready-made
+// voiceChord result (Smooth) and wins over it.
+function chordPlaybackSteps(rootName, tones, options = {}) {
   const rootMidi = stackedRootMidi(rootName);
-  const midis = voiceChord(tones, rootMidi).map(v => v.midi);
+  const midis = (options.voiced || voiceChord(tones, rootMidi, options)).map(v => v.midi);
   const arpGap = 0.5, arpLen = 0.85, blockLen = 2.2;
   const steps = midis.map((m, i) => ({ start: i * arpGap, dur: arpLen, midis: [m] }));
   const blockStart = midis.length * arpGap + 0.2;

@@ -119,3 +119,10 @@ test("scales.html has the chord set tray and loads the scripts it needs", () => 
   const order = ["theory.js", "views.js", "songs.js", "chordsets.js"].map(f => html.indexOf(`<script src="${f}">`));
   assert.ok(order.every((i, n) => i > 0 && (n === 0 || i > order[n - 1])), "script order " + order);
 });
+
+test("progressions.html has the voicing dropdown and Smooth switch next to the instrument picker (ADR 0029)", () => {
+  const html = read("progressions.html");
+  for (const id of ["voicing", "smoothVoicing", "voicingControls"]) assert.ok(html.includes(`id="${id}"`), id);
+  const ids = new Set([...html.matchAll(/\bid="([^"]+)"/g)].map(m => m[1]));
+  for (const m of html.matchAll(/getElementById\(\s*"(voicing\w*|smoothVoicing)"/g)) assert.ok(ids.has(m[1]), m[1]);
+});

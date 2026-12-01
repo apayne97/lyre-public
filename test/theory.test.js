@@ -519,3 +519,122 @@ test("camelotCode: all 24 keys, enharmonics, modes, exotic scales", () => {
   for (const s of ["harmonicMinor", "melodicMinor", "blues", "wholeTone", "chromatic", "circleOfFifths", "nope"]) assert.equal(camelotCode("C", s), null, s);
   assert.equal(camelotCode(undefined, "major"), null);
 });
+
+// ---- Piano voicings (ADR 0029): options.voicing on voiceChord ----
+const midiNames = (voiced) => voiced.map(v => v.midi);
+const chordTones = (c) => buildChord({ quality: "major", size: "triad", seventhKey: "dominant7", ...c }).tones;
+const m7 = { quality: "minor", size: "7th", seventhKey: "minor7" };
+const dom7 = { size: "7th" };
+const maj7 = { size: "7th", seventhKey: "major7" };
+
+test("voiceChord voicing: unknown or missing name is root position", () => {
+  const { voiceChord } = loadLyre();
+  const t = chordTones(dom7);
+  assert.deepEqual(midiNames(plain(voiceChord(t, 60, { voicing: "nope" }))), [60, 64, 67, 70]);
+  assert.deepEqual(plain(voiceChord(t, 60, { voicing: "root" })), plain(voiceChord(t, 60)));
+});
+
+test("voiceChord voicing: inversions move the lowest notes up an octave; too-short chords stay root", () => {
+  const { voiceChord } = loadLyre();
+  const t = chordTones(dom7); // C E G Bb
+  assert.deepEqual(midiNames(plain(voiceChord(t, 60, { voicing: "inv1" }))), [64, 67, 70, 72]);
+  assert.deepEqual(midiNames(plain(voiceChord(t, 60, { voicing: "inv2" }))), [67, 70, 72, 76]);
+  assert.deepEqual(midiNames(plain(voiceChord(t, 60, { voicing: "inv3" }))), [70, 72, 76, 79]);
+  const tri = chordTones({});
+  assert.deepEqual(midiNames(plain(voiceChord(tri, 60, { voicing: "inv2" }))), [67, 72, 76]);
+  assert.deepEqual(midiNames(plain(voiceChord(tri, 60, { voicing: "inv3" }))), [60, 64, 67]);
+  // each note still names its own tone
+  plain(voiceChord(t, 60, { voicing: "inv2" })).forEach(v => assert.equal((v.midi - 60 - t[v.toneIndex].interval) % 12, 0));
+});
+
+test("voiceChord voicing: shell is bass root, 7th, 3rd above", () => {
+  const { voiceChord } = loadLyre();
+  const v = plain(voiceChord(chordTones(dom7), 60, { voicing: "shell" }));
+  assert.deepEqual(midiNames(v), [48, 58, 64]); // C3 Bb3 E4
+  assert.equal(v[0].bass, true);
+  assert.equal(v[1].bass, undefined);
+  assert.deepEqual(midiNames(plain(voiceChord(chordTones(maj7), 60, { voicing: "shell" }))), [48, 59, 64]);
+  assert.deepEqual(midiNames(plain(voiceChord(chordTones({}), 60, { voicing: "shell" }))), [48, 55, 64]); // no 7th: the 5th stands in
+});
+
+test("voiceChord voicing: rootless A and B, bass root below, 9th made up when the chord lacks it", () => {
+  const { voiceChord, voicedToneList } = loadLyre();
+  const t = chordTones(m7); // Dm7 from D (62)
+  const a = plain(voiceChord(t, 62, { voicing: "rootlessA" }));
+  assert.deepEqual(midiNames(a), [50, 65, 69, 72, 76]); // D3 | F A C E
+  assert.equal(a[0].bass, true);
+  const made = a[a.length - 1];
+  assert.equal(made.toneIndex, t.length); // past the chord's own tones
+  assert.deepEqual([made.interval, made.letterStep], [14, 8]);
+  assert.deepEqual(plain(voicedToneList(t, a))[t.length], { interval: 14, letterStep: 8 });
+  const b = plain(voiceChord(t, 62, { voicing: "rootlessB" }));
+  assert.deepEqual(midiNames(b), [50, 60, 64, 65, 69]); // D3 | C E F A
+  for (const v of [a, b]) for (let i = 1; i < v.length; i++) assert.ok(v[i].midi > v[i - 1].midi);
+});
+
+test("voiceChord voicing: rootless A on a dominant uses the 13th in place of the 5th; a chord's own 9th is kept", () => {
+  const { voiceChord } = loadLyre();
+  // G7 (67): B E F A = 3 13 7 9
+  assert.deepEqual(midiNames(plain(voiceChord(chordTones(dom7), 67, { voicing: "rootlessA" }))), [55, 71, 76, 77, 81]);
+  // G7b9: the chord's own b9 (Ab) is used, not a made-up natural 9
+  const alt = chordTones({ size: "9th", alt9: "b" });
+  const v = plain(voiceChord(alt, 67, { voicing: "rootlessB" }));
+  assert.deepEqual(midiNames(v), [55, 65, 68, 71, 74]); // F Ab B D
+  assert.ok(v.every(n => n.toneIndex < alt.length));
+});
+
+test("voiceChord voicing: bass root + full chord doubles the root an octave down", () => {
+  const { voiceChord } = loadLyre();
+  const v = plain(voiceChord(chordTones(maj7), 60, { voicing: "bassFull" }));
+  assert.deepEqual(midiNames(v), [48, 60, 64, 67, 71]);
+  assert.deepEqual(v.map(n => n.toneIndex), [0, 0, 1, 2, 3]);
+});
+
+test("voiceChord voicing: same shape in every key, and a tall chord still shifts down whole octaves", () => {
+  const { voiceChord } = loadLyre();
+  const t = chordTones(dom7);
+  for (const key of ["shell", "inv1", "bassFull"]) {
+    const c = plain(voiceChord(t, 60, { voicing: key })), g = plain(voiceChord(t, 67, { voicing: key }));
+    assert.deepEqual(g.map(v => v.midi - g[0].midi), c.map(v => v.midi - c[0].midi), key);
+  }
+  const big = chordTones({ size: "13th", alt9: "nat", alt11: "nat", alt13: "s" });
+  const low = plain(voiceChord(big, 68, { voicing: "bassFull" }));
+  const shifted = plain(voiceChord(big, 68, { voicing: "bassFull", maxMidi: 80 }));
+  assert.deepEqual(shifted.map(v => v.midi), low.map(v => v.midi - 12));
+});
+
+test("smoothVoicings: ii-V-I with rootless A/B alternates and keeps the right hand close", () => {
+  const { smoothVoicings, buildChord: bc } = loadLyre();
+  const prog = [["D", m7], ["G", dom7], ["C", maj7]].map(([rootName, c]) => ({ rootName, tones: chordTones(c) }));
+  const out = plain(smoothVoicings(prog, "rootlessA"));
+  const rh = out.map(v => v.filter(n => !n.bass).map(n => n.midi));
+  assert.deepEqual(rh[0], [65, 69, 72, 76]); // first chord: as chosen (A)
+  assert.deepEqual(rh[1], [65, 69, 71, 74]); // G7 as B: F A B D
+  assert.deepEqual(rh[2], [64, 67, 71, 74]); // Cmaj7 back to A: E G B D
+  assert.ok(out.every(v => v[0].bass));
+});
+
+test("smoothVoicings: inversions stay near the previous chord; rests carry over; no family = unchanged", () => {
+  const { smoothVoicings, voiceChord, stackedRootMidi } = loadLyre();
+  const prog = [["D", m7], ["G", dom7], ["C", maj7]].map(([rootName, c]) => ({ rootName, tones: chordTones(c) }));
+  const out = plain(smoothVoicings([prog[0], null, prog[1], prog[2]], "root"));
+  assert.equal(out[1], null);
+  assert.deepEqual(midiNames(out[0]), [62, 65, 69, 72]);
+  // each next chord is no farther from the last than the plain root position would be
+  const dist = (a, b) => midiNames(b).reduce((s, m) => s + Math.min(...midiNames(a).map(x => Math.abs(x - m))), 0);
+  assert.ok(dist(out[0], out[2]) <= dist(out[0], plain(voiceChord(prog[1].tones, stackedRootMidi("G")))));
+  assert.ok(out.filter(Boolean).every(v => v[0].midi >= 52 && v[v.length - 1].midi <= 92));
+  // shell has no family: Smooth leaves it alone
+  const shell = plain(smoothVoicings(prog, "shell"));
+  prog.forEach((c, i) => assert.deepEqual(shell[i], plain(voiceChord(c.tones, stackedRootMidi(c.rootName), { voicing: "shell" }))));
+});
+
+test("chordPlaybackSteps: a voicing (or a ready-made voiced list) is what plays", () => {
+  const { chordPlaybackSteps } = loadLyre();
+  const t = chordTones(dom7);
+  const sh = plain(chordPlaybackSteps("C", t, { voicing: "shell" }));
+  assert.deepEqual(sh.steps.slice(0, -1).map(s => s.midis[0]), [48, 58, 64]);
+  assert.deepEqual(sh.steps[sh.steps.length - 1].midis, [48, 58, 64]);
+  const ready = plain(chordPlaybackSteps("C", t, { voiced: [{ midi: 70 }, { midi: 74 }] }));
+  assert.deepEqual(ready.steps.map(s => s.midis), [[70], [74], [70, 74]]);
+});
