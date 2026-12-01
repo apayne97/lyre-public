@@ -1,6 +1,6 @@
 # 0029: The piano voicing is one option that voiceChord applies to view and audio
 
-- **Status:** proposed
+- **Status:** accepted
 - **Date:** 2026-11-30
 - **Supersedes:** (none)
 
