@@ -123,7 +123,28 @@
         <span id="editorTarget">Saves to&hellip;</span>
         <button type="button" id="editorTargetBtn" class="src-link">change</button>
       </div>
-      <textarea id="songText" rows="9" placeholder="Title: My Song
+      <div class="editor-strip editor-desktop" id="viewStrip" aria-label="View settings">
+        <span class="vs-ctl" data-ctl="bpm"><label for="vsBpm">BPM</label><input type="number" id="vsBpm" min="60" max="200" step="5"><button type="button" class="vs-write" title="Write BPM: into the song text">&rarr; file</button><span class="vs-mark hidden" title="This value comes from the song's header">&#8627; file</span></span>
+        <span class="vs-ctl" data-ctl="beatWidth"><label for="vsBeatWidth">px/beat</label><input type="number" id="vsBeatWidth" min="20" max="160" step="2"><button type="button" class="vs-write" title="Write BeatWidth: into the song text">&rarr; file</button><span class="vs-mark hidden" title="This value comes from the song's header">&#8627; file</span></span>
+        <span class="vs-ctl" data-ctl="lyricSize"><label for="vsLyricSize">px/lyric</label><input type="number" id="vsLyricSize" min="10" max="32" step="1"><button type="button" class="vs-write" title="Write LyricSize: into the song text">&rarr; file</button><span class="vs-mark hidden" title="This value comes from the song's header">&#8627; file</span></span>
+        <span class="vs-ctl" data-ctl="wrap"><label for="vsWrap">Wrap</label><input type="text" id="vsWrap" size="3" placeholder="off" title="Bars per line in the drawn chart and notation: a number, or off"><button type="button" class="vs-write" title="Write Wrap: into the song text (and forget this device's own value for the song)">&rarr; file</button><span class="vs-mark hidden" title="This value comes from the song's header">&#8627; file</span></span>
+        <label class="vs-toggle" title="Wrap long lines in the text box below (this device only)"><input type="checkbox" id="edSoftWrap" checked> Soft-wrap</label>
+        <label class="vs-toggle" title="Show the text box as ordinary text, without the colouring (this device only)"><input type="checkbox" id="edPlain"> Plain editor</label>
+      </div>
+      <div class="editor-tools editor-desktop" id="editorTools">
+        <button type="button" id="edCopyRhythm" title="On a -[Notes] line: add a -[Rhythm] line below it with the same note positions">Copy rhythm</button>
+        <span class="et-group"><button type="button" id="edWrapLines" title="Wrap the -[...] line under the cursor into lines of this many bars">Wrap line at</button><input type="number" id="edWrapN" min="1" max="32" value="4" aria-label="Bars per line"> bars</span>
+        <span class="et-group"><button type="button" id="edTranspose" title="Transpose the chords and notes of the section under the cursor by this many semitones (negative = down)">Transpose section</button><input type="number" id="edSemis" min="-11" max="11" value="2" aria-label="Semitones"> semitones</span>
+        <span class="et-group">Octave <button type="button" id="edOctUp" title="Move every note of this section up an octave">&uarr;</button><button type="button" id="edOctDown" title="Move every note of this section down an octave">&darr;</button></span>
+        <button type="button" id="edClean" title="In this section, drop octave digits and note lengths that the previous note already gives">Clean syntax</button>
+        <select id="edInsert" aria-label="Insert section"><option value="">Insert section&hellip;</option></select>
+      </div>
+      <div class="editor-main">
+        <nav class="editor-outline editor-desktop" id="editorOutline" aria-label="Song outline"></nav>
+        <div class="editor-box" id="editorBox">
+          <pre class="editor-layer editor-mirror" id="songMirror" aria-hidden="true"></pre>
+          <div class="editor-layer editor-measure" id="songMeasure" aria-hidden="true"></div>
+                <textarea id="songText" class="editor-layer" rows="9" spellcheck="false" placeholder="Title: My Song
 Artist: Me
 Beats: 4
 BPM: 100
@@ -133,6 +154,8 @@ Cmaj7 | A-7 | D-7 | G7
 
 Chorus:
 F | G | Em7 | A7"></textarea>
+        </div>
+      </div>
       <div class="song-btn-row">
         <button type="button" id="newSongBtn">New Song</button>
         <button type="button" id="loadSongBtn">Load</button>
@@ -232,7 +255,7 @@ F | G | Em7 | A7"></textarea>
       </span>
       <span class="tempo" id="wrapControl">
         <label for="wrapSel">Wrap</label>
-        <select id="wrapSel" title="Wrap long chord rows and notation into lines of N bars (viewer setting, not saved in the song)">
+        <select id="wrapSel" title="Wrap long chord rows and notation into lines of N bars (remembered on this device for the song; the Editor can write it into the song's Wrap: header)">
           <option value="0">Off</option>
           <option value="4">4 bars</option>
           <option value="8">8 bars</option>
@@ -307,6 +330,7 @@ Beats: 4
 BPM: 100
 BeatWidth:
 LyricSize:
+Wrap:
 Original Key:
 Transposed Key:
 Scales:
@@ -334,13 +358,24 @@ function getWrapBars() {
     ? document.getElementById("wrapCustom").value
     : document.getElementById("wrapSel").value);
 }
-(() => {
-  let n = 0;
-  try { n = parseWrapBars(localStorage.getItem("lyre-wrap-bars")); } catch (e) {}
+// The old single global value (read only now — ADR 0024; it is no longer written).
+let LEGACY_WRAP = null;
+try { LEGACY_WRAP = parseWrapSetting(localStorage.getItem("lyre-wrap-bars")); } catch (e) {}
+const wrapKey = (songKey) => `lyre-wrap-song:${songKey}`;
+function readSavedWrap(songKey) {
+  try { return parseWrapSetting(localStorage.getItem(wrapKey(songKey))); } catch (e) { return null; }
+}
+// Shows `n` bars per line (0 = off) in the Wrap control, without re-rendering.
+function setWrapUI(n) {
   const sel = document.getElementById("wrapSel"), custom = document.getElementById("wrapCustom");
-  if (n === 4 || n === 8) sel.value = String(n);
-  else if (n > 0) { sel.value = "custom"; custom.value = n; custom.classList.remove("hidden"); }
-})();
+  if (n === 4 || n === 8 || n === 0) { sel.value = String(n); custom.classList.add("hidden"); }
+  else { sel.value = "custom"; custom.value = n; custom.classList.remove("hidden"); }
+}
+// On a song load: this device's saved Wrap for the song, else the song's Wrap:
+// header, else the old global value, else off (resolveWrap in songs.js).
+function applyWrapForSong(song, songKey) {
+  setWrapUI(resolveWrap(readSavedWrap(songKey), song.wrap, LEGACY_WRAP));
+}
 
 const INSTRUMENT_ICON = { piano: "\u{1F3B9}", guitar: "\u{1F3B8}", bass: "\u{1F3B5}" };
 
@@ -1695,6 +1730,7 @@ function render() {
   transposeKeySel.dataset.originalKey = canonicalOriginalKey;
   transposeKeySel.value = song.transposedKey ? canonicalKeyName(song.transposedKey) : canonicalOriginalKey;
   updateKeyPickerDisplay(canonicalOriginalKey, transposeKeySel.value);
+  applyWrapForSong(song, document.getElementById("song").value);
   const shownSong = applyTranspose(song);
   const warningEl = document.getElementById("songWarning");
   warningEl.textContent = (song.warnings || []).join(" ");
@@ -1711,6 +1747,7 @@ function render() {
     currentChord = { root: first.root, chord: first.chord };
     showChordOnInstrument(first.root, first.chord);
   }
+  if (window.syncViewStrip) syncViewStrip();
 }
 
 // The "Add your own" editor, opened by the ✎ Edit button by the song title
@@ -2234,6 +2271,260 @@ async function ensureLocalFileConnected() {
   if (!localFilePermissionGranted) throw new Error("Permission to access that file was denied.");
 }
 
+// ---- Song editor (ADR 0024): highlighted textarea, outline, view strip, buttons ----
+// The textarea stays the only thing you type into. On desktop widths a <pre>
+// mirror behind it draws the same text with colour; below the breakpoint (or
+// with "Plain editor" on) the textarea is shown as it always was.
+function initSongEditor() {
+  const ta = document.getElementById("songText");
+  const mirror = document.getElementById("songMirror");
+  const measure = document.getElementById("songMeasure");
+  const box = document.getElementById("editorBox");
+  const outlineEl = document.getElementById("editorOutline");
+  const errorEl = document.getElementById("songError");
+  const songSel = document.getElementById("song");
+  const wide = window.matchMedia("(min-width: 768px)");
+  const canOverlay = !!(window.CSS && CSS.supports && CSS.supports("-webkit-text-fill-color", "transparent"));
+  const pref = (k, d) => { try { const v = localStorage.getItem(k); return v === null ? d : v === "1"; } catch (e) { return d; } };
+  const setPref = (k, v) => { try { localStorage.setItem(k, v ? "1" : "0"); } catch (e) {} };
+  const plainBox = document.getElementById("edPlain"), softBox = document.getElementById("edSoftWrap");
+  plainBox.checked = pref("lyre-editor-plain", false);
+  softBox.checked = pref("lyre-editor-softwrap", true);
+  if (!canOverlay) { plainBox.checked = true; plainBox.disabled = true; }
+
+  const cache = new Map();
+  let redrawQueued = false;
+  function syncLayout() {
+    const cs = getComputedStyle(ta);
+    const bw = parseFloat(cs.borderLeftWidth) + parseFloat(cs.borderRightWidth);
+    const bh = parseFloat(cs.borderTopWidth) + parseFloat(cs.borderBottomWidth);
+    // A scrollbar narrows the textarea's text area; give the mirror the same room.
+    mirror.style.right = (ta.offsetWidth - ta.clientWidth - bw) + "px";
+    mirror.style.bottom = (ta.offsetHeight - ta.clientHeight - bh) + "px";
+    mirror.scrollTop = ta.scrollTop; mirror.scrollLeft = ta.scrollLeft;
+  }
+  function redraw() {
+    redrawQueued = false;
+    mirror.innerHTML = highlightSongText(ta.value, cache);
+    syncLayout();
+    renderOutline();
+    refreshMarks();
+  }
+  function scheduleRedraw() {
+    if (redrawQueued) return;
+    redrawQueued = true;
+    requestAnimationFrame(redraw);
+  }
+  function applyMode() {
+    const overlay = wide.matches && canOverlay && !plainBox.checked;
+    box.classList.toggle("editor-overlay", overlay);
+    box.classList.toggle("no-softwrap", !softBox.checked);
+    if (overlay) scheduleRedraw();
+  }
+  // Every write to textarea.value (Load, New Song, Import...) redraws too.
+  const valueDesc = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value");
+  Object.defineProperty(ta, "value", {
+    get() { return valueDesc.get.call(ta); },
+    set(v) { valueDesc.set.call(ta, v); scheduleRedraw(); },
+  });
+  ta.addEventListener("input", scheduleRedraw);
+  ta.addEventListener("scroll", () => { mirror.scrollTop = ta.scrollTop; mirror.scrollLeft = ta.scrollLeft; });
+  if (window.ResizeObserver) new ResizeObserver(syncLayout).observe(ta);
+  window.addEventListener("resize", syncLayout);
+  wide.addEventListener("change", applyMode);
+  plainBox.addEventListener("change", () => { setPref("lyre-editor-plain", plainBox.checked); applyMode(); });
+  softBox.addEventListener("change", () => { setPref("lyre-editor-softwrap", softBox.checked); applyMode(); scheduleRedraw(); });
+
+  // ---- text edits (keep native undo where the browser allows it) ----
+  function replaceRange(start, end, text) {
+    ta.focus();
+    ta.setSelectionRange(start, end);
+    if (!document.execCommand || !document.execCommand("insertText", false, text)) {
+      ta.setRangeText(text, start, end, "end");
+      ta.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+  }
+  // Replace the whole text by changing only the span that differs.
+  function applyNewText(next) {
+    const old = ta.value;
+    if (next === old) return;
+    let a = 0;
+    while (a < old.length && a < next.length && old[a] === next[a]) a++;
+    let b = 0;
+    while (b < old.length - a && b < next.length - a && old[old.length - 1 - b] === next[next.length - 1 - b]) b++;
+    const pos = ta.selectionStart;
+    replaceRange(a, old.length - b, next.slice(a, next.length - b));
+    const keep = Math.min(pos, next.length);
+    ta.setSelectionRange(keep, keep);
+  }
+  const showError = (msg) => { errorEl.textContent = msg || ""; errorEl.classList.toggle("hidden", !msg); };
+  const lineAt = (text, pos) => text.slice(0, pos).split("\n").length - 1;
+
+  // ---- outline ----
+  let lastOutline = "";
+  function renderOutline() {
+    const items = songOutline(ta.value);
+    const sig = JSON.stringify(items.map(i => [i.name, i.start]));
+    if (sig === lastOutline) return;
+    lastOutline = sig;
+    outlineEl.replaceChildren();
+    for (const it of items) {
+      const b = document.createElement("button");
+      b.type = "button"; b.textContent = it.name; b.title = `Go to ${it.name}:`;
+      b.addEventListener("click", () => jumpTo(it.start));
+      outlineEl.appendChild(b);
+    }
+  }
+  // A wrapped textarea has no line positions, so measure the offset in a hidden
+  // copy of the text that has the same width, font and wrapping.
+  function jumpTo(offset) {
+    const cs = getComputedStyle(ta);
+    measure.style.width = (ta.clientWidth + parseFloat(cs.borderLeftWidth) + parseFloat(cs.borderRightWidth)) + "px";
+    measure.textContent = ta.value.slice(0, offset);
+    const marker = document.createElement("span");
+    marker.textContent = "​";
+    measure.appendChild(marker);
+    const top = marker.offsetTop;
+    ta.focus();
+    ta.setSelectionRange(offset, offset);
+    ta.scrollTop = Math.max(0, top - 6);
+  }
+
+  // ---- view strip ----
+  const strip = {
+    bpm: { key: "BPM", input: document.getElementById("vsBpm"), slider: document.getElementById("bpm") },
+    beatWidth: { key: "BeatWidth", input: document.getElementById("vsBeatWidth"), slider: document.getElementById("beatWidth") },
+    lyricSize: { key: "LyricSize", input: document.getElementById("vsLyricSize"), slider: document.getElementById("lyricSize") },
+    wrap: { key: "Wrap", input: document.getElementById("vsWrap") },
+  };
+  const wrapText = (n) => n ? String(n) : "off";
+  function syncViewStrip() {
+    for (const c of ["bpm", "beatWidth", "lyricSize"]) {
+      const s = strip[c];
+      if (document.activeElement !== s.input) s.input.value = s.slider.value;
+    }
+    if (document.activeElement !== strip.wrap.input) strip.wrap.input.value = wrapText(getWrapBars());
+    refreshMarks();
+  }
+  window.syncViewStrip = syncViewStrip;
+  // "↳ file" shows when the value in force is the one the header in the text holds.
+  function refreshMarks() {
+    for (const c in strip) {
+      const s = strip[c];
+      const ctl = s.input.closest(".vs-ctl");
+      const header = readSongHeader(ta.value, s.key);
+      const current = c === "wrap" ? getWrapBars() : Number(s.slider.value);
+      const headerVal = c === "wrap" ? parseWrapSetting(header) : (header !== null && /^\d+$/.test(header) ? Number(header) : null);
+      const same = headerVal !== null && headerVal === current;
+      ctl.querySelector(".vs-mark").classList.toggle("hidden", !same);
+      ctl.querySelector(".vs-write").disabled = same;
+    }
+  }
+  for (const c of ["bpm", "beatWidth", "lyricSize"]) {
+    const s = strip[c];
+    s.input.addEventListener("change", () => {
+      s.slider.value = s.input.value;
+      s.input.value = s.slider.value; // the slider clamps to its own range and step
+      s.slider.dispatchEvent(new Event("input", { bubbles: true }));
+      refreshMarks();
+    });
+    s.slider.addEventListener("input", syncViewStrip);
+  }
+  strip.wrap.input.addEventListener("change", () => {
+    const n = parseWrapSetting(strip.wrap.input.value.trim() || "off");
+    if (n === null) { strip.wrap.input.value = wrapText(getWrapBars()); return; }
+    setWrapUI(n);
+    document.getElementById("wrapSel").dispatchEvent(new Event("change"));
+  });
+  document.getElementById("wrapSel").addEventListener("change", syncViewStrip);
+  document.getElementById("wrapCustom").addEventListener("input", syncViewStrip);
+  for (const c in strip) {
+    const s = strip[c];
+    s.input.closest(".vs-ctl").querySelector(".vs-write").addEventListener("click", () => {
+      const value = c === "wrap" ? wrapText(getWrapBars()) : s.slider.value;
+      applyNewText(setSongHeader(ta.value, s.key, value));
+      if (c === "wrap") { try { localStorage.removeItem(wrapKey(songSel.value)); } catch (e) {} }
+      refreshMarks();
+    });
+  }
+
+  // ---- buttons ----
+  // The "-" line under the cursor with its indented continuation lines.
+  function notationBlockAt() {
+    const lines = ta.value.split("\n");
+    let i = lineAt(ta.value, ta.selectionStart);
+    while (i >= 0 && /^[ \t]+\S/.test(lines[i])) i--;
+    if (i < 0 || !/^-/.test(lines[i])) return null;
+    let j = i;
+    while (j + 1 < lines.length && /^[ \t]+\S/.test(lines[j + 1])) j++;
+    return { lines, from: i, to: j };
+  }
+  const offsetOfLine = (lines, idx) => lines.slice(0, idx).reduce((n, l) => n + l.length + 1, 0);
+  function withBlock(fn) {
+    showError("");
+    const blk = notationBlockAt();
+    if (!blk) { showError("Put the cursor on a notation line (one that starts with \"-\") first."); return; }
+    fn(blk);
+  }
+  document.getElementById("edCopyRhythm").addEventListener("click", () => withBlock((blk) => {
+    const beats = Number(readSongHeader(ta.value, "Beats")) || 4;
+    const r = copyRhythmLines(blk.lines.slice(blk.from, blk.to + 1), beats);
+    if (r.error) { showError(r.error); return; }
+    const at = offsetOfLine(blk.lines, blk.to) + blk.lines[blk.to].length;
+    replaceRange(at, at, "\n" + r.lines.join("\n"));
+  }));
+  document.getElementById("edWrapLines").addEventListener("click", () => withBlock((blk) => {
+    const r = wrapNotationLines(blk.lines.slice(blk.from, blk.to + 1), Number(document.getElementById("edWrapN").value));
+    if (r.error) { showError(r.error); return; }
+    const start = offsetOfLine(blk.lines, blk.from);
+    replaceRange(start, offsetOfLine(blk.lines, blk.to) + blk.lines[blk.to].length, r.lines.join("\n"));
+  }));
+  function sectionTransform(kind, amount) {
+    showError("");
+    const text = ta.value;
+    const idx = lineAt(text, ta.selectionStart);
+    const { from, to } = songSectionRange(text, idx);
+    const part = text.split("\n").slice(Math.max(from, 0), to).join("\n");
+    const preferSharp = /[A-G]#/.test(part) && !/[A-G]b/.test(part);
+    const r = transformSection(text, idx, kind, amount, preferSharp);
+    if (r.error) { showError(r.error); return; }
+    applyNewText(r.text);
+  }
+  document.getElementById("edTranspose").addEventListener("click", () => {
+    const n = Math.round(Number(document.getElementById("edSemis").value));
+    if (!n) { showError("Type how many semitones to move (negative = down)."); return; }
+    sectionTransform("transpose", n);
+  });
+  document.getElementById("edOctUp").addEventListener("click", () => sectionTransform("octave", 1));
+  document.getElementById("edOctDown").addEventListener("click", () => sectionTransform("octave", -1));
+  document.getElementById("edClean").addEventListener("click", () => sectionTransform("clean", 0));
+  const insertSel = document.getElementById("edInsert");
+  for (const k in SECTION_TEMPLATES) {
+    const o = document.createElement("option"); o.value = k; o.textContent = SECTION_TEMPLATES[k].label; insertSel.appendChild(o);
+  }
+  insertSel.addEventListener("change", () => {
+    const t = SECTION_TEMPLATES[insertSel.value];
+    insertSel.value = "";
+    if (!t) return;
+    showError("");
+    const text = ta.value;
+    const lines = text.split("\n");
+    // After the section the cursor is in (before the next heading), with a blank line between.
+    const { to } = songSectionRange(text, lineAt(text, ta.selectionStart));
+    let at = offsetOfLine(lines, Math.min(to, lines.length));
+    if (to >= lines.length) at = text.length;
+    const before = text.slice(0, at).replace(/\n*$/, "");
+    const insertion = (before ? "\n\n" : "") + t.text + (to >= lines.length ? "" : "\n\n");
+    const pos = before.length;
+    replaceRange(pos, at, insertion);
+    jumpTo(pos + (before ? 2 : 0));
+  });
+
+  applyMode();
+  redraw();
+  syncViewStrip();
+}
+
 async function init() {
   const songSel = document.getElementById("song");
   for (const key in SONGS) {
@@ -2356,7 +2647,8 @@ async function init() {
   const wrapSel = document.getElementById("wrapSel"), wrapCustom = document.getElementById("wrapCustom");
   const onWrapChange = () => {
     wrapCustom.classList.toggle("hidden", wrapSel.value !== "custom");
-    try { localStorage.setItem("lyre-wrap-bars", String(getWrapBars())); } catch (err) {}
+    try { localStorage.setItem(wrapKey(songSel.value), getWrapBars() || "off"); } catch (err) {}
+    if (window.syncViewStrip) syncViewStrip();
     const shownSong = applyTranspose(SONGS[songSel.value]);
     renderLeadsheet(shownSong);
     renderNotationBlocksFor(shownSong);
@@ -3077,6 +3369,7 @@ async function init() {
   loadSavedSongs(songSel).then(() => render());
 }
 init();
+initSongEditor();
 </script>
 </body>
 </html>

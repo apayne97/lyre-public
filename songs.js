@@ -10,6 +10,8 @@
 //   BPM: <default tempo for this song, optional>
 //   BeatWidth: <default pixels-per-beat for this song, optional>
 //   LyricSize: <default lyric caption font size in px, optional>
+//   Wrap: <bars per line in the drawn chart and notation: a whole number from
+//          1 up, or "off" / 0 for no wrapping; optional>
 //   (blank line)
 //   Verse:
 //   Em7 | A7 | Em7 | A7
@@ -532,7 +534,7 @@ function sameEntryPitches(a, b) {
 // tradeoff is that nothing (dash-chain OR legato group) can sustain a note
 // across a "|" — each bar is independent by construction; every "(...)"
 // legato group must open and close within one bar.
-function parseMelodyVoiceLine(line, beatsPerMeasure) {
+function parseMelodyVoiceLine(line, beatsPerMeasure, opts) {
   const bars = line.trim().split("|").map(s => s.trim()).filter(Boolean);
   if (bars.length === 0) return { error: "Notation voice has no notes." };
 
@@ -601,6 +603,9 @@ function parseMelodyVoiceLine(line, beatsPerMeasure) {
         resUnits = linkRes;
 
         const entry = { pos: barBase + linkPos, resUnits: linkRes, chainEnd: i === parts.length - 1, legato: chunkLegato };
+        // Only for the editor's Copy rhythm (ADR 0024): where a "(" opens/closes.
+        entry.groupStart = legatoStart && i === 0;
+        entry.groupEnd = legatoEnd && i === parts.length - 1;
         if (entry.chainEnd && chunk.endsWith("-")) entry.toBarEnd = true; // trailing "-": held to the end of the bar
         if (parsed.kind === "rest") {
           entry.rest = true;
@@ -655,9 +660,13 @@ function parseMelodyVoiceLine(line, beatsPerMeasure) {
     // when a dash-chain happens to end on the chunk that closes a "(...)"
     // legato group.
     const legato = flat[j].legato;
-    if (e.rest) events.push({ pos: e.pos, dur, legato });
-    else if (e.chordSymbol) events.push({ pos: e.pos, dur, chordSymbol: { root: e.chordSymbol.root, chord: e.chordSymbol.chord }, legato });
-    else events.push({ pos: e.pos, dur, pitches: e.pitches, legato });
+    const ev = e.rest ? { pos: e.pos, dur, legato }
+      : e.chordSymbol ? { pos: e.pos, dur, chordSymbol: { root: e.chordSymbol.root, chord: e.chordSymbol.chord }, legato }
+      : { pos: e.pos, dur, pitches: e.pitches, legato };
+    // opts.markWritten (Copy rhythm): flag events that were written in the
+    // text, as opposed to the rests added to fill gaps, which have no flag.
+    if (opts && opts.markWritten) ev.written = { groupStart: e.groupStart, groupEnd: flat[j].groupEnd };
+    events.push(ev);
     i = j + 1;
   }
   if (events.length === 0) return { error: "Notation voice has no notes." };
@@ -1815,7 +1824,7 @@ function parseSongText(text) {
   const chartText = blankIdx === -1 ? trimmed : trimmed.slice(blankIdx).trim();
 
   let title = "Untitled", artist = "", beatsPerMeasure = 4, bpm = null, beatWidth = null, structure = null;
-  let originalKey = null, transposedKey = null, lyricSize = null;
+  let originalKey = null, transposedKey = null, lyricSize = null, wrap = null; // wrap: null = no header, 0 = off, n = bars per line
   let scales = [];
   const scaleWarnings = [];
   let notesLines = null;
@@ -1852,6 +1861,7 @@ function parseSongText(text) {
     // every scale root with the chords.
     const mScales = /^Scales:\s*(.+)$/i.exec(line.trim());
     const mLyricSize = /^LyricSize:\s*(\d+)$/i.exec(line.trim());
+    const mWrap = /^Wrap:\s*(.*)$/i.exec(line.trim());
     if (mTitle) title = mTitle[1].trim();
     else if (mArtist) artist = mArtist[1].trim();
     else if (mBeats) beatsPerMeasure = Number(mBeats[1]);
@@ -1870,6 +1880,14 @@ function parseSongText(text) {
       }
     }
     else if (mLyricSize) lyricSize = Number(mLyricSize[1]);
+    else if (mWrap) {
+      // ADR 0024: bars per line, "off" (or 0) for none. Anything else is ignored with a warning.
+      const v = mWrap[1].trim();
+      if (v === "") { /* a blank Wrap: line (the New Song template) means none */ }
+      else if (/^off$/i.test(v)) wrap = 0;
+      else if (/^\d+$/.test(v)) wrap = Number(v);
+      else scaleWarnings.push(`Wrap: couldn't read "${v}" (expected a whole number of bars like "4", or "off"), so it is ignored.`);
+    }
   }
 
   const result = parseSongSections(chartText, beatsPerMeasure);
@@ -1916,7 +1934,7 @@ function parseSongText(text) {
     originalKey = first ? first.root : "C";
   }
 
-  return { title, artist, notes: notesLines ? notesLines.join("\n") : "", beatsPerMeasure, bpm, beatWidth, structure, originalKey, transposedKey, scales, lyricSize, sections: result.sections, notationBlocks: result.notationBlocks, lyricsBlocks: result.lyricsBlocks, measures, warnings: [...scaleWarnings, ...sectionAbbreviationWarnings(result.sections), ...result.warnings] };
+  return { title, artist, notes: notesLines ? notesLines.join("\n") : "", beatsPerMeasure, bpm, beatWidth, structure, originalKey, transposedKey, scales, lyricSize, wrap, sections: result.sections, notationBlocks: result.notationBlocks, lyricsBlocks: result.lyricsBlocks, measures, warnings: [...scaleWarnings, ...sectionAbbreviationWarnings(result.sections), ...result.warnings] };
 }
 
 // A canonical single spelling per pitch class — flat-leaning by default
@@ -2117,4 +2135,373 @@ function fitLeadsheetGutter(desired, containerWidth) {
 function fitMeasureWidth(desired, availableWidth) {
   if (!(availableWidth > 0)) return desired;
   return Math.min(desired, availableWidth);
+}
+
+// ============================================================================
+// Song editor helpers (ADR 0024). Pure text functions — the page wires them to
+// the textarea (progressions.html); they live here so tests can reach them.
+// ============================================================================
+
+// Every header the parser reads (the one list to extend when a header is added,
+// e.g. DefaultView in ADR 0025). Used to tell "BPM:" from a section heading.
+const SONG_HEADER_KEYS = ["Title", "Artist", "Beats", "BPM", "BeatWidth", "LyricSize", "Wrap", "Original Key", "Transposed Key", "Scales", "Structure", "Notes"];
+const SONG_HEADER_RE = new RegExp("^(" + SONG_HEADER_KEYS.map(k => k.replace(/ /g, "\\s+")).join("|") + "):", "i");
+
+// The leading header block, like parseSongText reads it: the lines before the
+// first blank line — but only when it really holds a header line. Returns
+// [start, end) line indexes; start === end means "no header block".
+function songHeaderRange(lines) {
+  let start = 0;
+  while (start < lines.length && lines[start].trim() === "") start++;
+  let end = start;
+  while (end < lines.length && lines[end].trim() !== "") end++;
+  if (end >= lines.length) return { start, end: start }; // no blank line: parseSongText reads no header
+  for (let i = start; i < end; i++) if (SONG_HEADER_RE.test(lines[i])) return { start, end };
+  return { start, end: start };
+}
+
+// A header's current value in the text ("BPM: 100" -> "100"), or null.
+function readSongHeader(text, key) {
+  const lines = text.split("\n");
+  const { start, end } = songHeaderRange(lines);
+  const re = new RegExp("^" + key.replace(/ /g, "\\s+") + ":\\s*(.*)$", "i");
+  for (let i = start; i < end; i++) {
+    const m = re.exec(lines[i]);
+    if (m) return m[1].trim();
+  }
+  return null;
+}
+
+// Writes `Key: value` into the text: replaces an existing header line, else
+// inserts it right after the last line of the header block (a multi-line
+// Notes: and its indented lines count as part of it). With no header block it
+// goes at the top, after Title: when that is the first line.
+function setSongHeader(text, key, value) {
+  const lines = text.split("\n");
+  const { start, end } = songHeaderRange(lines);
+  const newLine = `${key}: ${value}`;
+  const re = new RegExp("^" + key.replace(/ /g, "\\s+") + ":", "i");
+  for (let i = start; i < end; i++) {
+    if (re.test(lines[i])) { lines[i] = newLine; return lines.join("\n"); }
+  }
+  if (end > start) { lines.splice(end, 0, newLine); return lines.join("\n"); }
+  const at = start < lines.length && /^Title:/i.test(lines[start]) ? start + 1 : start;
+  lines.splice(at, 0, newLine);
+  // The header block ends at a blank line, so make one if the chart follows directly.
+  if (at + 1 < lines.length && lines[at + 1].trim() !== "") lines.splice(at + 1, 0, "");
+  return lines.join("\n");
+}
+
+// Which wrap value a song opens with — first match wins (ADR 0024): this
+// device's saved value for the song, the song's Wrap: header, the old global
+// saved value (read only), else off. Each is null when absent; 0 means off.
+function resolveWrap(deviceSaved, headerWrap, legacyGlobal) {
+  for (const v of [deviceSaved, headerWrap, legacyGlobal]) if (v !== null && v !== undefined) return v;
+  return 0;
+}
+
+// "off"/"0" -> 0, "4" -> 4, anything else -> null (used for the saved keys).
+function parseWrapSetting(value) {
+  if (value === null || value === undefined) return null;
+  const v = String(value).trim();
+  if (/^off$/i.test(v)) return 0;
+  return /^\d+$/.test(v) ? Number(v) : null;
+}
+
+// ---- Outline: every "Name:" section line ----
+// Returns [{ name, line, start }] (line index, character offset of the line).
+function songOutline(text) {
+  const lines = text.split("\n");
+  const { start: hs, end: he } = songHeaderRange(lines);
+  const out = [];
+  let offset = 0;
+  lines.forEach((raw, i) => {
+    const t = raw.trim();
+    const inHeader = i >= hs && i < he;
+    const m = !inHeader && !/^\s/.test(raw) && !t.includes("|") && !t.startsWith(">") && !t.startsWith("-") && /^(.+):$/.exec(t);
+    if (m && !SONG_HEADER_RE.test(t)) out.push({ name: m[1].trim(), line: i, start: offset });
+    offset += raw.length + 1;
+  });
+  return out;
+}
+
+// ---- Highlighting (the mirror behind the textarea) ----
+function escapeHtml(s) {
+  return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+
+// One line -> HTML whose text is exactly the line (spans add no characters, so
+// the mirror lines up with the textarea). Bars alternate faint shading; a
+// lyric line (">") shades by its own bar split.
+function highlightSongLine(line, inHeader) {
+  if (inHeader) {
+    const m = /^([A-Za-z ]+:)(.*)$/.exec(line);
+    if (m && SONG_HEADER_RE.test(line)) return `<span class="hl-hkey">${escapeHtml(m[1])}</span>${escapeHtml(m[2])}`;
+    return escapeHtml(line);
+  }
+  const t = line.trim();
+  if (t !== "" && !/^\s/.test(line) && !t.includes("|") && !t.startsWith(">") && !t.startsWith("-") && /^.+:$/.test(t)) {
+    return `<span class="hl-sect">${escapeHtml(line)}</span>`;
+  }
+  const dash = /^\s*-/.test(line) || /^\s+\|/.test(line); // notation line or its continuation
+  let rest = line, prefix = "";
+  const tag = /^(\s*-\s*\[[^\]]*\])/.exec(line);
+  if (tag) { prefix = `<span class="hl-tag">${escapeHtml(tag[1])}</span>`; rest = line.slice(tag[1].length); }
+  else if (/^\s*>/.test(line)) { const g = /^\s*>/.exec(line)[0]; prefix = escapeHtml(g); rest = line.slice(g.length); }
+  else if (/^\s*-/.test(line)) { const g = /^\s*-/.exec(line)[0]; prefix = escapeHtml(g); rest = line.slice(g.length); }
+  if (!rest.includes("|")) return prefix + (dash ? highlightDurations(rest) : escapeHtml(rest));
+  const parts = rest.split(/(:\|:|\|:|:\|(?:x\d+)?|\|\||\|)/);
+  let html = prefix, barNo = 0;
+  parts.forEach((p, i) => {
+    if (i % 2 === 1) { html += `<span class="hl-bar">${escapeHtml(p)}</span>`; return; }
+    if (p === "") return;
+    const body = dash ? highlightDurations(p) : escapeHtml(p);
+    if (p.trim() === "") { html += body; return; } // whitespace between bars isn't a bar
+    // data-n: the bar's number on this line (restarts every line; the CSS draws it above the bar). Lyric lines get none.
+    const num = /^\s*>/.test(line) ? "" : ` data-n="${barNo + 1}"`;
+    html += `<span class="hl-b${barNo % 2}"${num}>${body}</span>`;
+    barNo++;
+  });
+  return html;
+}
+function highlightDurations(s) {
+  return escapeHtml(s).replace(/:(?:1|2|4|8|16)\.?(?![0-9A-Za-z])/g, m => `<span class="hl-dur">${m}</span>`);
+}
+
+// The whole text -> mirror HTML. `cache` (a Map, optional) remembers per-line
+// results so a long song only re-highlights the lines that changed.
+function highlightSongText(text, cache) {
+  const lines = text.split("\n");
+  const { start, end } = songHeaderRange(lines);
+  const useCache = cache && lines.length > 300;
+  const html = lines.map((line, i) => {
+    const inHeader = i >= start && i < end;
+    if (!useCache) return highlightSongLine(line, inHeader);
+    const key = (inHeader ? "h" : "b") + line;
+    let h = cache.get(key);
+    if (h === undefined) { h = highlightSongLine(line, inHeader); cache.set(key, h); if (cache.size > 5000) cache.clear(); }
+    return h;
+  }).join("\n");
+  // A final empty line needs a character to take up height in a <pre>.
+  return text.endsWith("\n") ? html + " " : html;
+}
+
+// ---- Copy rhythm ----
+const NOTE_LENGTH_TOKEN = { 1: "16", 2: "8", 3: "8.", 4: "4", 6: "4.", 8: "2", 12: "2.", 16: "1", 24: "1." };
+
+// A "-[Notes]" line (plus its indented continuation lines) -> the matching
+// "-[Rhythm]" line(s): one @pin per written token, ":N" where the length
+// differs from the one in force, "( )" kept around legato groups. Returns
+// { lines } or { error }. The ":N" lengths are ADR 0027's [Rhythm] syntax,
+// which the parser doesn't read yet, so they're written only with
+// opts.lengths (the page turns it on once 0027 is built); pins only until then.
+function copyRhythmLines(lines, beatsPerMeasure, opts) {
+  const withLengths = !!(opts && opts.lengths);
+  const head = /^-\s*(?:\[([A-Za-z]+)\])?\s*(.*)$/.exec(lines[0].trim());
+  if (!head) return { error: "Put the cursor on a -[Notes] line." };
+  if (head[1] && head[1].toLowerCase() !== "notes") return { error: `Copy rhythm works on a -[Notes] line, not -[${head[1]}].` };
+  const segments = [head[2], ...lines.slice(1).map(l => l.trim())];
+  const joined = segments.join(" ");
+  if (/\|:|:\||\|\|/.test(joined)) return { error: "Copy rhythm doesn't handle repeat signs yet; copy it from a line without them." };
+  const parsed = parseMelodyVoiceLine(joined, beatsPerMeasure, { markWritten: true });
+  if (parsed.error) return { error: parsed.error };
+  const barLen = beatsPerMeasure * 4;
+  const bars = [];
+  let cur = null; // the length in force, in 16ths
+  for (const ev of parsed.events) {
+    if (!ev.written) continue; // a rest added only to fill a gap
+    const b = Math.floor(ev.pos / barLen);
+    while (bars.length <= b) bars.push([]);
+    const inBar = ev.pos % barLen;
+    const pin = "@" + (Math.floor(inBar / 4) + 1) + (inBar % 4 === 0 ? "" : "." + (inBar % 4 + 1));
+    let len = "";
+    if (withLengths && ev.dur !== cur && NOTE_LENGTH_TOKEN[ev.dur]) { len = ":" + NOTE_LENGTH_TOKEN[ev.dur]; cur = ev.dur; }
+    bars[b].push((ev.written.groupStart ? "(" : "") + len + pin + (ev.written.groupEnd ? ")" : ""));
+  }
+  const barText = bars.filter(b => b.length).map(b => b.join(" "));
+  // Mirror the source's line breaks when each continuation starts a new bar.
+  const counts = segments.map(s => s.split("|").map(x => x.trim()).filter(Boolean).length);
+  const mirrors = lines.length > 1 && lines.slice(1).every(l => /^\s*\|/.test(l)) && counts.reduce((a, b) => a + b, 0) === barText.length;
+  if (!mirrors) return { lines: ["-[Rhythm] " + barText.join(" | ")] };
+  const out = [];
+  let k = 0;
+  counts.forEach((n, i) => {
+    const chunk = barText.slice(k, k + n).join(" | ");
+    k += n;
+    out.push(i === 0 ? "-[Rhythm] " + chunk : "  | " + chunk);
+  });
+  return { lines: out };
+}
+
+// ---- Wrap a long "-" line at N bars, in the indented-continuation form (ADR 0010) ----
+function wrapNotationLines(lines, barsPerLine) {
+  const n = Math.floor(barsPerLine);
+  if (!(n >= 1)) return { error: "Bars per line must be 1 or more." };
+  const first = lines[0].trim();
+  const prefix = /^-\s*(?:\[[^\]]*\])?\s*/.exec(first);
+  if (!prefix) return { error: "Put the cursor on a notation (-) line." };
+  const joined = [first.slice(prefix[0].length), ...lines.slice(1).map(l => l.trim())].join(" ");
+  // Split at single "|" only (not "||", "|:" or ":|").
+  const bars = [];
+  let from = 0;
+  for (let i = 0; i < joined.length; i++) {
+    if (joined[i] !== "|") continue;
+    const before = joined[i - 1], after = joined[i + 1];
+    if (before === "|" || before === ":" || after === "|" || after === ":") continue;
+    bars.push(joined.slice(from, i)); from = i + 1;
+  }
+  bars.push(joined.slice(from));
+  const clean = bars.map(b => b.trim()).filter(Boolean);
+  if (clean.length === 0) return { error: "That line has no bars to wrap." };
+  const out = [];
+  for (let i = 0; i < clean.length; i += n) {
+    const chunk = clean.slice(i, i + n).join(" | ");
+    out.push(i === 0 ? prefix[0].replace(/\s*$/, " ") + chunk : "  | " + chunk);
+  }
+  return { lines: out };
+}
+
+// ---- Section templates for the editor's "Insert section" button ----
+const SECTION_TEMPLATES = {
+  chords: { label: "Chord section", text: "Verse:\nC | F | G | C" },
+  notation: { label: "Notation block", text: "Melody:\n-[Chords] C | F | G | C\n-[Notes] C4 E4 G4 C5 | A4 C5 F5 A4 | G4 B4 D5 G4 | E4 G4 C5 E4" },
+  lyrics: { label: "Chords with lyrics", text: "Chorus:\nC | F | G | C\n> | la | la | la | la" },
+};
+
+// ---- Section transforms: transpose, change octave, clean (ADR 0024 buttons) ----
+// The section containing line `lineIdx`: from its "Name:" heading to the line
+// before the next heading. Returns { from, to } line indexes (to exclusive).
+function songSectionRange(text, lineIdx) {
+  const lines = text.split("\n");
+  let from = -1, to = lines.length; // from = -1: text before the first heading
+  for (const h of songOutline(text).map(o => o.line)) { if (h <= lineIdx) from = h; else { to = h; break; } }
+  return { from, to };
+}
+
+const NOTE_BASE_PC = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+
+// Rewrites every pitch of one notation line (kept as text, so pins, lengths,
+// groups and ties are untouched). `lines` is the head line plus its indented
+// continuations. Options:
+//   shift(p) -> {letter, acc, octave}   change each resolved pitch (optional)
+//   chord(rootName) -> rootName         change each single-chord-symbol [Dm7] (optional)
+//   clean: true                          drop octave digits and ":N" lengths that the
+//                                        parser would infer anyway
+// An octave digit is written only where the previous note doesn't already give it.
+function rewriteNotationBody(body, state, opts) {
+  let error = null;
+  const out = body.replace(/[^\s|]+/g, (chunk) => {
+    const pieces = chunk.split(/(-(?![^\[\]]*\]))/);
+    return pieces.map((piece, pi) => {
+      if (pi % 2 === 1 || error) return piece;
+      const m = /^(\(?)(\[[^\]]*\]|[^:@\[\]()]+)(:[^@)]*)?(@[\d.]+)?(\)?)$/.exec(piece);
+      if (!m) return piece;
+      let [, open, core, len, pin, close] = m;
+      // note length
+      if (len !== undefined && opts.clean) {
+        if (state.len === len) len = "";
+        else state.len = len;
+      } else if (len !== undefined) state.len = len;
+      let item = core;
+      const br = /^\[(.*)\]$/.exec(core);
+      const inner = br ? br[1].split(",").map(x => x.trim()) : [core];
+      if (/^r$/i.test(core)) return open + core + (len || "") + (pin || "") + close;
+      if (br && inner.length === 1) { // a chord symbol
+        state.octave = null; state.bracket = null; state.outOctave = null; state.outBracket = null;
+        if (opts.chord) {
+          const cm = /^([A-G][#b]?)(.*)$/.exec(inner[0]);
+          if (cm) item = "[" + opts.chord(cm[1]) + cm[2].replace(/\/([A-G][#b]?)/, (_, b) => "/" + opts.chord(b)) + "]";
+        }
+        return open + item + (len || "") + (pin || "") + close;
+      }
+      const pitches = [];
+      for (const it of inner) {
+        const pm = /^([A-G])([#b]?)(\d)?$/.exec(it);
+        if (!pm) return piece; // not something we understand: leave it alone
+        pitches.push({ letter: pm[1], acc: pm[2], octave: pm[3] === undefined ? null : Number(pm[3]) });
+      }
+      const multi = br !== null;
+      const sameShape = multi && state.bracket && state.bracket.length === pitches.length;
+      const resolved = pitches.map((p, i) => {
+        if (p.octave !== null) return p;
+        const inh = multi ? (sameShape ? state.bracket[i] : null) : state.octave;
+        return { ...p, octave: inh };
+      });
+      if (resolved.some(p => p.octave === null)) return piece; // no octave to build on
+      // state.octave/bracket follow the ORIGINAL text (to resolve bare notes);
+      // state.outOctave/outBracket follow what we write (to know when a digit is needed).
+      const outSame = multi && state.outBracket && state.outBracket.length === pitches.length;
+      const written = [];
+      const newOcts = [];
+      resolved.forEach((p, i) => {
+        const np = opts.shift ? opts.shift(p) : p;
+        if (!np) { error = "That would move a note out of range (octaves 0 to 9)."; return; }
+        const outInh = multi ? (outSame ? state.outBracket[i] : null) : state.outOctave;
+        const need = np.octave !== outInh || (!opts.clean && pitches[i].octave !== null && !opts.shift);
+        newOcts.push(np.octave);
+        written.push(np.letter + np.acc + (need ? np.octave : ""));
+      });
+      if (multi) { state.bracket = resolved.map(p => p.octave); state.outBracket = newOcts; }
+      else { state.octave = resolved[0].octave; state.outOctave = newOcts[0]; }
+      return open + (multi ? "[" + written.join(",") + "]" : written[0]) + (len || "") + (pin || "") + close;
+    }).join("");
+  });
+  return error ? { error } : { text: out };
+}
+
+// Applies a transform to every line of a section's text. kind: "transpose"
+// (semitones, preferSharp), "octave" (octaves), "clean". Returns { text } or { error }.
+function transformSection(text, lineIdx, kind, amount, preferSharp) {
+  const lines = text.split("\n");
+  const { from, to } = songSectionRange(text, lineIdx);
+  const semis = kind === "transpose" ? amount : 0;
+  const spell = preferSharp ? TRANSPOSE_SPELLING_SHARP : TRANSPOSE_SPELLING;
+  const chordFn = semis ? (r) => transposeRootName(r, semis, preferSharp) : null;
+  const shiftPitch = kind === "transpose"
+    ? (p) => {
+        const abs = p.octave * 12 + NOTE_BASE_PC[p.letter] + (p.acc === "#" ? 1 : p.acc === "b" ? -1 : 0) + semis;
+        const oct = Math.floor(abs / 12);
+        if (oct < 0 || oct > 9) return null;
+        const name = spell[((abs % 12) + 12) % 12];
+        return { letter: name[0], acc: name.slice(1), octave: oct };
+      }
+    : kind === "octave"
+      ? (p) => (p.octave + amount < 0 || p.octave + amount > 9) ? null : { ...p, octave: p.octave + amount }
+      : null;
+  let state = null, mode = null; // mode of the current "-" line: "notes" | "chords" | "rhythm" | null
+  for (let i = from + 1; i < to; i++) {
+    const raw = lines[i];
+    const t = raw.trim();
+    if (t === "" || t.startsWith(">")) { state = null; mode = null; continue; }
+    const head = /^(-\s*(?:\[([A-Za-z]+)\])?\s*)(.*)$/.exec(raw);
+    if (head) {
+      const tag = (head[2] || "notes").toLowerCase();
+      state = { len: null, octave: null, bracket: null, outOctave: null, outBracket: null };
+      mode = tag === "notes" ? "notes" : tag === "rhythm" ? "rhythm" : tag === "chords" ? "chords" : tag === "key" ? "key" : null;
+      if (mode === "key") {
+        if (kind === "transpose") lines[i] = head[1] + head[3].replace(/^([A-G][#b]?)/, r => transposeRootName(r, semis, preferSharp));
+        mode = null;
+        continue;
+      }
+      var prefix = head[1], body = head[3];
+    } else if (/^\s/.test(raw) && mode) {
+      prefix = raw.slice(0, raw.length - raw.trimStart().length); body = raw.slice(prefix.length);
+    } else if (!/^\s/.test(raw) && !t.includes(":") || /^[^:|]*\|/.test(t) || (/\|/.test(t))) {
+      // a chart row: chords only
+      state = null; mode = "chart";
+      if (kind === "transpose") lines[i] = raw.replace(/[^\s|]+/g, tok => { const cm = /^([A-G][#b]?)(.*)$/.exec(tok); return cm ? chordFn(cm[1]) + cm[2].replace(/\/([A-G][#b]?)/, (_, b) => "/" + chordFn(b)) : tok; });
+      continue;
+    } else { state = null; mode = null; continue; }
+    if (mode === "notes") {
+      const r = rewriteNotationBody(body, state, { shift: shiftPitch, chord: chordFn, clean: kind === "clean" });
+      if (r.error) return { error: r.error };
+      lines[i] = prefix + r.text;
+    } else if (mode === "chords" && kind === "transpose") {
+      lines[i] = prefix + body.replace(/[^\s|]+/g, tok => { const cm = /^([A-G][#b]?)(.*)$/.exec(tok); return cm ? chordFn(cm[1]) + cm[2].replace(/\/([A-G][#b]?)/, (_, b) => "/" + chordFn(b)) : tok; });
+    } else if (mode === "rhythm" && kind === "clean") {
+      const r = rewriteNotationBody(body, state, { clean: true });
+      lines[i] = prefix + r.text;
+    }
+  }
+  return { text: lines.join("\n") };
 }
