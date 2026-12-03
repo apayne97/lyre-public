@@ -396,6 +396,28 @@ function legacyRepeatMessage(where, line) {
   return `${where}: "[${m[1]}x]" is no longer a repeat: write "|: ... :|x${m[1]}" around the bars to repeat ("${line.trim()}" becomes "${sign}").`;
 }
 
+// ADR 0031: every bar line and repeat sign ("|", "||", "|:", ":|", ":|xN", ":|:")
+// needs whitespace on each side (or the line's start/end). A glued one is
+// reported with the spacing to write, and the line is read as if it had been
+// spaced so the glue doesn't also cascade into a second, vaguer error. Returns
+// { text, glued: [{ token, fix }] }. "|:" before a digit is a bar line and a
+// note length ("|:8@1" -> "| :8@1", ADR 0027), not a repeat-open.
+const BAR_SIGN_RE = /^(?:\|\|?|\|:|:\||:\|x\d+|:\|:)$/;
+function spaceBarLines(text) {
+  if (!text.includes("|")) return { text, glued: [] };
+  const glued = [];
+  const fixed = text.split(/(\s+)/).map(tok => {
+    if (!tok.includes("|") || BAR_SIGN_RE.test(tok)) return tok;
+    const fix = tok.replace(/\|:(?=\d)/g, "| :")
+      .replace(/:\|:|:\|x\d+|:\||\|\|:?|\|:?/g, m => ` ${m} `)
+      .trim().replace(/\s+/g, " ");
+    glued.push({ token: tok, fix });
+    return fix;
+  }).join("");
+  return { text: fixed, glued };
+}
+const gluedBarMessage = (where, g) => `${where}: "${g.token}" has a bar line stuck to it: write "${g.fix}" (a bar line or repeat sign needs a space on each side).`;
+
 // An inline "(V1)"/"(V2)" right after a ">" — e.g. "> (V1) first verse" —
 // ties that one lyric line to one specific occurrence of a repeated
 // section (see updateSectionSelection/applyLyricVariant in
@@ -1114,10 +1136,11 @@ function extractRepeatMarks(text) {
   // parseMelodyVoiceLine uses (.split("|").filter(Boolean)), so boundary
   // indexes agree with the parsed bars. Walk plain "|" too, to count bars.
   // (":|:" must come before "|:" and ":|" in the alternation.)
-  // A sign needs a space where it meets other text: "|:" must be followed by
-// whitespace or the end of the line, ":|" / ":|xN" / ":|:" must be both
-// preceded and followed by it. So "|:8@1" is a bar line and then a ":8@1"
-// length (ADR 0027), not a repeat-open glued to "8@1".
+  // A sign needs a space where it meets other text (ADR 0031): "|:" must be
+  // followed by whitespace or the end of the line, ":|" / ":|xN" / ":|:" must be
+  // both preceded and followed by it. So "|:8@1" is a bar line and then a ":8@1"
+  // length (ADR 0027), not a repeat-open glued to "8@1". spaceBarLines reports
+  // glued signs as errors before this runs; this keeps the reading safe.
   const re = /(?<![^\s])(?::\|:|:\|(?:x(\d+))?)(?![^\s])|\|:(?![^\s])|\|/gi;
   let m;
   while ((m = re.exec(text))) {
@@ -1348,6 +1371,14 @@ function parseSectionLines(lines, meterOrBeats, opts = {}) {
       // The old "[Nx]" row suffix (ADR 0017): report it, read the line without it.
       if (opts.legacy) opts.legacy.push(legacyRepeatMessage(opts.where || "Chart", opts.origLine || line));
       workingLine = workingLine.slice(0, repeatMatch.index).trim();
+    }
+    if (!opts.origLine) {
+      // (-[Chords]-fed lines are spaced where the block's lines are read.)
+      const sp = spaceBarLines(workingLine);
+      if (sp.glued.length) {
+        if (opts.legacy) for (const g of sp.glued) opts.legacy.push(gluedBarMessage(opts.where || "Chart", g));
+        workingLine = sp.text;
+      }
     }
     if (!opts.skipEmptyBarCheck && countEmptyBars(workingLine) > 0) warnings.push(emptyBarWarning(workingLine));
 
@@ -1608,6 +1639,11 @@ function parseSongSectionsInner(text, headerMeter, legacy) {
         // ADR 0025: an optional "(rehearsal)" / "(live)" right after the marker.
         const v = splitViewTag(t.text);
         t.text = v.text.trim();
+        const sp = spaceBarLines(t.text);
+        if (sp.glued.length) {
+          for (const g of sp.glued) legacy.push(gluedBarMessage(`Notation block "${s.name}"`, g));
+          t.text = sp.text;
+        }
         // Repeat signs become plain "|" here so the shape tests below see an ordinary line.
         const { text, marks } = extractRepeatMarks(t.text);
         return { ...t, text, marks, orig: t.text, view: v.view };

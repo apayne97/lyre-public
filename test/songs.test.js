@@ -1383,3 +1383,22 @@ test("|:8@1 is a bar line and a length, not a repeat sign; signs need a space af
   assert.ok(!s.error);
   assert.equal(s.notationBlocks[0].repeats.length, 1);
 });
+
+test("ADR 0031: a bar line or repeat sign glued to text is an error that gives the spacing", () => {
+  const e = chartOf("Verse:\nC|G | Am\n\nChorus:\n|:C | G:|x2\nC||G").error;
+  assert.match(e, /Section "Verse": "C\|G" has a bar line stuck to it: write "C \| G"/);
+  assert.match(e, /Section "Chorus": "\|:C" has a bar line stuck to it: write "\|: C"/);
+  assert.match(e, /Section "Chorus": "G:\|x2" has a bar line stuck to it: write "G :\|x2"/);
+  assert.match(e, /Section "Chorus": "C\|\|G" has a bar line stuck to it: write "C \|\| G"/);
+});
+
+test("ADR 0031: glued bar lines are caught in -[Chords], -[Notes] and -[Rhythm] lines, once each", () => {
+  for (const line of ["-[Chords] C|G", "-[Notes] C4@1|D4@1", "-[Rhythm] @1|@2"]) {
+    const e = blockOf(`${line}\n-[Notes] C4 D4`).error;
+    assert.equal((e.match(/has a bar line stuck to it/g) || []).length, 1, line + "\n" + e);
+  }
+});
+
+test("ADR 0031: spaced bar lines and signs, and a line start or end, are fine", () => {
+  assert.ok(!chartOf("V:\n|: C | G :|x2 | Am |\nC || G").error);
+});
