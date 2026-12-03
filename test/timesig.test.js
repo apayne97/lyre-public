@@ -182,7 +182,7 @@ test("a (7/8) bar's pins use eighth beats while its neighbours use quarters", ()
 });
 
 test("copy rhythm writes pins in the block's own beats", () => {
-  const r = copyRhythmLines(["-[Notes] C4@1 D4@5 E4@7.2"], parseTimeSpec("7/8").meter);
+  const r = copyRhythmLines(["-[Notes] C4@1 D4@5 E4@7.2"], parseTimeSpec("7/8").meter, { lengths: false });
   assert.equal(r.lines[0], "-[Rhythm] @1 @5 @7.2");
 });
 

@@ -1312,3 +1312,63 @@ test("ADR 0022: a pass line (cut chord line) is compared with its own row, and t
   assert.match(slotChart(["> | a"]).warnings.join("\n"), /1 bar segment but its chord row has 2 bars; bar 2 has no words/);
   assert.deepEqual(plain(slotChart(["> | a | b || | c | d"]).warnings), []);
 });
+
+// ---- ADR 0027: [Rhythm] pins carry a sticky :N note length ----
+const voiceOf = body => blockOf(body).notationBlocks[0].voices[0].map(e => JSON.stringify(e));
+const sameAs = (rhythmBody, notesBody) => assert.deepEqual(voiceOf(rhythmBody), voiceOf(notesBody));
+
+test("[Rhythm] lengths splice onto the pitches like a fused notes line", () => {
+  sameAs("-[Rhythm] :8@1 @1.3 @2 | :4@1 @3\n-[Notes] C4 D4 E4 F4 G4", "-[Notes] C4:8@1 D4@1.3 E4@2 | F4:4@1 G4@3");
+});
+
+test("a [Rhythm] length is sticky across pins and bars until replaced", () => {
+  const v = blockOf("-[Rhythm] :8@1 @1.3 | @1 | :4@1\n-[Notes] C4 D4 E4 F4").notationBlocks[0].voices[0];
+  assert.deepEqual(plain(v.filter(e => e.pitches).map(e => e.dur)), [2, 2, 2, 4]);
+});
+
+test("before the first :N a [Rhythm] line behaves as before", () => {
+  sameAs("-[Rhythm] @1 @2 @3\n-[Notes] C4 D4 E4", "-[Notes] C4@1 D4@2 E4@3");
+  assert.deepEqual(plain(blockOf("-[Rhythm] @1 @2 @3\n-[Notes] C4 D4 E4").warnings), []);
+});
+
+test("an untagged :N pin line pairs with the pitch line under it", () => {
+  const song = blockOf("- :8@1 @1.3\n- C4 D4");
+  assert.ok(!song.error);
+  sameAs("-[Rhythm] :8@1 @1.3\n-[Notes] C4 D4", "-[Notes] C4:8@1 D4@1.3");
+});
+
+test("[Rhythm] lengths work with rests, chords and chord symbols", () => {
+  sameAs("-[Rhythm] :8@1 @1.3 @2 @2.3\n-[Notes] [C4,E4] R [Dm7] G4", "-[Notes] [C4,E4]:8@1 R@1.3 [Dm7]@2 G4@2.3");
+});
+
+test("a tied chain takes the length and pin on its last link", () => {
+  sameAs("-[Rhythm] :8@1.3 @2\n-[Notes] C4-C4 D4", "-[Notes] C4-C4:8@1.3 D4@2");
+});
+
+test("a [Rhythm] length inside a legato group still stretches to the next note", () => {
+  sameAs("-[Rhythm] (:8@1 @1.3 @2)\n-[Notes] C4 D4 E4", "-[Notes] (C4:8@1 D4@1.3 E4@2)");
+});
+
+test("a [Rhythm] length that overruns the bar is the notes-line error", () => {
+  assert.match(blockOf("-[Rhythm] :2@4\n-[Notes] C4").error, /runs past the end of bar 1/);
+});
+
+test("a bad [Rhythm] length is the notes-line duration error", () => {
+  assert.match(blockOf("-[Rhythm] :3@1\n-[Notes] C4").error, /^Duration ":3"/);
+});
+
+test("a pitch line with its own :N is not paired and warns, only when the [Rhythm] line has lengths", () => {
+  const song = blockOf("-[Rhythm] :8@1 @1.3\n-[Notes] C4:4 D4");
+  assert.ok(!song.error);
+  assert.deepEqual(plain(song.notationBlocks[0].voices[0].filter(e => e.pitches).map(e => `${e.pos}:${e.dur}`)), ["0:4", "4:4"]);
+  assert.match(plain(song.warnings)[0], /this line has its own :N, so the \[Rhythm\] line above is not applied to it/);
+  assert.deepEqual(plain(blockOf("-[Rhythm] @1 @2\n-[Notes] C4:4 D4").warnings), []);
+});
+
+test("a [Rhythm] line with a pitch in it names lengths in its error", () => {
+  assert.match(blockOf("-[Rhythm] :8@1 C4@2\n-[Notes] C4 D4").error, /note length/);
+});
+
+test("a bar line glued before a length says why the space matters", () => {
+  assert.match(blockOf("-[Rhythm] @1 |:8@2\n-[Notes] C4 D4").error, /./);
+});

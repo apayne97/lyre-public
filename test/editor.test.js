@@ -102,11 +102,11 @@ test("Copy rhythm: the copied pins, put over the pitches, land every note where 
   }
 });
 
-test("Copy rhythm: lengths are written only on request; ties are one slot; gap rests are not written", () => {
-  assert.equal(copyRhythmLines(["-[Notes] C4@1-C4@3 D4@3"], 4).lines[0], "-[Rhythm] @1 @3");
-  assert.equal(copyRhythmLines(["-[Notes] C4:8@1.1 D4 | G4:4 A4"], 4).lines[0], "-[Rhythm] @1 @1.3 | @1 @2");
+test("Copy rhythm: lengths are written unless lengths:false; ties are one slot; gap rests are not written", () => {
+  assert.equal(copyRhythmLines(["-[Notes] C4@1-C4@3 D4@3"], 4, { lengths: false }).lines[0], "-[Rhythm] @1 @3");
+  assert.equal(copyRhythmLines(["-[Notes] C4:8@1.1 D4 | G4:4 A4"], 4, { lengths: false }).lines[0], "-[Rhythm] @1 @1.3 | @1 @2");
   assert.equal(copyRhythmLines(["-[Notes] C4:8@1.1 D4 | G4:4 A4"], 4, { lengths: true }).lines[0], "-[Rhythm] :8@1 @1.3 | :4@1 @2");
-  assert.equal(copyRhythmLines(["-[Notes] C4@1 D4@4"], 4).lines[0], "-[Rhythm] @1 @4");
+  assert.equal(copyRhythmLines(["-[Notes] C4@1 D4@4"], 4, { lengths: false }).lines[0], "-[Rhythm] @1 @4");
   const cont = copyRhythmLines(["-[Notes] C4 D4 E4 F4", "  | G4 A4 B4 C5"], 4).lines;
   assert.equal(cont.length, 2);
   assert.match(cont[1], /^ {2}\| /);
