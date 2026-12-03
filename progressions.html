@@ -108,6 +108,11 @@
       <label><input type="checkbox" id="showLyrics" checked> Lyrics</label>
       <label><input type="checkbox" id="showChords" checked> Chords</label>
     </div>
+    <div class="view-mode" id="viewMode" role="group" aria-label="View mode (ADR 0025)">
+      <button type="button" class="view-seg" data-view="rehearsal" aria-pressed="true" title="Rehearsal: show everything">Rehearsal</button>
+      <button type="button" class="view-seg" data-view="live" aria-pressed="false" title="Live: hide the lines and sections tagged (rehearsal)">Live</button>
+      <span class="live-badge hidden" id="liveBadge">LIVE</span>
+    </div>
   </div>
 
   <div class="song-notice hidden" id="sourceNotice">
@@ -128,6 +133,7 @@
         <span class="vs-ctl" data-ctl="beatWidth"><label for="vsBeatWidth">px/beat</label><input type="number" id="vsBeatWidth" min="20" max="160" step="2"><button type="button" class="vs-write" title="Write BeatWidth: into the song text">&rarr; file</button><span class="vs-mark hidden" title="This value comes from the song's header">&#8627; file</span></span>
         <span class="vs-ctl" data-ctl="lyricSize"><label for="vsLyricSize">px/lyric</label><input type="number" id="vsLyricSize" min="10" max="32" step="1"><button type="button" class="vs-write" title="Write LyricSize: into the song text">&rarr; file</button><span class="vs-mark hidden" title="This value comes from the song's header">&#8627; file</span></span>
         <span class="vs-ctl" data-ctl="wrap"><label for="vsWrap">Wrap</label><input type="text" id="vsWrap" size="3" placeholder="off" title="Bars per line in the drawn chart and notation: a number, or off"><button type="button" class="vs-write" title="Write Wrap: into the song text (and forget this device's own value for the song)">&rarr; file</button><span class="vs-mark hidden" title="This value comes from the song's header">&#8627; file</span></span>
+        <span class="vs-ctl" data-ctl="view"><label>View</label><output id="vsView">Rehearsal</output><button type="button" class="vs-write" title="Write DefaultView: into the song text (and forget this device's own mode for the song)">&rarr; file</button><span class="vs-mark hidden" title="This value comes from the song's header">&#8627; file</span></span>
         <label class="vs-toggle" title="Wrap long lines in the text box below (this device only)"><input type="checkbox" id="edSoftWrap" checked> Soft-wrap</label>
         <label class="vs-toggle" title="Show the text box as ordinary text, without the colouring (this device only)"><input type="checkbox" id="edPlain"> Plain editor</label>
       </div>
@@ -335,6 +341,7 @@ BPM: 100
 BeatWidth:
 LyricSize:
 Wrap:
+DefaultView:
 Original Key:
 Transposed Key:
 Scales:
@@ -1325,7 +1332,7 @@ function elForAbsBeat(song, targetBeat) {
 // buildChordEventEl's click handler and the beat-marker one added in
 // buildMeasureEl.
 function selectSeekPoint(el) {
-  const song = SONGS[document.getElementById("song").value];
+  const song = songForView(SONGS[document.getElementById("song").value], viewMode);
   const beat = absBeatForEl(song, el);
   if (beat === null) return;
   seekStartBeat = beat;
@@ -1471,7 +1478,32 @@ function applyTranspose(song) {
   const transposeKeySel = document.getElementById("transposeKey");
   const targetKey = transposeKeySel.value;
   const originalKey = transposeKeySel.dataset.originalKey;
-  return transposeSong(song, semitonesBetween(originalKey, targetKey), targetKey.includes("#"));
+  // ADR 0025: also the one place the song is cut down to the current view mode.
+  return songForView(transposeSong(song, semitonesBetween(originalKey, targetKey), targetKey.includes("#")), viewMode);
+}
+
+// ADR 0025: Rehearsal (everything) or Live (tagged lines and sections hidden).
+// The mode is remembered per song on this device and read before the song's
+// own "DefaultView:" header; only "→ file" in the view strip changes the file.
+let viewMode = "rehearsal";
+const viewKey = (songKey) => `lyre-view-song:${songKey}`;
+function storedViewMode(songKey) {
+  try { const v = localStorage.getItem(viewKey(songKey)); return v === "live" || v === "rehearsal" ? v : null; } catch (e) { return null; }
+}
+function viewModeFor(songKey, song) { return storedViewMode(songKey) || (song && song.defaultView) || "rehearsal"; }
+function paintViewControl() {
+  document.querySelectorAll("#viewMode .view-seg").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.view === viewMode)));
+  document.getElementById("liveBadge").classList.toggle("hidden", viewMode !== "live");
+  const out = document.getElementById("vsView");
+  if (out) out.textContent = viewMode === "live" ? "Live" : "Rehearsal";
+  document.documentElement.classList.toggle("live-mode", viewMode === "live");
+  if (window.syncViewStrip) syncViewStrip();
+}
+function showSongWarnings(shownSong) {
+  const warningEl = document.getElementById("songWarning");
+  const list = warningsForView(shownSong, viewMode);
+  warningEl.textContent = list.join(" ");
+  warningEl.classList.toggle("hidden", list.length === 0);
 }
 
 // A song's original key (song.originalKey) is whatever spelling its
@@ -1754,15 +1786,15 @@ function render() {
   transposeKeySel.value = song.transposedKey ? canonicalKeyName(song.transposedKey) : canonicalOriginalKey;
   updateKeyPickerDisplay(canonicalOriginalKey, transposeKeySel.value);
   applyWrapForSong(song, document.getElementById("song").value);
+  viewMode = viewModeFor(document.getElementById("song").value, song);
+  paintViewControl();
   const shownSong = applyTranspose(song);
-  const warningEl = document.getElementById("songWarning");
-  warningEl.textContent = (song.warnings || []).join(" ");
-  warningEl.classList.toggle("hidden", !(song.warnings && song.warnings.length));
+  showSongWarnings(shownSong);
   scaleTabIdx = 0;
   renderLeadsheet(shownSong);
   renderScalesPanel(shownSong);
   renderNotationBlocksFor(shownSong);
-  renderLyricsBlocks(document.getElementById("lyricsBlocksRow"), song.lyricsBlocks);
+  renderLyricsBlocks(document.getElementById("lyricsBlocksRow"), shownSong.lyricsBlocks);
   loadNotesForSong(document.getElementById("song").value, song);
 
   const first = shownSong.measures.flat().find(ev => !ev.rest);
@@ -2421,6 +2453,7 @@ function initSongEditor() {
     beatWidth: { key: "BeatWidth", input: document.getElementById("vsBeatWidth"), slider: document.getElementById("beatWidth") },
     lyricSize: { key: "LyricSize", input: document.getElementById("vsLyricSize"), slider: document.getElementById("lyricSize") },
     wrap: { key: "Wrap", input: document.getElementById("vsWrap") },
+    view: { key: "DefaultView", input: document.getElementById("vsView") },
   };
   const wrapText = (n) => n ? String(n) : "off";
   function syncViewStrip() {
@@ -2438,8 +2471,8 @@ function initSongEditor() {
       const s = strip[c];
       const ctl = s.input.closest(".vs-ctl");
       const header = readSongHeader(ta.value, s.key);
-      const current = c === "wrap" ? getWrapBars() : Number(s.slider.value);
-      const headerVal = c === "wrap" ? parseWrapSetting(header) : (header !== null && /^\d+$/.test(header) ? Number(header) : null);
+      const current = c === "wrap" ? getWrapBars() : c === "view" ? viewMode : Number(s.slider.value);
+      const headerVal = c === "wrap" ? parseWrapSetting(header) : c === "view" ? ((header || "rehearsal").trim().toLowerCase()) : (header !== null && /^\d+$/.test(header) ? Number(header) : null);
       const same = headerVal !== null && headerVal === current;
       ctl.querySelector(".vs-mark").classList.toggle("hidden", !same);
       ctl.querySelector(".vs-write").disabled = same;
@@ -2466,9 +2499,10 @@ function initSongEditor() {
   for (const c in strip) {
     const s = strip[c];
     s.input.closest(".vs-ctl").querySelector(".vs-write").addEventListener("click", () => {
-      const value = c === "wrap" ? wrapText(getWrapBars()) : s.slider.value;
+      const value = c === "wrap" ? wrapText(getWrapBars()) : c === "view" ? (viewMode === "live" ? "Live" : "Rehearsal") : s.slider.value;
       applyNewText(setSongHeader(ta.value, s.key, value));
       if (c === "wrap") { try { localStorage.removeItem(wrapKey(songSel.value)); } catch (e) {} }
+      if (c === "view") { try { localStorage.removeItem(viewKey(songSel.value)); } catch (e) {} }
       refreshMarks();
     });
   }
@@ -2580,6 +2614,28 @@ async function init() {
   }
 
   songSel.addEventListener("change", () => { resetTransport(); clearSeekPoint(); render(); });
+
+  // ADR 0025: the Rehearsal | Live switch. Changing mode stops playback first, then
+  // redraws, so a song never changes shape under a running transport. `keys` lets a
+  // setlist page set the saved mode of every song on it (default: the open song).
+  function setViewMode(mode, keys = [songSel.value]) {
+    for (const k of keys) { try { localStorage.setItem(viewKey(k), mode); } catch (e) {} }
+    if (mode === viewMode) return;
+    viewMode = mode;
+    resetTransport();
+    clearSeekPoint();
+    selectedOccurrence = null;
+    paintViewControl();
+    const song = SONGS[songSel.value];
+    if (!song) return;
+    const shownSong = applyTranspose(song);
+    showSongWarnings(shownSong);
+    renderLeadsheet(shownSong);
+    renderNotationBlocksFor(shownSong);
+    renderLyricsBlocks(document.getElementById("lyricsBlocksRow"), shownSong.lyricsBlocks);
+  }
+  window.setViewMode = setViewMode;
+  document.querySelectorAll("#viewMode .view-seg").forEach(b => b.addEventListener("click", () => setViewMode(b.dataset.view)));
 
   // The visible song picker is just a display for songSel's current
   // option, plus a button that opens a popup over the SAME <select> — all
