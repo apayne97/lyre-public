@@ -1,6 +1,6 @@
 # 0032: A setlist has its own page, `setlist.html`, listing each song with its key, structure and note, and view options
 
-- **Status:** proposed
+- **Status:** accepted
 - **Date:** 2026-12-03
 - **Supersedes:** (none). Builds on 0028 and changes none of its grammar. Where 0028 says a setlist needs "no new HTML page", this ADR reverses that one sentence and its matching alternative; 0028 is not edited.
 - **Review by:** (optional)
