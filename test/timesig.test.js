@@ -1,0 +1,220 @@
+// ADR 0030: a song has a time signature and the beat is its denominator note.
+const { test } = require("node:test");
+const assert = require("node:assert/strict");
+const { loadLyre, plain } = require("./helpers/load-lyre.js");
+const {
+  parseSongText, parseMelodyVoiceLine, parsePercussionVoiceLine, parseTimeSpec, parseBarMeterOverride,
+  makeMeter, asMeter, barUnits, groupStarts, secPer16th, sectionTempo,
+  expandNotationRepeats, notationBarCount, notationPlayPlan, copyRhythmLines,
+} = loadLyre();
+
+const song = (time, body, extra = "") => parseSongText(`Title: T\n${time ? `Time: ${time}\n` : ""}${extra}\n${body}`);
+
+test("Beats: N still means N/4; a song with no header is 4/4", () => {
+  const a = parseSongText("Title: T\nBeats: 3\n\nV:\nC | G");
+  assert.equal(a.beatsPerMeasure, 3);
+  assert.deepEqual(plain(a.meter), { beats: 3, unit: 4, upb: 4, groups: null });
+  const b = parseSongText("V:\nC | G");
+  assert.deepEqual(plain(b.meter), { beats: 4, unit: 4, upb: 4, groups: null });
+  assert.equal(barUnits(b.meter), 16);
+});
+
+test("Time: reads every signature, with the default groups", () => {
+  const want = {
+    "7/8": [7, 8, 2, [2, 2, 3]], "6/8": [6, 8, 2, [3, 3]], "9/8": [9, 8, 2, [3, 3, 3]], "12/8": [12, 8, 2, [3, 3, 3, 3]],
+    "5/8": [5, 8, 2, [2, 3]], "5/4": [5, 4, 4, [3, 2]], "4/4": [4, 4, 4, null], "3/4": [3, 4, 4, null], "2/4": [2, 4, 4, null], "3/2": [3, 2, 8, null],
+  };
+  for (const [sig, [beats, unit, upb, groups]] of Object.entries(want)) {
+    const s = song(sig, "V:\nC | G");
+    assert.ok(!s.error, sig);
+    assert.deepEqual(plain(s.meter), { beats, unit, upb, groups }, sig);
+    assert.equal(s.beatsPerMeasure, beats);
+    assert.equal(s.unitsPerBeat, upb);
+    assert.equal(s.sections[0].rows[0].measures[0].unitsPerBeat, upb, "each bar carries its units per beat");
+  }
+});
+
+test("Time: groups can be overridden; bad ones are errors that say why", () => {
+  assert.deepEqual(plain(song("7/8 3+2+2", "V:\nC").meter.groups), [3, 2, 2]);
+  assert.deepEqual(plain(groupStarts(parseTimeSpec("7/8 3+2+2").meter)), [1, 4, 6]);
+  assert.deepEqual(plain(groupStarts(asMeter(4))), [1]);
+  assert.match(song("7/8 3+3", "V:\nC").error, /add up to 6, but "7\/8" has 7 beats/);
+  assert.match(song("7/16", "V:\nC").error, /bottom number must be 2, 4 or 8/);
+  assert.match(song("seven", "V:\nC").error, /couldn't read "seven"/);
+});
+
+test("Beats: and Time: that disagree warn, and Time: wins; agreeing ones don't", () => {
+  const bad = parseSongText("Title: T\nBeats: 4\nTime: 6/8\n\nV:\nC");
+  assert.equal(bad.beatsPerMeasure, 6);
+  assert.equal(bad.meter.unit, 8);
+  assert.equal(bad.warnings.length, 0, "Beats: 4 is the default, so it can't disagree");
+  const w = parseSongText("Title: T\nBeats: 3\nTime: 6/8\n\nV:\nC");
+  assert.ok(w.warnings.some(x => /"Beats: 3" and "Time: 6\/8" .* disagree; Time: is used/.test(x)));
+  assert.equal(parseSongText("Title: T\nBeats: 3\nTime: 3/4\n\nV:\nC").warnings.length, 0);
+});
+
+test("bar length: barUnits is beats times units per beat", () => {
+  assert.equal(barUnits(4), 16);
+  assert.equal(barUnits(3), 12);
+  for (const [sig, units] of [["7/8", 14], ["6/8", 12], ["9/8", 18], ["12/8", 24], ["5/8", 10], ["5/4", 20], ["3/2", 24]]) {
+    assert.equal(barUnits(parseTimeSpec(sig).meter), units, sig);
+  }
+  const s = song("7/8", "V:\nC | G");
+  assert.equal(barUnits(s.sections[0].rows[0].measures[0]), 14, "a parsed bar works too");
+});
+
+test("chord pins: beats run to the numerator, sub-beats to units per beat", () => {
+  const s = song("7/8", "V:\nC@1 G@7 | D@3.2 E@5");
+  assert.ok(!s.error);
+  const [m1, m2] = s.sections[0].rows[0].measures;
+  assert.deepEqual(plain(m1.map(e => e.beat)), [1, 7]);
+  assert.equal(m2[0].sixteenth, 2);
+  assert.match(song("7/8", "V:\nC@8").error, /Beat 8 is out of range .* 7 beats per bar/);
+  assert.match(song("7/8", "V:\nC@3.3").error, /Sub-beat "\.3" is out of range in "C@3\.3": a beat here is a eighth note, which splits into 2 16ths \("\.1" to "\.2"\)/);
+  assert.match(song("12/8", "V:\nC@2.4").error, /out of range/);
+  assert.ok(!song("4/4", "V:\nC@2.4").error, ".4 stays valid in a quarter-beat song");
+  assert.ok(song("3/2", "V:\nC@3.8").sections, "a half-note beat has 8 slots");
+});
+
+test("unpinned chords spread evenly over the beats of the bar", () => {
+  const s = song("6/8", "V:\nC G");
+  assert.deepEqual(plain(s.sections[0].rows[0].measures[0].map(e => e.beat)), [1, 4]);
+});
+
+test("lyric pins check the beat count and sub range of the meter", () => {
+  const ok = song("7/8", "V:\nC | G\n> | la@7 la@3.2 | la");
+  assert.equal(ok.warnings.length, 0);
+  const bad = song("7/8", "V:\nC | G\n> | la@8 | la@3.3");
+  assert.equal(bad.warnings.filter(w => /outside the bar \(beat 1 to 7, 16th 1 to 2\)/.test(w)).length, 2);
+});
+
+test("a notation voice in 7/8: pins are eighths, :N stays a real note value", () => {
+  const r = parseMelodyVoiceLine("C4@1 D4@4 E4@7", asMeter(parseTimeSpec("7/8").meter));
+  assert.deepEqual(plain(r.events.filter(e => e.pitches).map(e => [e.pos, e.dur])), [[0, 2], [6, 2], [12, 2]]);
+  // the bar is 14 units long, so the last note is followed by nothing and the rests fill the gaps
+  assert.equal(r.events.reduce((n, e) => n + e.dur, 0), 14);
+  assert.match(parseMelodyVoiceLine("C4@8", parseTimeSpec("7/8").meter).error, /Beat 8 is out of range/);
+  assert.match(parseMelodyVoiceLine("C4@1.3", parseTimeSpec("7/8").meter).error, /Sub-beat "\.3"/);
+});
+
+test("a held note can span a whole 7/8 bar (14 units) but not a bar of 4/4's length", () => {
+  const m = parseTimeSpec("7/8").meter;
+  assert.ok(!parseMelodyVoiceLine("C4@1-", m).error);
+  assert.equal(parseMelodyVoiceLine("C4@1-", m).events[0].dur, 14);
+  assert.match(parseMelodyVoiceLine("C4@3-", m).error, /doesn't land on a standard note value/, "10 units")
+  assert.ok(!parseMelodyVoiceLine("C4@4-", m).error, "8 units is a half note");
+});
+
+test("rests fill and split at group boundaries (7/8 2+2+3 is 4, 4, 6 units)", () => {
+  const m = parseTimeSpec("7/8").meter;
+  // an empty remainder: a note on beat 1, the rest of the bar split at the group starts
+  const n = parseMelodyVoiceLine("C4@1", m);
+  const edges = n.events.map(e => e.pos);
+  assert.ok(edges.includes(4) && edges.includes(8), `rests start at the group boundaries: ${edges}`);
+  assert.ok(n.events.every(e => Math.floor(e.pos / 14 * 1) === 0 && ![4, 8].some(b => e.pos < b && e.pos + e.dur > b)), "no event crosses a group boundary");
+  // 4/4 is unchanged: no groups, one rest fills what it can
+  const four = parseMelodyVoiceLine("C4@1", 4);
+  assert.deepEqual(plain(four.events.map(e => [e.pos, e.dur])), [[0, 4], [4, 12]]);
+});
+
+test("a percussion voice uses units per beat too", () => {
+  const m = parseTimeSpec("6/8").meter;
+  const r = parsePercussionVoiceLine("1 4 | 3.2", m);
+  assert.deepEqual(plain(r.events.filter(e => e.hit).map(e => [e.pos, e.dur])), [[0, 2], [6, 2], [12 + 5, 1]]);
+  assert.match(parsePercussionVoiceLine("7", m).error, /out of range/);
+});
+
+test("notation helpers use the block's meter", () => {
+  const s = parseSongText("Title: T\nTime: 7/8\n\nMel:\n-[Notes] C4@1 | D4@1 | E4@1 | F4@1");
+  const block = s.notationBlocks[0];
+  assert.equal(block.meter.beats, 7);
+  assert.equal(notationBarCount(block), 4);
+  assert.equal(notationPlayPlan(block, undefined, 3).offset, 28);
+  assert.equal(expandNotationRepeats(block).endPos, 56);
+  const rep = parseSongText("Title: T\nTime: 6/8\n\nMel:\n-[Notes] |: C4@1 | D4@1 :|x3");
+  assert.equal(expandNotationRepeats(rep.notationBlocks[0]).endPos, 3 * 2 * 12);
+});
+
+test("-[Time] changes one section; the next goes back to the header", () => {
+  const s = parseSongText("Title: T\nBeats: 4\n\nA:\nC | G\n\nB:\n-[Time] 7/8\nC | G\n\nC:\nC | G");
+  assert.ok(!s.error, s.error);
+  assert.deepEqual(plain(s.sections.map(x => [x.meter.beats, x.meter.unit])), [[4, 4], [7, 8], [4, 4]]);
+  assert.equal(s.sections[1].rows[0].measures[0].unitsPerBeat, 2);
+  assert.equal(s.sections[0].rows[0].measures[0].unitsPerBeat, 4);
+  assert.deepEqual(plain(s.sections[1].meter.groups), [2, 2, 3]);
+  assert.equal(s.beatsPerMeasure, 4, "the song-level meter is the header's");
+});
+
+test("-[Time] with explicit groups, on a notation block, and its errors", () => {
+  const n = parseSongText("Title: T\n\nMel:\n-[Time] 7/8 3+2+2\n-[Notes] C4@1 D4@4");
+  assert.ok(!n.error, n.error);
+  assert.deepEqual(plain(n.notationBlocks[0].meter.groups), [3, 2, 2]);
+  assert.equal(n.notationBlocks[0].meter.beats, 7);
+  assert.match(parseSongText("Title: T\n\nA:\n-[Time] 7/8\n-[Time] 6/8\nC").error, /two -\[Time\] lines/);
+  assert.match(parseSongText("Title: T\n\nA:\nC | G\n-[Time] 7/8").error, /must come before the section's first bar line/);
+  assert.match(parseSongText("Title: T\n\nA:\n-[Time] 7/16\nC").error, /bottom number must be 2, 4 or 8/);
+});
+
+test("per-bar overrides: (N), (n/d), (a+b+c)", () => {
+  const base = makeMeter(4, 4);
+  assert.equal(parseBarMeterOverride("3", base).meter.beats, 3);
+  assert.equal(parseBarMeterOverride("4", base).meter, base, "the same length keeps the section's own meter");
+  const eighths = makeMeter(7, 8);
+  assert.equal(parseBarMeterOverride("6", eighths).meter.beats, 6, "(N) is N beats of the section's unit");
+  const ts = parseBarMeterOverride("3/4", eighths).meter;
+  assert.deepEqual([ts.beats, ts.unit], [6, 8], "(3/4) in a /8 song is (6)");
+  const lone = parseBarMeterOverride("7/8", base).meter;
+  assert.deepEqual([lone.beats, lone.unit, lone.upb], [7, 8, 2], "a lone (7/8) bar in 4/4 changes the unit");
+  const groups = parseBarMeterOverride("3+2+2", eighths).meter;
+  assert.deepEqual([groups.beats, plain(groups.groups)], [7, [3, 2, 2]]);
+  assert.match(parseBarMeterOverride("3/3", base).error, /needs a bottom number of 2, 4 or 8/);
+  const s = parseSongText("Title: T\n\nA:\nC | (3) G | (7/8) D | (3+2) E");
+  assert.ok(!s.error, s.error);
+  const bars = s.sections[0].rows[0].measures;
+  assert.deepEqual(plain(bars.map(b => [b.beatsPerMeasure, b.unitsPerBeat])), [[4, 4], [3, 4], [7, 2], [5, 4]]);
+  assert.deepEqual(plain(bars[3].groups), [3, 2]);
+});
+
+test("a (7/8) bar's pins use eighth beats while its neighbours use quarters", () => {
+  const s = parseSongText("Title: T\n\nA:\nC@4.4 | (7/8) G@7.2 | D@4");
+  assert.ok(!s.error, s.error);
+  assert.match(parseSongText("Title: T\n\nA:\nC | (7/8) G@7.3").error, /Sub-beat "\.3"/);
+});
+
+test("copy rhythm writes pins in the block's own beats", () => {
+  const r = copyRhythmLines(["-[Notes] C4@1 D4@5 E4@7.2"], parseTimeSpec("7/8").meter);
+  assert.equal(r.lines[0], "-[Rhythm] @1 @5 @7.2");
+});
+
+test("playback timing: BPM counts beats, and the eighth stays constant across a change", () => {
+  assert.equal(secPer16th(120, 4), 0.125);
+  const m78 = parseTimeSpec("7/8").meter;
+  assert.equal(secPer16th(240, m78), 0.125, "12/8 or 7/8 at 240 is 240 eighths a minute = the same 16th speed as 4/4 at 120");
+  assert.equal(60 / 240, secPer16th(240, m78) * m78.upb, "one beat is 60/BPM seconds");
+  const first = sectionTempo(4, null, secPer16th(120, 4));
+  assert.equal(first.bpm, 120);
+  const into78 = sectionTempo(m78, null, first.sec16);
+  assert.equal(into78.bpm, 240, "4/4 at 120 into 7/8 plays 240 eighths a minute");
+  assert.equal(into78.sec16, first.sec16);
+  const own = sectionTempo(m78, 100, first.sec16);
+  assert.equal(own.bpm, 100);
+  assert.equal(own.sec16, 60 / 100 / 2, "-[BPM] counts beats of the section's unit");
+  // a whole 7/8 bar at 240 lasts 7 beats = 1.75 s
+  assert.equal(barUnits(m78) * secPer16th(240, m78), 1.75);
+});
+
+test("-[BPM] on a section is read; bad values are errors", () => {
+  const s = parseSongText("Title: T\nBPM: 120\n\nA:\nC\n\nB:\n-[Time] 7/8\n-[BPM] 200\nC");
+  assert.equal(s.sections[0].bpm, null);
+  assert.equal(s.sections[1].bpm, 200);
+  assert.match(parseSongText("Title: T\n\nA:\n-[BPM] fast\nC").error, /needs a number/);
+});
+
+test("each signature round-trips a full chart row: 6/8, 9/8, 12/8, 5/4", () => {
+  for (const sig of ["6/8", "9/8", "12/8", "5/4"]) {
+    const s = song(sig, "V:\nC@1 G@4 | Am\n> | one@4 two | three");
+    assert.ok(!s.error, sig + s.error);
+    assert.equal(s.warnings.length, 0, sig);
+    assert.equal(s.sections[0].rows[0].measures.length, 2);
+  }
+});
