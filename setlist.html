@@ -124,6 +124,52 @@ function cell(cls, text) {
   return d;
 }
 
+// Compact: one line per song, as a table. Every shown column has a cell in every row,
+// so each column lines up down the page, and a header row names them.
+const COMPACT_COLS = [["key", "Key"], ["bpm", "BPM"], ["time", "Time"], ["structure", "Structure"], ["notes", "Notes"]];
+function compactColumns() { return COMPACT_COLS.filter(([c]) => opts.cols[c]).map(([c]) => c); }
+function compactRow(li, e, i, song, rec, showArtist, cols) {
+  li.classList.add("sl-crow");
+  li.appendChild(cell("sl-num", String(i + 1)));
+  const title = document.createElement(song ? "a" : "span");
+  title.className = "sl-title";
+  title.textContent = song ? song.title : e.text;
+  if (song) title.href = `progressions.html#set=${encodeURIComponent(rec.set.name)}&i=${i}`;
+  li.appendChild(title);
+  if (showArtist) li.appendChild(cell("sl-artist", song && song.artist ? song.artist : ""));
+  if (!song) { li.appendChild(cell("sl-warn", `\u26A0 ${e.warning}`)); return; }
+  const mode = modeOf(e);
+  for (const c of cols) {
+    if (c === "key") li.appendChild(cell("sl-key", formatRowKey(setlistRowKey(song, e))));
+    else if (c === "bpm") li.appendChild(cell("sl-bpm", song.bpm ? String(song.bpm) : ""));
+    else if (c === "time") li.appendChild(cell("sl-time", song.meter ? `${song.meter.beats}/${song.meter.unit}` : ""));
+    else if (c === "structure") li.appendChild(cell("sl-structure", setlistStructure(song, mode).join(", ")));
+    else if (e.note) li.appendChild(noteButton(e.note));
+    else li.appendChild(cell("sl-note-empty", ""));
+  }
+}
+function noteButton(text) {
+  const note = document.createElement("button");
+  note.type = "button";
+  note.className = "sl-note";
+  note.setAttribute("aria-expanded", "false");
+  note.textContent = text;
+  note.addEventListener("click", () => {
+    const open = note.classList.toggle("open");
+    note.setAttribute("aria-expanded", String(open));
+  });
+  return note;
+}
+function compactHeader(showArtist, cols) {
+  const li = document.createElement("li");
+  li.className = "sl-row sl-crow sl-colhead";
+  li.appendChild(cell("sl-num", "#"));
+  li.appendChild(cell("", "Song"));
+  if (showArtist) li.appendChild(cell("", "Artist"));
+  for (const c of cols) li.appendChild(cell("", COMPACT_COLS.find(x => x[0] === c)[1]));
+  return li;
+}
+
 function paintList() {
   const list = document.getElementById("slList");
   list.replaceChildren();
@@ -138,10 +184,16 @@ function paintList() {
   warnEl.textContent = warnings.join(" ");
   warnEl.classList.toggle("hidden", warnings.length === 0);
 
+  const compact = opts.density === "compact", ccols = compactColumns();
+  const anyArtist = opts.cols.artist || setEntries.some(e => e.songKey && titleCount.get(SONGS[e.songKey].title.toLowerCase()) > 1);
+  const tmpl = ["var(--sl-num)", "minmax(0,1.7fr)", ...(anyArtist ? ["minmax(0,.8fr)"] : []), ...ccols.map(c => ({ key: "8em", bpm: "3.5em", time: "3em", structure: "minmax(0,1.6fr)", notes: "minmax(0,1fr)" }[c]))];
+  list.style.setProperty("--sl-cols", tmpl.join(" "));
+  if (compact) list.appendChild(compactHeader(anyArtist, ccols));
   setEntries.forEach((e, i) => {
     const li = document.createElement("li");
     li.className = "sl-row" + (e.songKey ? "" : " missing");
     const song = e.songKey ? SONGS[e.songKey] : null;
+    if (compact) { compactRow(li, e, i, song, rec, anyArtist, ccols); list.appendChild(li); return; }
     const head = document.createElement("div");
     head.className = "sl-head";
     head.appendChild(cell("sl-num", String(i + 1)));
@@ -170,15 +222,7 @@ function paintList() {
       if (names.length) li.appendChild(cell("sl-structure", names.join(", ")));
     }
     if (opts.cols.notes && e.note) {
-      const note = document.createElement("button");
-      note.type = "button";
-      note.className = "sl-note";
-      note.setAttribute("aria-expanded", "false");
-      note.textContent = e.note;
-      note.addEventListener("click", () => {
-        const open = note.classList.toggle("open");
-        note.setAttribute("aria-expanded", String(open));
-      });
+      const note = noteButton(e.note);
       li.appendChild(note);
     }
     list.appendChild(li);
@@ -237,7 +281,7 @@ document.querySelectorAll("#slOptions [data-col]").forEach(cb => cb.addEventList
   opts.cols[cb.dataset.col] = cb.checked; saveOpts(); paintList();
 }));
 document.querySelectorAll("#slOptions [data-density]").forEach(b => b.addEventListener("click", () => {
-  opts.density = b.dataset.density; saveOpts(); paintOptions();
+  opts.density = b.dataset.density; saveOpts(); paintOptions(); paintList();
 }));
 // A signed-out source: the chip is how to sign back in (the other changes are on Progressions).
 document.getElementById("sourceChipBtn").addEventListener("click", async () => {

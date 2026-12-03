@@ -1870,20 +1870,27 @@ a.sl-title:hover { text-decoration: underline; }
 .sl-warn { font-size: 0.85rem; }
 .sl-note { display: block; width: 100%; min-height: 44px; padding: 6px 10px; text-align: left; font: inherit; font-size: 0.9rem; color: var(--text); background: var(--bg); border: 1px dashed var(--border); border-radius: 8px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sl-note.open { white-space: pre-wrap; overflow: visible; overflow-wrap: anywhere; }
-.sl-list.compact { gap: 0; }
-.sl-list.compact .sl-row { flex-direction: row; align-items: center; flex-wrap: nowrap; gap: 10px; padding: 0 10px; border-radius: 0; border-width: 0 0 1px 0; min-height: 44px; overflow: hidden; }
-.sl-list.compact .sl-head { flex: 1 1 auto; min-width: 0; flex-wrap: nowrap; }
-.sl-list.compact .sl-title { font-size: 1rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; line-height: 44px; }
-.sl-list.compact .sl-artist, .sl-list.compact .sl-structure, .sl-list.compact .sl-note:not(.open) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.sl-list.compact .sl-structure { flex: 0 1 30%; }
-.sl-list.compact .sl-note { width: auto; flex: 0 1 30%; min-height: 36px; }
-.sl-list.compact .sl-note.open { flex-wrap: wrap; white-space: pre-wrap; }
-.sl-list.compact .sl-warn { flex: 1 1 auto; }
+.sl-list.compact { gap: 0; --sl-num: 1.6em; border: 1.5px solid var(--border); border-radius: 10px; overflow: hidden; background: var(--bg-elevated); }
+.sl-list.compact .sl-row { display: grid; grid-template-columns: var(--sl-cols); column-gap: 12px; align-items: center; padding: 0 12px; border: 0; border-bottom: 1px solid var(--border); border-radius: 0; background: none; min-height: 44px; }
+.sl-list.compact .sl-row:last-child { border-bottom: 0; }
+.sl-list.compact .sl-colhead { min-height: 30px; font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; opacity: 0.7; background: var(--bg-hover); }
+.sl-list.compact .sl-title { font-size: 1rem; min-height: 0; display: block; line-height: 44px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sl-list.compact .sl-key { font-weight: 700; white-space: nowrap; }
+.sl-list.compact .sl-bpm, .sl-list.compact .sl-time { white-space: nowrap; }
+.sl-list.compact .sl-artist, .sl-list.compact .sl-structure { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sl-list.compact .sl-structure { border-left: 1px solid var(--border); padding-left: 12px; align-self: stretch; display: flex; align-items: center; }
+.sl-list.compact .sl-note { min-height: 36px; width: 100%; }
+.sl-list.compact .sl-note.open { white-space: pre-wrap; }
+.sl-list.compact .sl-warn { grid-column: 3 / -1; }
+.sl-list.compact .sl-colhead .sl-cell { line-height: 30px; }
 .sl-print-title { display: none; }
 @media (max-width: 520px) {
-  /* a narrow screen keeps compact rows to one line by dropping the extra columns beside the title */
-  .sl-list.compact .sl-row { flex-wrap: wrap; row-gap: 0; padding: 4px 10px; }
-  .sl-list.compact .sl-structure, .sl-list.compact .sl-note { flex: 1 1 100%; }
+  /* narrow: compact rows keep song + key on the first line; other columns follow, labelled */
+  .sl-list.compact .sl-row { grid-template-columns: var(--sl-num) minmax(0,1fr) auto; row-gap: 0; padding: 0 10px; }
+  .sl-list.compact .sl-colhead { display: none; }
+  .sl-list.compact .sl-artist, .sl-list.compact .sl-bpm, .sl-list.compact .sl-time, .sl-list.compact .sl-structure, .sl-list.compact .sl-note, .sl-list.compact .sl-warn { grid-column: 2 / -1; }
+  .sl-list.compact .sl-structure { border-left: 0; padding-left: 0; min-height: 28px; }
+  .sl-list.compact .sl-key { grid-column: 3; grid-row: 1; }
 }
 @media print {
   .brand, .theme-toggle, .page-switch, .sl-top, .view-mode, .sl-options, h1 { display: none !important; }
