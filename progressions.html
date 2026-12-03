@@ -28,6 +28,7 @@
   <nav class="page-switch">
     <a href="scales.html">Scales</a>
     <a href="progressions.html" class="active">Progressions</a>
+    <a href="setlist.html">Setlist</a>
   </nav>
 
   <div class="prog-toolbar">
@@ -308,6 +309,7 @@ F | G | Em7 | A7"></textarea>
 <script src="musicxml.js"></script>
 <script src="drive.js"></script>
 <script src="localfile.js"></script>
+<script src="songsource.js"></script>
 <script>
 let currentChord = null; // {root, chord} — whatever's shown on the instrument
 
@@ -1525,11 +1527,6 @@ function applyTranspose(song) {
 // The mode is remembered per song on this device and read before the song's
 // own "DefaultView:" header; only "→ file" in the view strip changes the file.
 let viewMode = "rehearsal";
-const viewKey = (songKey) => `lyre-view-song:${songKey}`;
-function storedViewMode(songKey) {
-  try { const v = localStorage.getItem(viewKey(songKey)); return v === "live" || v === "rehearsal" ? v : null; } catch (e) { return null; }
-}
-function viewModeFor(songKey, song) { return storedViewMode(songKey) || (song && song.defaultView) || "rehearsal"; }
 function paintViewControl() {
   document.querySelectorAll("#viewMode .view-seg").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.view === viewMode)));
   document.getElementById("liveBadge").classList.toggle("hidden", viewMode !== "live");
@@ -1927,34 +1924,21 @@ function renderNotationBlocksFor(shownSong) {
   );
 }
 
-function slugFor(title) {
-  const s = "custom-" + title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "");
-  return s === "custom-" ? "custom-" + Date.now() : s;
-}
-
-function sameSong(a, b) {
-  return a.title.trim().toLowerCase() === b.title.trim().toLowerCase()
-    && (a.artist || "").trim().toLowerCase() === (b.artist || "").trim().toLowerCase();
-}
-
 // Registers a parsed song, editing an existing dropdown entry in place if
 // its Title+Artist matches one already registered (built-in or previously
 // saved) — so re-saving a song edits it instead of piling up duplicates —
 // otherwise appends a new option. Shared by the built-in-on-load path,
 // the saved-songs fetch, and the Save button.
 function saveSongOption(songSel, parsed) {
-  const existingKey = Object.keys(SONGS).find(k => sameSong(SONGS[k], parsed));
-  if (existingKey) {
-    SONGS[existingKey] = parsed;
-    const opt = [...songSel.options].find(o => o.value === existingKey);
-    if (opt) opt.textContent = `${parsed.title} (${parsed.artist || "you"})`;
-    return existingKey;
+  const key = registerSong(SONGS, parsed);
+  const label = `${parsed.title} (${parsed.artist || "you"})`;
+  const opt = [...songSel.options].find(o => o.value === key);
+  if (opt) opt.textContent = label;
+  else {
+    const o = document.createElement("option");
+    o.value = key; o.textContent = label;
+    songSel.appendChild(o);
   }
-  const key = slugFor(parsed.title);
-  SONGS[key] = parsed;
-  const opt = document.createElement("option");
-  opt.value = key; opt.textContent = `${parsed.title} (${parsed.artist || "you"})`;
-  songSel.appendChild(opt);
   return key;
 }
 
@@ -2050,51 +2034,18 @@ async function deleteSongLoadError(id) {
 // appearing as a second entry.
 async function loadSavedSongs(songSel) {
   try {
-    let texts;
-    if (localFileHandle && !viewingPublic) {
-      // Same "needs reconnect, don't silently fall back" behavior as
-      // Drive below — permission doesn't survive a reload, and requesting
-      // it here (no user gesture) would just throw.
-      texts = localFilePermissionGranted ? await loadSongsFromLocalFile(localFileHandle) : [];
-    } else if (driveFileId && !viewingPublic) {
-      texts = await loadSongsFromDrive(driveFileId);
-      if (!DRIVE_NAME_NOTICE_SHOWN) {
-        DRIVE_NAME_NOTICE = driveNameNotice(lastDriveFileMeta) || "";
-        DRIVE_NAME_NOTICE_SHOWN = true;
-      }
-    } else {
-      const res = await fetch("/api/songs");
-      localApiAvailable = res.ok;
-      if (res.ok) {
-        texts = await res.json();
-      } else {
-        const staticRes = await fetch("songs-data.txt");
-        texts = staticRes.ok ? splitDriveBlocks(await staticRes.text()) : [];
-      }
-      updateStorageStatusUI();
+    const texts = await fetchSongTexts();
+    if (driveFileId && !viewingPublic && !localFileHandle && !DRIVE_NAME_NOTICE_SHOWN) {
+      DRIVE_NAME_NOTICE = driveNameNotice(lastDriveFileMeta) || "";
+      DRIVE_NAME_NOTICE_SHOWN = true;
     }
     FILE_MANGLED_WARNING = !!(driveFileId || localFileHandle) && !viewingPublic && looksMarkdownMangled(texts.join("\n"));
     updateStorageStatusUI();
-    const loadErrors = [];
     for (const k in SETLISTS) delete SETLISTS[k];
-    texts.forEach((text, i) => {
-      if (isSetlistBlock(text)) {
-        const set = parseSetlistText(text);
-        if (set.error) {
-          console.error(`saved setlist entry ${i}: ${set.error}`);
-          loadErrors.push({ id: `load-err-${i}`, title: set.title, artist: "", error: set.error, rawText: text });
-        } else SETLISTS[set.name.toLowerCase()] = { set, raw: text };
-        return;
-      }
-      const parsed = parseSongText(text);
-      if (parsed.error) {
-        console.error(`saved song entry ${i}: ${parsed.error}`);
-        loadErrors.push({ id: `load-err-${i}`, title: parsed.title, artist: parsed.artist, error: parsed.error, rawText: text });
-        return;
-      }
-      const key = saveSongOption(songSel, parsed);
-      SONG_RAW_TEXT[key] = text;
-    });
+    const read = readSongBlocks(texts, (parsed, text) => { SONG_RAW_TEXT[saveSongOption(songSel, parsed)] = text; });
+    Object.assign(SETLISTS, read.setlists);
+    const loadErrors = read.errors;
+    loadErrors.forEach(e => console.error(`saved entry ${e.id}: ${e.error}`));
     SONG_LOAD_ERRORS = loadErrors;
     updateSongLoadErrorBadge();
     if (window.refreshSetlists) window.refreshSetlists();
@@ -2108,44 +2059,6 @@ async function loadSavedSongs(songSel) {
     updateStorageStatusUI();
   }
 }
-
-// Drive connection state — which file (if any) Save/Load/Delete operate
-// on. The file id/name persist across reloads (harmless to remember), but
-// the OAuth access token never does (short-lived, and not something to
-// leave sitting in localStorage) — so a reload always needs one fresh
-// "Reconnect" before the first actual read/write.
-let driveFileId = localStorage.getItem("lyre-drive-file-id") || null;
-let driveFileName = localStorage.getItem("lyre-drive-file-name") || null;
-// One-time (per page load) non-blocking hint when the file isn't named
-// songs-data.txt; shown in the source popover's Drive row.
-let DRIVE_NAME_NOTICE = "", DRIVE_NAME_NOTICE_SHOWN = false;
-
-// Local-file (File System Access API) connection state — mirrors Drive's
-// shape, but the "id" is a live FileSystemFileHandle (see localfile.js),
-// which can't go in localStorage the way Drive's file id does, and needs
-// a fresh read/write PERMISSION grant each session rather than an OAuth
-// token. localFileHandle starts null and is filled in asynchronously
-// (from IndexedDB) near the bottom of init() — see restoreLocalFile().
-let localFileHandle = null;
-let localFileName = null;
-let localFilePermissionGranted = false; // re-checked/re-requested each session — see restoreLocalFile()
-
-// Whether GET /api/songs actually answered — true on a devserver.py-backed
-// deploy (local dev, edoras), false on a static host like GitHub Pages
-// with no server-side storage at all. null until the first check resolves.
-// Feeds updateStorageStatusUI's message when neither Drive nor a local
-// file is connected.
-let localApiAvailable = null;
-
-// True while temporarily viewing the public song list despite having a
-// Drive or local file connected (see switchToPublicSongs/
-// switchBackToMySongs) — unlike a real Disconnect, this leaves driveFileId/
-// localFileHandle alone, so switching back is a single click with no
-// re-picking (Drive re-auth still needed if the in-memory access token has
-// expired, same as any other Drive operation). Reset on page load (a fresh
-// session-scoped choice, not remembered), and whenever a real connect/
-// disconnect happens.
-let viewingPublic = false;
 
 // At most one of {Drive, local file} is ever "the" alternate backend —
 // connecting one clears the other, so there's never ambiguity about which
@@ -2185,22 +2098,6 @@ async function setLocalFile(handle) {
 // title's "No songs loaded" state. activeSource() is the single answer to
 // "which row is selected"; needsReconnect() says whether that connected
 // source can't be read right now (Drive token gone / local permission gone).
-function activeSource() {
-  if (viewingPublic) return "public";
-  if (driveFileId) return "drive";
-  if (localFileHandle) return "local";
-  return "public";
-}
-function sourceNeedsReconnect() {
-  const src = activeSource();
-  return (src === "drive" && !driveAccessToken) || (src === "local" && !localFilePermissionGranted);
-}
-function sourceFileName() {
-  const src = activeSource();
-  if (src === "drive") return driveFileName || driveFileId;
-  if (src === "local") return localFileName || "local file";
-  return "songs-data.txt";
-}
 // What Save/Delete write to, in words ("this server's songs-data.txt" etc.).
 function saveTargetText() {
   const src = activeSource();
@@ -2214,6 +2111,9 @@ function saveTargetText() {
 // "No songs loaded" only after a real attempt rather than flashing during
 // the initial fetch.
 let songsLoadFinished = false;
+// One-time (per page load) non-blocking hint when the Drive file isn't named
+// songs-data.txt; shown in the source popover's Drive row.
+let DRIVE_NAME_NOTICE = "", DRIVE_NAME_NOTICE_SHOWN = false;
 
 function updateStorageStatusUI() {
   const src = activeSource();
@@ -2221,12 +2121,7 @@ function updateStorageStatusUI() {
   const hasDrive = !!driveFileId, hasLocal = !!localFileHandle;
 
   // --- chip
-  const chip = document.getElementById("sourceChipBtn");
-  chip.classList.toggle("warn", needsReconnect);
-  document.getElementById("sourceChipDot").className = "source-dot" + (needsReconnect ? " warn" : "");
-  document.getElementById("sourceChipIcon").textContent = { public: "\u{1F310}", drive: "\u2601", local: "\u{1F4BB}" }[src];
-  document.getElementById("sourceChipLabel").textContent = { public: "Public songs", drive: "My Drive", local: "Local file" }[src];
-  document.getElementById("sourceChipFile").textContent = `\u00b7 ${sourceFileName()}${needsReconnect ? " \u00b7 signed out" : ""}`;
+  paintSourceChip();
 
   // --- popover rows: which is selected
   document.getElementById("srcRowPublic").classList.toggle("selected", src === "public");
@@ -2758,15 +2653,30 @@ async function init() {
     paintSetStrip();
     window.scrollTo({ top: 0 });
   }
-  function startSet(key) {
+  // `at` (0-based entry) and `fromPage` come from the Setlist page's link (ADR 0032): the
+  // set opens at that entry, and the page's mode choice is kept, so the set's DefaultView
+  // only fills in songs with no saved mode.
+  function startSet(key, at = -1, fromPage = false) {
     if (!SETLISTS[key]) return;
     const entries = resolveSet(key);
     currentSet = { key, entries, index: entries.findIndex(e => e.songKey) };
     toggleSetDrawer(false);
     // The set's DefaultView forces the mode for every song in it (ADR 0028 / 0025).
-    if (SETLISTS[key].set.defaultView) setViewMode(SETLISTS[key].set.defaultView, setSongKeys());
+    const dv = SETLISTS[key].set.defaultView;
+    if (dv) setViewMode(dv, fromPage ? setSongKeys().filter(k => !storedViewMode(k)) : setSongKeys());
+    if (entries[at] && entries[at].songKey) currentSet.index = at;
     if (currentSet.index >= 0) gotoSetEntry(currentSet.index); else paintSetStrip();
   }
+  // "progressions.html#set=<name>&i=<n>" (from setlist.html): open that set at entry n (0-based).
+  function openSetFromHash() {
+    const m = /^#set=([^&]*)(?:&i=(\d+))?/.exec(location.hash);
+    if (!m) return;
+    let name = "";
+    try { name = decodeURIComponent(m[1]); } catch (e) { return; }
+    history.replaceState(null, "", location.pathname + location.search);
+    startSet(name.trim().toLowerCase(), m[2] === undefined ? -1 : Number(m[2]), true);
+  }
+  window.openSetFromHash = openSetFromHash;
   function exitSet() {
     if (!currentSet) return;
     currentSet = null;
@@ -3712,21 +3622,10 @@ async function init() {
   // Drive's file id, doesn't survive a reload either way (queryPermission
   // checks it without a dialog; if it comes back anything but "granted",
   // this session just shows "reconnect to continue" same as Drive does).
-  if (localFileSupported()) {
-    try {
-      const restored = await loadLocalFileHandle();
-      if (restored) {
-        localFileHandle = restored;
-        localFileName = restored.name;
-        localFilePermissionGranted = await hasLocalFilePermission(restored);
-      }
-    } catch (e) {
-      console.error("Failed to restore the local file handle:", e);
-    }
-  }
+  await restoreLocalSource();
   updateStorageStatusUI();
 
-  loadSavedSongs(songSel).then(() => render());
+  loadSavedSongs(songSel).then(() => { render(); if (window.openSetFromHash) window.openSetFromHash(); });
 }
 init();
 initSongEditor();

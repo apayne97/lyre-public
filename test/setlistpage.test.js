@@ -1,0 +1,187 @@
+// ADR 0032: the Setlist page. The row logic lives in songs.js (shared, no DOM); the page
+// is checked statically, since there is no browser in CI.
+const { test } = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const { loadLyre, plain } = require("./helpers/load-lyre.js");
+const {
+  parseSongText, parseSetlistText, resolveSetlist, transposeSong, semitonesBetween, pitchClassOf, noteInfoFromName,
+  setlistRowKey, formatRowKey, setlistStructure, readSongBlocks, registerSong, viewModeFor,
+} = loadLyre();
+
+const root = path.join(__dirname, "..");
+const read = (f) => fs.readFileSync(path.join(root, f), "utf8");
+const pc = (name) => { const i = noteInfoFromName(name); return pitchClassOf(i.letter, i.acc); };
+
+const AUTUMN = `Title: Autumn Leaves
+Artist: Cannonball
+Original Key: Am
+BPM: 120
+Structure: Intro, A, B, A, Coda
+
+Intro:
+| Am | Dm7 | G7 | Cmaj7
+
+A:
+| Am | Dm7 | G7 | Cmaj7
+
+B:
+| F | Bm7b5 | E7 | Am
+
+Coda:
+| Am`;
+const BOSSA = `Title: Blue Bossa
+Artist: Kenny Dorham
+Time: 3/4
+
+A:
+| Cm | Fm7 | Dm7b5 | G7
+
+Drill:
+-[Tag] rehearsal
+| Cm | Cm
+
+B:
+| Ebm | Ab7`;
+const NOKEY = "Title: Words Only\nArtist: X\n\nA:\n> just lyrics";
+const SET = `Setlist: Friday gig
+DefaultView: Live
+
+Autumn Leaves | Gm | capo 2
+Blue Bossa | Cm
+Blue Bossa | F# | tritone
+Words Only | Bb
+Autumn Leaves
+Missing Song | D`;
+
+const songs = () => [AUTUMN, BOSSA, NOKEY].map(parseSongText);
+
+test("the key shown for each entry is the key the song's own transpose ends up in", () => {
+  const set = parseSetlistText(SET);
+  const parsed = songs();
+  const entries = resolveSetlist(set, parsed.map((p, i) => ({ key: String(i), title: p.title, artist: p.artist })));
+  for (const e of entries) {
+    if (!e.songKey) continue;
+    const song = parsed[Number(e.songKey)];
+    const k = setlistRowKey(song, e);
+    if (!e.key || !song.measures.some(m => m.some(ev => !ev.rest))) continue;
+    assert.equal(k.played, e.key.text);
+    // what the page tells Progressions to apply: the same semitone shift the song's own transpose uses
+    assert.equal(k.semitones, semitonesBetween(song.originalKey, e.key.root));
+    // and transposing the song by it lands on the key shown: the first chord's root is the song's key here
+    const first = ev => ev.find(x => !x.rest).root;
+    const moved = transposeSong(song, k.semitones, false);
+    const rootOf = (s) => first(s.measures.find(m => m.some(x => !x.rest)));
+    assert.equal(pc(rootOf(moved)), (pc(rootOf(song)) + k.semitones) % 12);
+    // the signed shift shown and the 0..11 shift are the same movement
+    if (k.shift) assert.equal(((k.shift % 12) + 12) % 12, k.semitones);
+    else assert.equal(k.semitones, 0);
+  }
+});
+
+test("the key text: played key alone, or played key with own key and signed shift", () => {
+  const [autumn, bossa, nokey] = songs();
+  const entry = (text) => parseSetlistText(`Setlist: S\n\nX | ${text}`).entries[0];
+  assert.equal(formatRowKey(setlistRowKey(autumn, entry("Gm"))), "Gm  (Am, −2)");
+  assert.equal(formatRowKey(setlistRowKey(autumn, entry("Cm"))), "Cm  (Am, +3)");
+  assert.equal(formatRowKey(setlistRowKey(autumn, entry("Am"))), "Am");
+  assert.equal(formatRowKey(setlistRowKey(bossa, entry("F#"))), "F#  (C, +6)");
+  assert.equal(formatRowKey(setlistRowKey(autumn, { key: null, note: null })), "Am");
+  assert.equal(formatRowKey(setlistRowKey(nokey, { key: null, note: null })), "–");
+  assert.equal(formatRowKey(setlistRowKey(nokey, entry("Bb"))), "Bb");
+});
+
+test("with no entry key the song's own opening key (Transposed Key: if set) is shown", () => {
+  const s = parseSongText("Title: T\nArtist: A\nOriginal Key: C\nTransposed Key: D\n\nA:\n| C | G");
+  assert.equal(setlistRowKey(s, null).played, "D");
+});
+
+test("structure: the Structure: header, or the section names in file order", () => {
+  const [autumn, bossa] = songs();
+  assert.deepEqual(plain(setlistStructure(autumn, "rehearsal")), ["Intro", "A", "B", "A", "Coda"]);
+  assert.deepEqual(plain(setlistStructure(bossa, "rehearsal")), ["A", "Drill", "B"]);
+});
+
+test("structure follows the mode: Live leaves out rehearsal sections, Rehearsal leaves out live ones", () => {
+  const [, bossa] = songs();
+  assert.deepEqual(plain(setlistStructure(bossa, "live")), ["A", "B"]);
+  const withHeader = parseSongText("Title: T\nArtist: A\nStructure: A, Drill, B, Show\n\nA:\n| C\n\nDrill:\n-[Tag] rehearsal\n| D\n\nB:\n| E\n\nShow:\n-[Tag] live\n| F");
+  assert.deepEqual(plain(setlistStructure(withHeader, "live")), ["A", "B", "Show"]);
+  assert.deepEqual(plain(setlistStructure(withHeader, "rehearsal")), ["A", "Drill", "B"]);
+});
+
+test("a song's mode: saved, else the set's DefaultView, else the song's, else Rehearsal", () => {
+  assert.equal(viewModeFor("none", { defaultView: "live" }, "rehearsal"), "rehearsal");
+  assert.equal(viewModeFor("none", { defaultView: "live" }, null), "live");
+  assert.equal(viewModeFor("none", {}, null), "rehearsal");
+  assert.equal(viewModeFor("none", undefined, "live"), "live");
+});
+
+test("readSongBlocks sorts songs, setlists and unreadable blocks; registerSong merges a repeated Title+Artist", () => {
+  const registry = {};
+  const r = readSongBlocks([AUTUMN, SET, "Setlist:\n\nA", "Title: Bad\nArtist: B\n\nV:\n| C | G | ("], (p) => { registerSong(registry, p); });
+  assert.deepEqual(Object.keys(plain(r.setlists)), ["friday gig"]);
+  assert.equal(r.errors.length >= 1, true);
+  assert.deepEqual(Object.values(registry).map(s => s.title), ["Autumn Leaves"]);
+  const again = parseSongText(AUTUMN.replace("BPM: 120", "BPM: 90"));
+  const key = registerSong(registry, again);
+  assert.equal(Object.keys(registry).length, 1);
+  assert.equal(registry[key].bpm, 90);
+});
+
+test("setlist.html: its ids exist, it loads the shared scripts, and no loading code is copied into it", () => {
+  const html = read("setlist.html");
+  const ids = new Set([...html.matchAll(/\bid="([^"]+)"/g)].map(m => m[1]));
+  const wanted = [...html.matchAll(/getElementById\(\s*"([^"]+)"/g)].map(m => m[1]);
+  assert.deepEqual(wanted.filter(i => !ids.has(i)), []);
+  for (const f of ["songs.js", "songsource.js", "drive.js", "localfile.js", "theme.js"]) assert.ok(html.includes(`<script src="${f}">`), f);
+  for (const dup of ["function parseSetlistText", "function loadSongsFromDrive", "function activeSource", "fetch(\"songs-data.txt\")", "function resolveSetlist"]) {
+    assert.ok(!html.includes(dup), `${dup} is copied into setlist.html`);
+  }
+  // read-only: no write paths
+  for (const w of ["saveSongToDrive", "deleteSongFromDrive", "createWritable", "method: \"POST\"", "method: \"DELETE\""]) assert.ok(!html.includes(w), w);
+  // the 0025 control and the options bar
+  assert.match(html, /data-view="rehearsal"/);
+  assert.match(html, /data-view="live"/);
+  for (const c of ["key", "structure", "notes", "bpm", "time", "artist"]) assert.ok(html.includes(`data-col="${c}"`), c);
+  assert.match(html, /data-density="compact"/);
+  assert.match(html, /data-density="roomy"/);
+});
+
+test("the view options are kept on the device and never written to the songs file; defaults per ADR 0032", () => {
+  const html = read("setlist.html");
+  assert.match(html, /localStorage\.setItem\(VIEW_KEY/);
+  assert.match(html, /cols: \{ key: true, structure: true, notes: true, bpm: false, time: false, artist: false \}, density: "roomy"/);
+});
+
+test("a row links to Progressions at that entry; an unmatched title is not a link", () => {
+  const html = read("setlist.html");
+  assert.match(html, /progressions\.html#set=\$\{encodeURIComponent\(rec\.set\.name\)\}&i=\$\{i\}/);
+  assert.match(html, /createElement\(song \? "a" : "span"\)/);
+  const prog = read("progressions.html");
+  assert.match(prog, /#set=\(\[\^&\]\*\)\(\?:&i=\(\\d\+\)\)\?/);
+  assert.match(prog, /openSetFromHash\(\)/);
+});
+
+test("every page links to the Setlist page, and Progressions loads the shared scripts instead of its own copies", () => {
+  for (const f of ["scales.html", "progressions.html", "setlist.html"]) assert.ok(read(f).includes('href="setlist.html"'), f);
+  const prog = read("progressions.html");
+  assert.ok(prog.includes('<script src="songsource.js">'));
+  for (const gone of ["function activeSource", "function sourceNeedsReconnect", "function slugFor", "function sameSong", "function storedViewMode", "let driveFileId", "let localFileHandle"]) {
+    assert.ok(!prog.includes(gone), `${gone} is still copied in progressions.html`);
+  }
+});
+
+test("the stylesheet has the phone layout, 44 px targets and a print style for the Setlist page", () => {
+  const css = read("style.css");
+  assert.match(css, /@media print[\s\S]*\.sl-row/);
+  assert.match(css, /\.sl-note \{[^}]*min-height: 44px/);
+  assert.match(css, /\.sl-title \{[^}]*min-height: 44px/);
+});
+
+test("a minor key name (Am, Cm) is read as its root, not as a flat", () => {
+  assert.deepEqual(plain(noteInfoFromName("Am")), { letter: "A", acc: 0 });
+  assert.deepEqual(plain(noteInfoFromName("Bbm")), { letter: "B", acc: -1 });
+  assert.deepEqual(plain(noteInfoFromName("F#m")), { letter: "F", acc: 1 });
+});

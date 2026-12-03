@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Setlist</title>
+<link rel="icon" type="image/svg+xml" href="favicon.svg">
+<script>document.documentElement.dataset.theme="dark";try{document.documentElement.dataset.theme=localStorage.getItem("lyre-theme")||"dark";}catch(e){}</script>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Onest:wght@700&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="brand" href="progressions.html">
+  <svg class="brand-mark" viewBox="0 0 600 600" aria-hidden="true">
+    <circle cx="300" cy="300" r="240" fill="#04223a" stroke="var(--border)" stroke-width="6"/>
+    <path d="M 208.80 275.56 Q 238.80 163.60 300.00 60.00" fill="none" stroke="#046997" stroke-width="56" stroke-linecap="round"/>
+    <path d="M 431.90 223.85 Q 483.87 313.85 507.85 420.00" fill="none" stroke="#60dd8e" stroke-width="56" stroke-linecap="round"/>
+    <path d="M 352.29 495.13 Q 270.32 517.10 180.00 507.85" fill="none" stroke="#4DBEDF" stroke-width="56" stroke-linecap="round"/>
+    <path d="M 300.00 60.00 Q 379.94 133.84 431.90 223.85" fill="none" stroke="#60dd8e" stroke-width="56" stroke-linecap="round"/>
+    <path d="M 507.85 420.00 Q 434.25 473.17 352.29 495.13" fill="none" stroke="#4DBEDF" stroke-width="56" stroke-linecap="round"/>
+    <path d="M 180.00 507.85 Q 178.80 387.52 208.80 275.56" fill="none" stroke="#046997" stroke-width="56" stroke-linecap="round"/>
+  </svg>
+  <span class="brand-text">Lyre</span>
+</a>
+<button type="button" class="theme-toggle" id="themeToggle" title="Toggle light/dark"></button>
+<div class="wrap sl-page">
+  <h1>Setlist</h1>
+  <nav class="page-switch">
+    <a href="scales.html">Scales</a>
+    <a href="progressions.html">Progressions</a>
+    <a href="setlist.html" class="active">Setlist</a>
+  </nav>
+
+  <div class="sl-top">
+    <div class="source-wrap">
+      <button type="button" class="source-chip" id="sourceChipBtn" title="Where your songs come from. Change it on the Progressions page.">
+        <span class="source-dot" id="sourceChipDot"></span>
+        <span class="source-chip-icon" id="sourceChipIcon">&#127760;</span>
+        <span class="source-chip-label" id="sourceChipLabel">Public songs</span>
+        <span class="source-chip-file" id="sourceChipFile"></span>
+      </button>
+    </div>
+    <select id="setSel" class="sl-select" aria-label="Setlist"></select>
+  </div>
+
+  <div class="view-mode" id="viewMode" role="group" aria-label="View mode (ADR 0025)">
+    <button type="button" class="view-seg" data-view="rehearsal" aria-pressed="true" title="Rehearsal: show everything">Rehearsal</button>
+    <button type="button" class="view-seg" data-view="live" aria-pressed="false" title="Live: leave out the sections tagged (rehearsal)">Live</button>
+  </div>
+
+  <details class="sl-options" id="slOptions">
+    <summary>View options</summary>
+    <div class="sl-opt-grid">
+      <label><input type="checkbox" data-col="key"> Key</label>
+      <label><input type="checkbox" data-col="structure"> Structure</label>
+      <label><input type="checkbox" data-col="notes"> Notes</label>
+      <label><input type="checkbox" data-col="bpm"> BPM</label>
+      <label><input type="checkbox" data-col="time"> Time</label>
+      <label><input type="checkbox" data-col="artist"> Artist</label>
+    </div>
+    <div class="sl-density" role="group" aria-label="Layout">
+      <button type="button" data-density="compact" aria-pressed="false">Compact</button>
+      <button type="button" data-density="roomy" aria-pressed="true">Roomy</button>
+    </div>
+  </details>
+
+  <div class="set-warning hidden" id="slWarning"></div>
+  <p class="sl-empty hidden" id="slEmpty"></p>
+  <h2 class="sl-print-title" id="slPrintTitle"></h2>
+  <ol class="sl-list" id="slList"></ol>
+</div>
+<button type="button" class="theme-toggle" id="themeToggle" title="Toggle light/dark"></button>
+
+<script src="theme.js"></script>
+<script src="version.js"></script>
+<script src="theory.js"></script>
+<script src="views.js"></script>
+<script src="songs.js"></script>
+<script src="drive.js"></script>
+<script src="localfile.js"></script>
+<script src="songsource.js"></script>
+<script>
+// ADR 0032: a setlist as a page. Read-only: nothing here writes to the songs file.
+const SETLISTS = {};
+let setEntries = []; // the open set's entries, resolved against SONGS
+const VIEW_KEY = "lyre-setlist-view", LAST_SET_KEY = "lyre-setlist-last";
+const DEFAULT_OPTS = { cols: { key: true, structure: true, notes: true, bpm: false, time: false, artist: false }, density: "roomy" };
+let opts = loadOpts();
+
+function loadOpts() {
+  let saved = null;
+  try { saved = JSON.parse(localStorage.getItem(VIEW_KEY)); } catch (e) {}
+  return {
+    cols: { ...DEFAULT_OPTS.cols, ...((saved && saved.cols) || {}) },
+    density: saved && saved.density === "compact" ? "compact" : "roomy",
+  };
+}
+function saveOpts() { try { localStorage.setItem(VIEW_KEY, JSON.stringify(opts)); } catch (e) {} }
+
+const currentSetKey = () => document.getElementById("setSel").value;
+const setDefault = () => { const r = SETLISTS[currentSetKey()]; return r ? r.set.defaultView : null; };
+const modeOf = (e) => viewModeFor(e.songKey, SONGS[e.songKey], setDefault());
+
+function paintOptions() {
+  document.querySelectorAll("#slOptions [data-col]").forEach(cb => { cb.checked = !!opts.cols[cb.dataset.col]; });
+  document.querySelectorAll("#slOptions [data-density]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.density === opts.density)));
+  document.getElementById("slList").classList.toggle("compact", opts.density === "compact");
+}
+
+// The page's Rehearsal | Live control: pressed when every song in the set is in that mode
+// (none pressed when they differ). Choosing one saves it for every song in the set, as the
+// Progressions page does.
+function paintModeControl() {
+  const modes = new Set(setEntries.filter(e => e.songKey).map(modeOf));
+  document.querySelectorAll("#viewMode .view-seg").forEach(b => b.setAttribute("aria-pressed", String(modes.size === 1 && modes.has(b.dataset.view))));
+}
+
+function cell(cls, text) {
+  const d = document.createElement("div");
+  d.className = "sl-cell " + cls;
+  d.textContent = text;
+  return d;
+}
+
+function paintList() {
+  const list = document.getElementById("slList");
+  list.replaceChildren();
+  const rec = SETLISTS[currentSetKey()];
+  document.getElementById("slEmpty").classList.toggle("hidden", !!rec);
+  if (!rec) { paintModeControl(); return; }
+  document.getElementById("slPrintTitle").textContent = rec.set.name;
+  const titleCount = new Map();
+  setEntries.forEach(e => { if (e.songKey) { const t = SONGS[e.songKey].title.toLowerCase(); titleCount.set(t, (titleCount.get(t) || 0) + 1); } });
+  const warnings = [...rec.set.warnings, ...setEntries.filter(e => e.warning && !e.songKey).map(e => e.warning)];
+  const warnEl = document.getElementById("slWarning");
+  warnEl.textContent = warnings.join(" ");
+  warnEl.classList.toggle("hidden", warnings.length === 0);
+
+  setEntries.forEach((e, i) => {
+    const li = document.createElement("li");
+    li.className = "sl-row" + (e.songKey ? "" : " missing");
+    const song = e.songKey ? SONGS[e.songKey] : null;
+    const head = document.createElement("div");
+    head.className = "sl-head";
+    head.appendChild(cell("sl-num", String(i + 1)));
+    const title = document.createElement(song ? "a" : "span");
+    title.className = "sl-title";
+    title.textContent = song ? song.title : e.text;
+    if (song) title.href = `progressions.html#set=${encodeURIComponent(rec.set.name)}&i=${i}`;
+    head.appendChild(title);
+    const showArtist = opts.cols.artist || (song && titleCount.get(song.title.toLowerCase()) > 1);
+    if (song && showArtist && song.artist) head.appendChild(cell("sl-artist", song.artist));
+    li.appendChild(head);
+    if (!song) {
+      li.appendChild(cell("sl-warn", `\u26A0 ${e.warning}`));
+      list.appendChild(li);
+      return;
+    }
+    const mode = modeOf(e);
+    const meta = document.createElement("div");
+    meta.className = "sl-meta";
+    if (opts.cols.key) meta.appendChild(cell("sl-key", formatRowKey(setlistRowKey(song, e))));
+    if (opts.cols.bpm && song.bpm) meta.appendChild(cell("sl-bpm", `${song.bpm} bpm`));
+    if (opts.cols.time && song.meter) meta.appendChild(cell("sl-time", `${song.meter.beats}/${song.meter.unit}`));
+    if (meta.childElementCount) li.appendChild(meta);
+    if (opts.cols.structure) {
+      const names = setlistStructure(song, mode);
+      if (names.length) li.appendChild(cell("sl-structure", names.join(", ")));
+    }
+    if (opts.cols.notes && e.note) {
+      const note = document.createElement("button");
+      note.type = "button";
+      note.className = "sl-note";
+      note.setAttribute("aria-expanded", "false");
+      note.textContent = e.note;
+      note.addEventListener("click", () => {
+        const open = note.classList.toggle("open");
+        note.setAttribute("aria-expanded", String(open));
+      });
+      li.appendChild(note);
+    }
+    list.appendChild(li);
+  });
+  paintModeControl();
+}
+
+function resolveCurrent() {
+  const rec = SETLISTS[currentSetKey()];
+  const songs = Object.keys(SONGS).map(k => ({ key: k, title: SONGS[k].title, artist: SONGS[k].artist }));
+  setEntries = rec ? resolveSetlist(rec.set, songs) : [];
+}
+
+function paintSetChoices() {
+  const sel = document.getElementById("setSel");
+  const hashName = (() => { const m = /^#set=([^&]*)/.exec(location.hash); try { return m ? decodeURIComponent(m[1]).trim().toLowerCase() : null; } catch (e) { return null; } })();
+  let want = hashName;
+  if (!want) { try { want = localStorage.getItem(LAST_SET_KEY); } catch (e) {} }
+  const keys = Object.keys(SETLISTS).sort();
+  sel.replaceChildren();
+  keys.forEach(k => { const o = document.createElement("option"); o.value = k; o.textContent = SETLISTS[k].set.name; sel.appendChild(o); });
+  sel.disabled = keys.length === 0;
+  if (keys.length === 0) {
+    const none = document.createElement("option"); none.textContent = "No setlists"; sel.appendChild(none);
+    document.getElementById("slEmpty").textContent = "This songs file has no \"Setlist:\" block. Add one on the Progressions page (New Setlist).";
+  }
+  if (want && SETLISTS[want]) sel.value = want;
+}
+
+function showSet() {
+  resolveCurrent();
+  try { if (SETLISTS[currentSetKey()]) localStorage.setItem(LAST_SET_KEY, currentSetKey()); } catch (e) {}
+  paintList();
+}
+
+async function load() {
+  paintSourceChip();
+  try {
+    const texts = await fetchSongTexts();
+    const read = readSongBlocks(texts, (parsed) => { registerSong(SONGS, parsed); });
+    Object.assign(SETLISTS, read.setlists);
+  } catch (e) {
+    console.error("Failed to load songs:", e);
+  }
+  paintSourceChip();
+  paintSetChoices();
+  showSet();
+}
+
+document.getElementById("setSel").addEventListener("change", showSet);
+document.querySelectorAll("#viewMode .view-seg").forEach(b => b.addEventListener("click", () => {
+  setEntries.filter(e => e.songKey).forEach(e => setStoredViewMode(e.songKey, b.dataset.view));
+  paintList();
+}));
+document.querySelectorAll("#slOptions [data-col]").forEach(cb => cb.addEventListener("change", () => {
+  opts.cols[cb.dataset.col] = cb.checked; saveOpts(); paintList();
+}));
+document.querySelectorAll("#slOptions [data-density]").forEach(b => b.addEventListener("click", () => {
+  opts.density = b.dataset.density; saveOpts(); paintOptions();
+}));
+// A signed-out source: the chip is how to sign back in (the other changes are on Progressions).
+document.getElementById("sourceChipBtn").addEventListener("click", async () => {
+  if (!sourceNeedsReconnect()) return;
+  try {
+    if (activeSource() === "drive") await connectDrive();
+    else localFilePermissionGranted = await ensureLocalFilePermission(localFileHandle);
+    await load();
+  } catch (e) { console.error("Couldn't reconnect:", e); }
+});
+window.addEventListener("hashchange", () => { paintSetChoices(); showSet(); });
+
+paintOptions();
+restoreLocalSource().then(load);
+</script>
+</body>
+</html>

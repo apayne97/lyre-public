@@ -2178,6 +2178,90 @@ function stepSetlist(entries, from, dir) {
   return null;
 }
 
+// ---------- Shared by the Progressions and Setlist pages (ADR 0032) ----------
+function slugFor(title) {
+  const s = "custom-" + title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "");
+  return s === "custom-" ? "custom-" + Date.now() : s;
+}
+
+function sameSong(a, b) {
+  return a.title.trim().toLowerCase() === b.title.trim().toLowerCase()
+    && (a.artist || "").trim().toLowerCase() === (b.artist || "").trim().toLowerCase();
+}
+
+// Adds a parsed song to `songs` ({ key: parsed }), replacing the entry with the same
+// Title+Artist if there is one. Returns its key.
+function registerSong(songs, parsed) {
+  const existing = Object.keys(songs).find(k => sameSong(songs[k], parsed));
+  if (existing) { songs[existing] = parsed; return existing; }
+  const key = slugFor(parsed.title);
+  songs[key] = parsed;
+  return key;
+}
+
+// Sorts the blocks of a songs file into songs, setlists and entries that failed to
+// parse. `addSong(parsed, text)` registers each song (the page decides how).
+// Returns { setlists: { lower-cased name: { set, raw } }, errors: [...] }.
+function readSongBlocks(texts, addSong) {
+  const setlists = {}, errors = [];
+  texts.forEach((text, i) => {
+    if (isSetlistBlock(text)) {
+      const set = parseSetlistText(text);
+      if (set.error) errors.push({ id: `load-err-${i}`, title: set.title, artist: "", error: set.error, rawText: text });
+      else setlists[set.name.toLowerCase()] = { set, raw: text };
+      return;
+    }
+    const parsed = parseSongText(text);
+    if (parsed.error) { errors.push({ id: `load-err-${i}`, title: parsed.title, artist: parsed.artist, error: parsed.error, rawText: text }); return; }
+    addSong(parsed, text);
+  });
+  return { setlists, errors };
+}
+
+// ADR 0025: a song's mode on one device is remembered per song.
+const viewKey = (songKey) => `lyre-view-song:${songKey}`;
+function storedViewMode(songKey) {
+  try { const v = localStorage.getItem(viewKey(songKey)); return v === "live" || v === "rehearsal" ? v : null; } catch (e) { return null; }
+}
+function setStoredViewMode(songKey, mode) {
+  try { localStorage.setItem(viewKey(songKey), mode); } catch (e) {}
+}
+// Saved mode, else (in a set) the set's DefaultView, else the song's own, else Rehearsal.
+function viewModeFor(songKey, song, setDefault) {
+  return storedViewMode(songKey) || setDefault || (song && song.defaultView) || "rehearsal";
+}
+
+// ADR 0032: the key a setlist row shows, from the same functions the song's transpose
+// uses (semitonesBetween + transposeSong). `played` is the key it is played in; `own`
+// and `shift` (signed semitones, +1..+6 up, -1..-5 down) are set only when the entry
+// asks for a key that is not the song's own. `semitones` (0..11) is what the page
+// hands transposeSong. A song with no chords has no key: played is null.
+function setlistRowKey(song, entry) {
+  const own = song && song.originalKey;
+  const hasKey = !!song && song.measures.some(m => m.some(ev => !ev.rest));
+  const ownText = hasKey ? own : null;
+  if (!entry || !entry.key) {
+    return { played: hasKey ? (song.transposedKey || own) : null, own: null, shift: null, semitones: 0 };
+  }
+  if (!hasKey) return { played: entry.key.text, own: null, shift: null, semitones: 0 };
+  const semitones = semitonesBetween(own, entry.key.root);
+  if (semitones === 0) return { played: entry.key.text, own: null, shift: null, semitones: 0 };
+  return { played: entry.key.text, own: ownText, shift: semitones <= 6 ? semitones : semitones - 12, semitones };
+}
+function formatRowKey(k) {
+  if (!k.played) return "\u2013";
+  if (!k.own) return k.played;
+  return `${k.played}  (${k.own}, ${k.shift > 0 ? "+" : "\u2212"}${Math.abs(k.shift)})`;
+}
+
+// ADR 0032: the structure the page lists, for one mode: the Structure: header, or the
+// section names in file order, without sections the mode hides (songForView does it).
+function setlistStructure(song, mode) {
+  const shown = songForView(song, mode);
+  if (shown.structure && shown.structure.length > 0) return shown.structure.map(e => e.label || e.name);
+  return shown.sections.map(s => s.name).filter(Boolean);
+}
+
 // A swipe is a go-to-next/previous only when it is deliberate (ADR 0028): a mostly
 // horizontal drag of at least a third of the width, that did not start on a
 // horizontally scrolling area, with no editor or popover open.

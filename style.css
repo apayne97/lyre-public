@@ -1839,3 +1839,53 @@ html:not(.live-mode) .set-note { display: none; }
 .set-nav button:disabled { background: var(--bg-elevated); color: var(--text); opacity: 0.45; cursor: default; }
 .set-nav button:focus-visible { outline: 3px solid #4a90d9; outline-offset: 2px; }
 html.set-mode body { padding-bottom: 84px; }
+
+/* ---- Setlist page (ADR 0032) ---- */
+.sl-page { max-width: 760px; }
+.sl-top { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 12px; }
+.sl-select { flex: 1 1 160px; min-height: 44px; padding: 6px 10px; font: inherit; font-weight: 700; color: var(--text); background: var(--bg-elevated); border: 2px solid var(--ocean-deep); border-radius: 10px; }
+.sl-options { margin-bottom: 14px; border: 1.5px solid var(--border); border-radius: 10px; background: var(--bg-elevated); }
+.sl-options summary { min-height: 44px; display: flex; align-items: center; padding: 0 12px; cursor: pointer; font-weight: 700; }
+.sl-opt-grid { display: flex; flex-wrap: wrap; gap: 4px 6px; padding: 0 8px 6px; }
+.sl-opt-grid label { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 12px; }
+.sl-density { display: flex; gap: 8px; padding: 0 12px 12px; }
+.sl-density button { min-height: 44px; flex: 1; border: 2px solid var(--ocean-deep); border-radius: 999px; background: var(--bg); color: var(--text); font: inherit; font-weight: 700; cursor: pointer; }
+.sl-density button[aria-pressed="true"] { background: var(--ocean-deep); color: #fff; }
+.sl-empty { text-align: center; opacity: 0.8; }
+.sl-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.sl-row { padding: 10px 12px; border: 1.5px solid var(--border); border-radius: 12px; background: var(--bg-elevated); display: flex; flex-direction: column; gap: 6px; }
+.sl-row.missing { opacity: 0.55; }
+.sl-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.sl-num { font-weight: 700; opacity: 0.6; min-width: 1.4em; }
+.sl-title { font-size: 1.15rem; font-weight: 700; color: var(--text); text-decoration: none; min-height: 44px; display: inline-flex; align-items: center; flex: 1 1 auto; }
+a.sl-title:hover { text-decoration: underline; }
+.sl-artist { font-size: 0.8rem; opacity: 0.75; }
+.sl-meta { display: flex; flex-wrap: wrap; gap: 4px 14px; font-weight: 700; }
+.sl-bpm, .sl-time { font-weight: 500; opacity: 0.85; }
+.sl-structure { font-size: 0.9rem; opacity: 0.9; overflow-wrap: anywhere; }
+.sl-warn { font-size: 0.85rem; }
+.sl-note { display: block; width: 100%; min-height: 44px; padding: 6px 10px; text-align: left; font: inherit; font-size: 0.9rem; color: var(--text); background: var(--bg); border: 1px dashed var(--border); border-radius: 8px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sl-note.open { white-space: pre-wrap; overflow: visible; overflow-wrap: anywhere; }
+.sl-list.compact { gap: 0; }
+.sl-list.compact .sl-row { flex-direction: row; align-items: center; flex-wrap: nowrap; gap: 10px; padding: 0 10px; border-radius: 0; border-width: 0 0 1px 0; min-height: 44px; overflow: hidden; }
+.sl-list.compact .sl-head { flex: 1 1 auto; min-width: 0; flex-wrap: nowrap; }
+.sl-list.compact .sl-title { font-size: 1rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; line-height: 44px; }
+.sl-list.compact .sl-artist, .sl-list.compact .sl-structure, .sl-list.compact .sl-note:not(.open) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sl-list.compact .sl-structure { flex: 0 1 30%; }
+.sl-list.compact .sl-note { width: auto; flex: 0 1 30%; min-height: 36px; }
+.sl-list.compact .sl-note.open { flex-wrap: wrap; white-space: pre-wrap; }
+.sl-list.compact .sl-warn { flex: 1 1 auto; }
+.sl-print-title { display: none; }
+@media (max-width: 520px) {
+  /* a narrow screen keeps compact rows to one line by dropping the extra columns beside the title */
+  .sl-list.compact .sl-row { flex-wrap: wrap; row-gap: 0; padding: 4px 10px; }
+  .sl-list.compact .sl-structure, .sl-list.compact .sl-note { flex: 1 1 100%; }
+}
+@media print {
+  .brand, .theme-toggle, .page-switch, .sl-top, .view-mode, .sl-options, h1 { display: none !important; }
+  body { background: #fff; color: #000; }
+  .sl-print-title { display: block; margin: 0 0 8px; }
+  .sl-row { background: none; border-color: #999; break-inside: avoid; color: #000; opacity: 1; }
+  .sl-title, .sl-note { color: #000; }
+  .sl-note { white-space: pre-wrap !important; overflow: visible !important; background: none; border: 0; padding: 0; min-height: 0; text-align: left; }
+}
