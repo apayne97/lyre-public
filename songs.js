@@ -2029,6 +2029,11 @@ function looksMarkdownMangled(text) {
 // find it either. Mirrors devserver.py's own regex-based parse_header,
 // which has always worked this way for the local-server backend.
 function parseSongHeaderTitleArtist(text) {
+  if (isSetlistBlock(text)) {
+    // ADR 0028: a set has its own key (its name), flagged so it never matches a song.
+    const m = /^Setlist:\s*(.*)$/im.exec(text.trim());
+    return { title: m ? m[1].trim() : "", artist: "", setlist: true };
+  }
   const trimmed = text.trim();
   const blankIdx = trimmed.search(/\n\s*\n/);
   const headerText = blankIdx === -1 ? "" : trimmed.slice(0, blankIdx);
@@ -2041,6 +2046,99 @@ function parseSongHeaderTitleArtist(text) {
     else if (mArtist) artist = mArtist[1].trim();
   }
   return { title, artist };
+}
+
+// ---------- Setlists (ADR 0028) ----------
+// A setlist is a block in the songs file whose header starts with "Setlist: <name>"
+// instead of "Title:". Its body is one song per line: "Title | Key | Note".
+function isSetlistBlock(text) {
+  const first = text.split("\n").find(l => l.trim() !== "");
+  return !!first && /^Setlist:/i.test(first.trim());
+}
+
+// A key a setlist entry may ask for: a note name, optionally with a minor mark
+// ("Gm", "Eb", "F#m"). The transpose works on the root, so "Gm" plays in G.
+const SETLIST_KEY_RE = /^([A-G][#b]?)(m|min|-)?$/;
+
+function parseSetlistText(text) {
+  const trimmed = text.trim();
+  const blankIdx = trimmed.search(/\n\s*\n/);
+  const headerText = blankIdx === -1 ? trimmed : trimmed.slice(0, blankIdx);
+  const bodyText = blankIdx === -1 ? "" : trimmed.slice(blankIdx);
+  const warnings = [];
+  let name = null, defaultView = null;
+  for (const raw of headerText.split("\n")) {
+    const line = raw.trim();
+    const mName = /^Setlist:\s*(.*)$/i.exec(line);
+    const mView = /^DefaultView:\s*(.*)$/i.exec(line);
+    if (mName) name = mName[1].trim();
+    else if (mView) {
+      const v = mView[1].trim().toLowerCase();
+      if (v === "rehearsal" || v === "live") defaultView = v;
+      else if (v !== "") warnings.push(`DefaultView: couldn't read "${mView[1].trim()}" (expected Rehearsal or Live), so the set opens in the page's own mode.`);
+    }
+    else if (line !== "") warnings.push(`A setlist's header takes only "Setlist:" and "DefaultView:"; "${line}" is ignored.`);
+  }
+  if (!name) return { error: 'A setlist needs a name: "Setlist: Friday gig".', title: "Untitled setlist", artist: "" };
+
+  const entries = [];
+  bodyText.split("\n").forEach((raw, i) => {
+    const line = raw.trim();
+    if (line === "" || line.startsWith("#")) return;
+    const parts = line.split("|");
+    const title = parts[0].trim();
+    if (title === "") { warnings.push(`Setlist line "${line}" has no song title, so it is skipped.`); return; }
+    let key = null;
+    const rawKey = (parts[1] || "").trim();
+    if (rawKey !== "" && rawKey !== "-") {
+      const m = SETLIST_KEY_RE.exec(rawKey);
+      if (m) key = { text: rawKey, root: m[1] };
+      else warnings.push(`"${title}": couldn't read the key "${rawKey}" (expected a note name like Gm or Eb), so the song's own key is used.`);
+    }
+    const note = parts.slice(2).join("|").trim();
+    entries.push({ text: title, key, note: note || null });
+  });
+  return { setlist: true, name, defaultView, entries, warnings };
+}
+
+// Matches each entry to a loaded song. `songs` is [{ key, title, artist }].
+// "Title" matches case-insensitively; "Title - Artist" picks between songs sharing a
+// title. An entry that matches nothing keeps its place with songKey null and a warning,
+// and Next/Prev skip it. Returns a new entries array; the set itself is not changed.
+function resolveSetlist(set, songs) {
+  const same = (a, b) => a.trim().toLowerCase() === b.trim().toLowerCase();
+  return set.entries.map(entry => {
+    let found = songs.filter(s => same(s.title, entry.text));
+    let warning = null;
+    if (found.length > 1) {
+      warning = `More than one song is titled "${entry.text}"; the first is used. Write "Title - Artist" to pick one.`;
+    } else if (found.length === 0) {
+      for (let at = entry.text.indexOf(" - "); at !== -1; at = entry.text.indexOf(" - ", at + 1)) {
+        const t = entry.text.slice(0, at), a = entry.text.slice(at + 3);
+        found = songs.filter(s => same(s.title, t) && same(s.artist || "", a));
+        if (found.length) break;
+      }
+    }
+    if (found.length === 0) warning = `No song named "${entry.text}" is loaded, so this entry is skipped.`;
+    return { ...entry, songKey: found.length ? found[0].key : null, warning };
+  });
+}
+
+// Which entry Next/Prev should land on, skipping unmatched ones; null at either end.
+function stepSetlist(entries, from, dir) {
+  for (let i = from + dir; i >= 0 && i < entries.length; i += dir) if (entries[i].songKey) return i;
+  return null;
+}
+
+// A swipe is a go-to-next/previous only when it is deliberate (ADR 0028): a mostly
+// horizontal drag of at least a third of the width, that did not start on a
+// horizontally scrolling area, with no editor or popover open.
+// Returns -1 (previous), 1 (next) or 0 (ignore).
+function swipeDecision({ dx, dy, width, startedInScroller, blocked }) {
+  if (blocked || startedInScroller || !(width > 0)) return 0;
+  if (Math.abs(dx) < width / 3) return 0;
+  if (Math.abs(dx) < 2 * Math.abs(dy)) return 0;
+  return dx < 0 ? 1 : -1; // dragging left shows the next song
 }
 
 // "Notes:" is a free-text header field. The header ends at the first blank
@@ -2492,7 +2590,7 @@ function fitMeasureWidth(desired, availableWidth) {
 
 // Every header the parser reads (the one list to extend when a header is added,
 // e.g. DefaultView in ADR 0025). Used to tell "BPM:" from a section heading.
-const SONG_HEADER_KEYS = ["Title", "Artist", "Beats", "Time", "BPM", "BeatWidth", "LyricSize", "Wrap", "DefaultView", "Original Key", "Transposed Key", "Scales", "Structure", "Notes"];
+const SONG_HEADER_KEYS = ["Setlist", "Title", "Artist", "Beats", "Time", "BPM", "BeatWidth", "LyricSize", "Wrap", "DefaultView", "Original Key", "Transposed Key", "Scales", "Structure", "Notes"];
 const SONG_HEADER_RE = new RegExp("^(" + SONG_HEADER_KEYS.map(k => k.replace(/ /g, "\\s+")).join("|") + "):", "i");
 
 // The leading header block, like parseSongText reads it: the lines before the

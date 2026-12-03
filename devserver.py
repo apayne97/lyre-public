@@ -67,6 +67,13 @@ def write_blocks(blocks):
 
 
 def parse_header(text):
+    # ADR 0028: a "Setlist: name" block is keyed on its name, flagged so it never matches a song.
+    for line in text.split("\n"):
+        if line.strip():
+            m = re.match(r"^Setlist:\s*(.*)$", line.strip(), re.I)
+            if m:
+                return "\x00setlist:" + m.group(1).strip(), ""
+            break
     title, artist = None, None
     for line in text.split("\n"):
         line = line.strip()
@@ -161,6 +168,8 @@ class NoCacheHandler(http.server.SimpleHTTPRequestHandler):
             payload = self._read_json_body()
             del_title = payload["title"].strip()
             del_artist = (payload.get("artist") or "").strip()
+            if payload.get("setlist"):  # ADR 0028: a set is keyed on its name
+                del_title = "\x00setlist:" + del_title
         except (json.JSONDecodeError, KeyError, TypeError, ValueError):
             self._json(400, {"error": "Expected JSON body {\"title\": \"...\", \"artist\": \"...\"}"})
             return

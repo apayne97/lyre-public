@@ -98,19 +98,19 @@ async function ensureLocalFileSeeded(handle) {
 
 // Upsert by Title+Artist, same semantics as the local-server/Drive Save.
 async function saveSongToLocalFile(handle, chartText) {
-  const parsed = parseSongText(chartText);
+  const parsed = blockSaveKey(chartText);
   if (parsed.error) throw new Error(parsed.error);
   const blocks = splitDriveBlocks(await readLocalFile(handle));
-  const idx = blocks.findIndex(b => driveBlockMatches(b, parsed.title, parsed.artist));
+  const idx = blocks.findIndex(b => driveBlockMatches(b, parsed.title, parsed.artist, parsed.setlist));
   if (idx === -1) blocks.push(chartText.trim());
   else blocks[idx] = chartText.trim();
   await writeLocalFile(handle, joinDriveBlocks(blocks));
 }
 
 // Returns true if a matching song was actually found and removed.
-async function deleteSongFromLocalFile(handle, title, artist) {
+async function deleteSongFromLocalFile(handle, title, artist, setlist = false) {
   const blocks = splitDriveBlocks(await readLocalFile(handle));
-  const kept = blocks.filter(b => !driveBlockMatches(b, title, artist));
+  const kept = blocks.filter(b => !driveBlockMatches(b, title, artist, setlist));
   await writeLocalFile(handle, joinDriveBlocks(kept));
   return kept.length !== blocks.length;
 }

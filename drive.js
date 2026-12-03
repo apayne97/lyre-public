@@ -325,9 +325,11 @@ function joinDriveBlocks(blocks) {
 // overwritten/deleted by Title+Artist. Using the full parser here used to
 // mean Save on a fixed-up broken entry could never find its OLD (still
 // unparseable) block to replace, silently appending a duplicate instead.
-function driveBlockMatches(blockText, title, artist) {
-  const { title: blockTitle, artist: blockArtist } = parseSongHeaderTitleArtist(blockText);
-  return blockTitle.toLowerCase() === title.toLowerCase()
+function driveBlockMatches(blockText, title, artist, setlist = false) {
+  const { title: blockTitle, artist: blockArtist, setlist: blockIsSet } = parseSongHeaderTitleArtist(blockText);
+  // ADR 0028: a setlist is keyed on its name and never matches a song, or the reverse.
+  return !!blockIsSet === !!setlist
+    && blockTitle.toLowerCase() === title.toLowerCase()
     && (blockArtist || "").toLowerCase() === (artist || "").toLowerCase();
 }
 
@@ -353,21 +355,32 @@ async function ensureDriveFileSeeded(fileId) {
   await writeDriveFile(fileId, joinDriveBlocks(Object.values(SEED_PROGRESSIONS)));
 }
 
-// Upsert by Title+Artist, same semantics as the local Save button.
-async function saveSongToDrive(fileId, chartText) {
+// What a block is saved and found under: a song by Title+Artist, a setlist (ADR 0028)
+// by its name. Returns { error } for text that won't parse.
+function blockSaveKey(chartText) {
+  if (isSetlistBlock(chartText)) {
+    const set = parseSetlistText(chartText);
+    return set.error ? { error: set.error } : { title: set.name, artist: "", setlist: true };
+  }
   const parsed = parseSongText(chartText);
+  return parsed.error ? { error: parsed.error } : { title: parsed.title, artist: parsed.artist, setlist: false };
+}
+
+// Upsert by Title+Artist (a setlist: by name), same semantics as the local Save button.
+async function saveSongToDrive(fileId, chartText) {
+  const parsed = blockSaveKey(chartText);
   if (parsed.error) throw new Error(parsed.error);
   const blocks = splitDriveBlocks(await readDriveFile(fileId));
-  const idx = blocks.findIndex(b => driveBlockMatches(b, parsed.title, parsed.artist));
+  const idx = blocks.findIndex(b => driveBlockMatches(b, parsed.title, parsed.artist, parsed.setlist));
   if (idx === -1) blocks.push(chartText.trim());
   else blocks[idx] = chartText.trim();
   await writeDriveFile(fileId, joinDriveBlocks(blocks));
 }
 
 // Returns true if a matching song was actually found and removed.
-async function deleteSongFromDrive(fileId, title, artist) {
+async function deleteSongFromDrive(fileId, title, artist, setlist = false) {
   const blocks = splitDriveBlocks(await readDriveFile(fileId));
-  const kept = blocks.filter(b => !driveBlockMatches(b, title, artist));
+  const kept = blocks.filter(b => !driveBlockMatches(b, title, artist, setlist));
   await writeDriveFile(fileId, joinDriveBlocks(kept));
   return kept.length !== blocks.length;
 }

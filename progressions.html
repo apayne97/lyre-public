@@ -115,6 +115,27 @@
     </div>
   </div>
 
+  <div class="set-strip hidden" id="setStrip" aria-label="Setlist (ADR 0028)">
+    <div class="set-strip-bar">
+      <button type="button" class="set-drawer-btn" id="setDrawerBtn" aria-expanded="false" aria-controls="setDrawer" title="Show the set list">&#9776; <span id="setName"></span></button>
+      <span class="set-pos" id="setPos"></span>
+      <button type="button" class="set-exit-btn" id="setExitBtn" title="Leave the set and go back to single songs">&#10005;</button>
+    </div>
+    <div class="set-note hidden" id="setNote"></div>
+    <div class="set-warning hidden" id="setWarning"></div>
+    <div class="set-drawer hidden" id="setDrawer">
+      <ol class="set-list" id="setList"></ol>
+      <div class="set-drawer-actions editor-desktop">
+        <button type="button" id="setEditBtn">Edit set text</button>
+        <button type="button" id="setDeleteBtn" class="delete-song-btn">Delete set</button>
+      </div>
+    </div>
+  </div>
+  <div class="set-nav hidden" id="setNav">
+    <button type="button" id="setPrevBtn">&lsaquo; Prev</button>
+    <button type="button" id="setNextBtn">Next &rsaquo;</button>
+  </div>
+
   <div class="song-notice hidden" id="sourceNotice">
     <span id="sourceNoticeText"></span>
     <button type="button" id="noticeSignInBtn" class="src-btn primary">Sign in</button>
@@ -164,6 +185,7 @@ F | G | Em7 | A7"></textarea>
       </div>
       <div class="song-btn-row">
         <button type="button" id="newSongBtn">New Song</button>
+        <button type="button" id="newSetlistBtn" title="Start a setlist: a Setlist: block listing songs, keys and notes">New Setlist</button>
         <button type="button" id="loadSongBtn">Load</button>
         <button type="button" id="previewSongBtn">Preview</button>
         <button type="button" id="saveSongBtn">Save &amp; overwrite</button>
@@ -306,6 +328,9 @@ let seekStartUnit = null; // where the next Play starts, in 16th-note units (ADR
 // for the selected song into the editable textarea (SONGS only holds the
 // parsed form, which isn't reversible back into the original text).
 const SONG_RAW_TEXT = {};
+// ADR 0028: setlist blocks from the songs file, by lower-cased name. Never in SONGS,
+// so they are never listed as songs or drawn as charts. { set: parsed, raw: text }
+const SETLISTS = {};
 for (const key in SONG_TEXTS) SONG_RAW_TEXT[key] = SONG_TEXTS[key];
 
 // Saved entries that failed to parse (see loadSavedSongs) — never make it
@@ -2051,7 +2076,16 @@ async function loadSavedSongs(songSel) {
     FILE_MANGLED_WARNING = !!(driveFileId || localFileHandle) && !viewingPublic && looksMarkdownMangled(texts.join("\n"));
     updateStorageStatusUI();
     const loadErrors = [];
+    for (const k in SETLISTS) delete SETLISTS[k];
     texts.forEach((text, i) => {
+      if (isSetlistBlock(text)) {
+        const set = parseSetlistText(text);
+        if (set.error) {
+          console.error(`saved setlist entry ${i}: ${set.error}`);
+          loadErrors.push({ id: `load-err-${i}`, title: set.title, artist: "", error: set.error, rawText: text });
+        } else SETLISTS[set.name.toLowerCase()] = { set, raw: text };
+        return;
+      }
       const parsed = parseSongText(text);
       if (parsed.error) {
         console.error(`saved song entry ${i}: ${parsed.error}`);
@@ -2063,6 +2097,7 @@ async function loadSavedSongs(songSel) {
     });
     SONG_LOAD_ERRORS = loadErrors;
     updateSongLoadErrorBadge();
+    if (window.refreshSetlists) window.refreshSetlists();
     songsLoadFinished = true;
     updateStorageStatusUI();
   } catch (e) {
@@ -2629,10 +2664,11 @@ async function init() {
 
   songSel.addEventListener("change", () => { resetTransport(); clearSeekPoint(); render(); });
 
+  let currentSet = null; // ADR 0028: { key, entries, index } while a set is open
   // ADR 0025: the Rehearsal | Live switch. Changing mode stops playback first, then
   // redraws, so a song never changes shape under a running transport. `keys` lets a
   // setlist page set the saved mode of every song on it (default: the open song).
-  function setViewMode(mode, keys = [songSel.value]) {
+  function setViewMode(mode, keys = currentSet ? setSongKeys() : [songSel.value]) {
     for (const k of keys) { try { localStorage.setItem(viewKey(k), mode); } catch (e) {} }
     if (mode === viewMode) return;
     viewMode = mode;
@@ -2650,6 +2686,177 @@ async function init() {
   }
   window.setViewMode = setViewMode;
   document.querySelectorAll("#viewMode .view-seg").forEach(b => b.addEventListener("click", () => setViewMode(b.dataset.view)));
+
+  // ---- ADR 0028: setlists ----
+  // A set is chosen in the song picker; the page then plays through its songs with a
+  // strip (n / N and a drawer), big Prev/Next buttons and a deliberate horizontal swipe.
+  function resolveSet(key) {
+    const songs = [...songSel.options].filter(o => SONGS[o.value]).map(o => ({ key: o.value, title: SONGS[o.value].title, artist: SONGS[o.value].artist }));
+    return resolveSetlist(SETLISTS[key].set, songs);
+  }
+  function setSongKeys() { return currentSet ? currentSet.entries.filter(e => e.songKey).map(e => e.songKey) : []; }
+  function paintSetStrip() {
+    const strip = document.getElementById("setStrip"), nav = document.getElementById("setNav");
+    const on = !!currentSet;
+    strip.classList.toggle("hidden", !on);
+    nav.classList.toggle("hidden", !on);
+    document.documentElement.classList.toggle("set-mode", on);
+    if (!on) return;
+    const { entries, index, key } = currentSet;
+    const rec = SETLISTS[key];
+    document.getElementById("setName").textContent = rec.set.name;
+    document.getElementById("setPos").textContent = index >= 0 ? `${index + 1} / ${entries.length}` : `– / ${entries.length}`;
+    const entry = entries[index];
+    const noteEl = document.getElementById("setNote");
+    const bits = entry ? [entry.key ? `in ${entry.key.text}` : null, entry.note].filter(Boolean) : [];
+    noteEl.textContent = bits.join(" · ");
+    noteEl.classList.toggle("hidden", bits.length === 0);
+    const warnings = [...rec.set.warnings, ...entries.filter(e => e.warning).map(e => e.warning)];
+    const warnEl = document.getElementById("setWarning");
+    warnEl.textContent = warnings.join(" ");
+    warnEl.classList.toggle("hidden", warnings.length === 0);
+    document.getElementById("setPrevBtn").disabled = stepSetlist(entries, index, -1) === null;
+    document.getElementById("setNextBtn").disabled = stepSetlist(entries, index, 1) === null;
+    const list = document.getElementById("setList");
+    list.replaceChildren();
+    entries.forEach((e, i) => {
+      const li = document.createElement("li");
+      li.className = "set-item" + (i === index ? " current" : "") + (e.songKey ? "" : " missing");
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.disabled = !e.songKey;
+      const title = document.createElement("span");
+      title.className = "set-item-title";
+      title.textContent = e.songKey ? SONGS[e.songKey].title : e.text;
+      btn.appendChild(title);
+      const meta = [e.key ? e.key.text : null, e.note].filter(Boolean).join(" · ");
+      if (meta || e.warning) {
+        const sub = document.createElement("span");
+        sub.className = "sub";
+        sub.textContent = e.songKey ? meta : `⚠ ${e.warning}`;
+        btn.appendChild(sub);
+      }
+      btn.addEventListener("click", () => { gotoSetEntry(i); toggleSetDrawer(false); });
+      li.appendChild(btn);
+      list.appendChild(li);
+    });
+  }
+  function toggleSetDrawer(open) {
+    document.getElementById("setDrawer").classList.toggle("hidden", !open);
+    document.getElementById("setDrawerBtn").setAttribute("aria-expanded", String(open));
+  }
+  function gotoSetEntry(i) {
+    const entry = currentSet && currentSet.entries[i];
+    if (!entry || !entry.songKey) return;
+    currentSet.index = i;
+    songSel.value = entry.songKey;
+    songSel.dispatchEvent(new Event("change", { bubbles: true })); // render() resets the key to the song's own
+    if (entry.key) {
+      transposeKeySel.value = canonicalKeyName(entry.key.root);
+      transposeKeySel.dispatchEvent(new Event("change", { bubbles: true }));
+    }
+    paintSetStrip();
+    window.scrollTo({ top: 0 });
+  }
+  function startSet(key) {
+    if (!SETLISTS[key]) return;
+    const entries = resolveSet(key);
+    currentSet = { key, entries, index: entries.findIndex(e => e.songKey) };
+    toggleSetDrawer(false);
+    // The set's DefaultView forces the mode for every song in it (ADR 0028 / 0025).
+    if (SETLISTS[key].set.defaultView) setViewMode(SETLISTS[key].set.defaultView, setSongKeys());
+    if (currentSet.index >= 0) gotoSetEntry(currentSet.index); else paintSetStrip();
+  }
+  function exitSet() {
+    if (!currentSet) return;
+    currentSet = null;
+    toggleSetDrawer(false);
+    paintSetStrip();
+  }
+  // Re-match the open set after the songs or the set text changed; stay on the same song.
+  function refreshSetlists() {
+    if (!currentSet) return;
+    if (!SETLISTS[currentSet.key]) { exitSet(); return; }
+    const was = currentSet.entries[currentSet.index];
+    currentSet.entries = resolveSet(currentSet.key);
+    const at = was ? currentSet.entries.findIndex(e => e.songKey === was.songKey) : -1;
+    currentSet.index = at >= 0 ? at : currentSet.entries.findIndex(e => e.songKey);
+    paintSetStrip();
+  }
+  // Preview/Save of a "Setlist:" block: store it, then show it (or re-match it if it is open).
+  // Returns { error } or { key }.
+  function applySetlistText(rawText) {
+    const set = parseSetlistText(rawText);
+    if (set.error) return { error: set.error };
+    const key = set.name.toLowerCase();
+    SETLISTS[key] = { set, raw: rawText };
+    if (currentSet && currentSet.key === key) refreshSetlists(); else startSet(key);
+    return { key };
+  }
+  window.exitSet = exitSet;
+  window.refreshSetlists = refreshSetlists;
+  const stepSet = (dir) => {
+    if (!currentSet) return;
+    if (loop && loop.isPlaying()) resetTransport(); // a song never changes under a running transport
+    const to = stepSetlist(currentSet.entries, currentSet.index, dir);
+    if (to !== null) gotoSetEntry(to);
+  };
+  document.getElementById("setPrevBtn").addEventListener("click", () => stepSet(-1));
+  document.getElementById("setNextBtn").addEventListener("click", () => stepSet(1));
+  document.getElementById("setDrawerBtn").addEventListener("click", () => toggleSetDrawer(document.getElementById("setDrawer").classList.contains("hidden")));
+  document.getElementById("setExitBtn").addEventListener("click", exitSet);
+  document.getElementById("setEditBtn").addEventListener("click", () => {
+    if (!currentSet) return;
+    setEditorOpen(true);
+    document.getElementById("songError").classList.add("hidden");
+    fixingLoadErrorId = null;
+    document.getElementById("songText").value = SETLISTS[currentSet.key].raw;
+  });
+  document.getElementById("setDeleteBtn").addEventListener("click", async () => {
+    if (!currentSet) return;
+    const key = currentSet.key, name = SETLISTS[key].set.name;
+    const deleteTarget = localFileHandle
+      ? `your local file "${localFileName}"`
+      : driveFileId ? `your Google Drive file "${driveFileName || driveFileId}"` : "songs-data.txt";
+    if (!confirm(`Delete the setlist "${name}"? This removes it from ${deleteTarget} too. The songs stay.`)) return;
+    delete SETLISTS[key];
+    exitSet();
+    try {
+      if (localFileHandle) { await ensureLocalFileConnected(); await deleteSongFromLocalFile(localFileHandle, name, "", true); }
+      else if (driveFileId) { await ensureDriveConnected(); await deleteSongFromDrive(driveFileId, name, "", true); updateStorageStatusUI(); }
+      else {
+        const r = await fetch("/api/songs", { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ title: name, setlist: true }) });
+        if (!r.ok) throw new Error("delete failed");
+      }
+    } catch (e) {
+      showDriveUnavailable(e);
+      console.error("Failed to delete the setlist:", e);
+    }
+  });
+  // Swipe: only a deliberate, mostly horizontal drag (see swipeDecision in songs.js).
+  {
+    let t0 = null;
+    const inHScroller = (el) => {
+      for (; el && el !== document.body; el = el.parentElement) {
+        if (el.scrollWidth > el.clientWidth + 1 && /(auto|scroll)/.test(getComputedStyle(el).overflowX)) return true;
+      }
+      return false;
+    };
+    const popoverOpen = () => !!document.querySelector(".picker-popup, #sourcePopover:not(.hidden)")
+      || !document.getElementById("addSongRow").classList.contains("hidden");
+    document.addEventListener("touchstart", (ev) => {
+      if (!currentSet || ev.touches.length !== 1) { t0 = null; return; }
+      const t = ev.touches[0];
+      t0 = { x: t.clientX, y: t.clientY, scroller: inHScroller(ev.target), blocked: popoverOpen() };
+    }, { passive: true });
+    document.addEventListener("touchend", (ev) => {
+      const start = t0; t0 = null;
+      if (!start || !currentSet) return;
+      const t = ev.changedTouches[0];
+      const dir = swipeDecision({ dx: t.clientX - start.x, dy: t.clientY - start.y, width: window.innerWidth, startedInScroller: start.scroller, blocked: start.blocked || popoverOpen() });
+      if (dir) stepSet(dir);
+    }, { passive: true });
+  }
 
   // The visible song picker is just a display for songSel's current
   // option, plus a button that opens a popup over the SAME <select> — all
@@ -2672,13 +2879,19 @@ async function init() {
         onDelete: () => deleteSongLoadError(entry.id),
       });
     });
+    Object.keys(SETLISTS).sort().forEach((k) => {
+      const n = SETLISTS[k].set.entries.length;
+      items.push({ value: `__set_${k}`, label: SETLISTS[k].set.name, sub: `${n} song${n === 1 ? "" : "s"}`, group: "Setlists" });
+    });
     openPickerPopup({
       anchorEl: e.currentTarget,
-      title: "Choose a song",
+      title: "Choose a song or a setlist",
       items,
       selectedValue: songSel.value,
       search: true,
       onSelect: (value) => {
+        if (value.startsWith("__set_")) { startSet(value.slice("__set_".length)); return; }
+        exitSet();
         if (value.startsWith("__error_")) {
           openSongLoadErrorInEditor(value.slice("__error_".length));
           return;
@@ -2881,6 +3094,8 @@ async function init() {
     songSel.innerHTML = "";
     for (const key in SONGS) delete SONGS[key];
     for (const key in SONG_RAW_TEXT) delete SONG_RAW_TEXT[key];
+    for (const key in SETLISTS) delete SETLISTS[key];
+    if (window.exitSet) window.exitSet();
     if ((driveFileId || localFileHandle) && !viewingPublic) return;
     for (const key in SONG_TEXTS) {
       const parsed = parseSongText(SONG_TEXTS[key]);
@@ -3259,6 +3474,17 @@ async function init() {
     textarea.setSelectionRange(titleLineEnd, titleLineEnd);
   });
 
+  // New Setlist (ADR 0028): a Setlist: block to fill in, one "Title | Key | Note" per line.
+  document.getElementById("newSetlistBtn").addEventListener("click", () => {
+    document.getElementById("songError").classList.add("hidden");
+    fixingLoadErrorId = null;
+    const textarea = document.getElementById("songText");
+    textarea.value = "Setlist: \nDefaultView: \n\n# One song per line: Title | Key | Note\n# Key and Note are optional. Title - Artist picks between songs with one title.\n";
+    const nameEnd = "Setlist:".length + 1;
+    textarea.focus();
+    textarea.setSelectionRange(nameEnd, nameEnd);
+  });
+
   // Import MusicXML: reads a .musicxml/.mxl file into TEXT in the songs
   // grammar (see musicxml.js, ADR 0003) — shown here with every warning about
   // what the grammar couldn't carry over. Nothing is stored; "Add to editor"
@@ -3340,6 +3566,12 @@ async function init() {
   document.getElementById("previewSongBtn").addEventListener("click", () => {
     const errorEl = document.getElementById("songError");
     const rawText = document.getElementById("songText").value;
+    if (isSetlistBlock(rawText)) {
+      const r = applySetlistText(rawText);
+      errorEl.textContent = r.error || "";
+      errorEl.classList.toggle("hidden", !r.error);
+      return;
+    }
     const parsed = parseSongText(rawText);
     if (parsed.error) {
       errorEl.textContent = parsed.error;
@@ -3347,6 +3579,7 @@ async function init() {
       return;
     }
     errorEl.classList.add("hidden");
+    exitSet();
     const key = saveSongOption(songSel, parsed);
     SONG_RAW_TEXT[key] = rawText;
     songSel.value = key;
@@ -3357,18 +3590,26 @@ async function init() {
   document.getElementById("saveSongBtn").addEventListener("click", async () => {
     const errorEl = document.getElementById("songError");
     const rawText = document.getElementById("songText").value;
-    const parsed = parseSongText(rawText);
-    if (parsed.error) {
-      errorEl.textContent = parsed.error;
-      errorEl.classList.remove("hidden");
-      return;
+    if (isSetlistBlock(rawText)) {
+      const r = applySetlistText(rawText); // ADR 0028: a set is saved under its name, not Title+Artist
+      errorEl.textContent = r.error || "";
+      errorEl.classList.toggle("hidden", !r.error);
+      if (r.error) return;
+    } else {
+      const parsed = parseSongText(rawText);
+      if (parsed.error) {
+        errorEl.textContent = parsed.error;
+        errorEl.classList.remove("hidden");
+        return;
+      }
+      errorEl.classList.add("hidden");
+      exitSet();
+      const key = saveSongOption(songSel, parsed);
+      SONG_RAW_TEXT[key] = rawText;
+      songSel.value = key;
+      resetTransport();
+      render();
     }
-    errorEl.classList.add("hidden");
-    const key = saveSongOption(songSel, parsed);
-    SONG_RAW_TEXT[key] = rawText;
-    songSel.value = key;
-    resetTransport();
-    render();
 
     try {
       if (localFileHandle) {
