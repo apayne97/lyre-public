@@ -1844,9 +1844,13 @@ html.set-mode body { padding-bottom: 84px; }
 .sl-page { max-width: 760px; }
 .sl-top { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 12px; }
 .sl-select { flex: 1 1 160px; min-height: 44px; padding: 6px 10px; font: inherit; font-weight: 700; color: var(--text); background: var(--bg-elevated); border: 2px solid var(--ocean-deep); border-radius: 10px; }
-.sl-options { margin-bottom: 14px; border: 1.5px solid var(--border); border-radius: 10px; background: var(--bg-elevated); }
-.sl-options summary { min-height: 44px; display: flex; align-items: center; padding: 0 12px; cursor: pointer; font-weight: 700; }
-.sl-opt-grid { display: flex; flex-wrap: wrap; gap: 4px 6px; padding: 0 8px 6px; }
+.sl-options { position: relative; margin-bottom: 14px; }
+.sl-options summary { list-style: none; min-height: 44px; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 14px; cursor: pointer; font-weight: 700; border: 2px solid var(--ocean-deep); border-radius: 10px; background: var(--bg-elevated); }
+.sl-options summary::-webkit-details-marker { display: none; }
+.sl-options[open] summary { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+.sl-options[open] .sl-caret { transform: rotate(180deg); }
+.sl-opt-panel { position: absolute; top: 100%; left: 0; right: 0; z-index: 20; padding: 6px 4px 10px; background: var(--bg-elevated); border: 2px solid var(--ocean-deep); border-top: 0; border-radius: 0 0 10px 10px; box-shadow: 0 8px 18px rgba(0,0,0,.35); }
+.sl-opt-grid { display: flex; flex-wrap: wrap; gap: 0 6px; padding: 0 8px 6px; }
 .sl-opt-grid label { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 12px; }
 .sl-density { display: flex; gap: 8px; padding: 0 12px 12px; }
 .sl-density button { min-height: 44px; flex: 1; border: 2px solid var(--ocean-deep); border-radius: 999px; background: var(--bg); color: var(--text); font: inherit; font-weight: 700; cursor: pointer; }
