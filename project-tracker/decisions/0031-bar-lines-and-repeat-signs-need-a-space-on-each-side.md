@@ -1,6 +1,6 @@
 # 0031: Every bar line and repeat sign needs whitespace on each side; a glued one is a parse error that names the fix
 
-- **Status:** proposed
+- **Status:** accepted
 - **Date:** 2026-12-03
 - **Supersedes:** (none). Narrows 0017 (and 0009's sign list) only: what counts as a bar line and a repeat sign. What a sign means, and where a repeat may stand, is unchanged. (0017 is not edited; this ADR says so.)
 - **Review by:** (optional)
