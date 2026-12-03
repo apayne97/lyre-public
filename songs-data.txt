@@ -238,3 +238,14 @@ Clave:
 
 Chords:
 Cm | Cm | G7 | G7
+
+---
+Setlist: Tutorial tour
+DefaultView: Rehearsal
+
+# A setlist is a block like a song: one song per line, "Title | Key | Note". Pick it in the song picker.
+Start here
+Tutorial 1: Chart basics
+Tutorial 2: Lyrics | - | the words under the bars
+Tutorial 3: Notation | C
+Tutorial 4: Rhythm and playback | - | press Play

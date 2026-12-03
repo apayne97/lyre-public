@@ -13,6 +13,7 @@ const {
   parseSongText, parseMelodyVoiceLine, parsePercussionVoiceLine,
   parseKeySignature, abbreviateSectionName, resolveStructureEntry, occurrenceIndexForTag, structureOccurrences, sectionAbbreviationWarnings,
   expandNotationRepeats, notationBarCount, notationPlayedBars, notationPlayPlan,
+  isSetlistBlock, parseSetlistText,
   SONG_TEXTS, setNotesInRawText, splitLyricSegments, lyricLineShape, fitLyricFragments, parseSongHeaderTitleArtist, looksMarkdownMangled,
 } = loadLyre();
 
@@ -240,6 +241,12 @@ test("songs-data.txt (real saved content, incl. Cuban Son's rhythm/pitch-split m
   const blocks = text.split(/\n---\n/).filter(b => b.trim());
   assert.ok(blocks.length >= 2, "expected multiple \\n---\\n-separated songs in songs-data.txt");
   for (const block of blocks) {
+    if (isSetlistBlock(block)) { // ADR 0028: a set parses by its own grammar and is not a song
+      const set = parseSetlistText(block);
+      assert.ok(!set.error, set.error);
+      assert.deepEqual(plain(set.warnings), [], `${set.name}: ${set.warnings.join(" | ")}`);
+      continue;
+    }
     const title = (/^Title:\s*(.+)$/m.exec(block) || [, "(untitled)"])[1];
     const song = parseSongText(block);
     assert.ok(!song.error, `${title}: ${song.error}`);
