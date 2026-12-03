@@ -336,3 +336,13 @@ test("playback timing for each signature: a bar lasts beats x 60/BPM seconds", (
     assert.ok(Math.abs(t.totalSec - 3 * beats * 0.5) < 1e-9, `${sig}: 3 bars`);
   }
 });
+
+test("-[Time] and -[BPM] work beside a 0025 -[Tag], in either order, and the view still applies", () => {
+  const { songForView } = loadLyre();
+  const s = parseSongText("Title: T\n\nA:\n-[Tag] live\n-[Time] 7/8\n-[BPM] 180\nC | G\n\nB:\n-[Time] 6/8\n-[Tag] rehearsal\nD");
+  assert.ok(!s.error, s.error);
+  assert.deepEqual(plain(s.sections.map(x => [x.view, x.meter.beats, x.bpm])), [["live", 7, 180], ["rehearsal", 6, null]]);
+  const live = songForView(s, "live");
+  assert.deepEqual(plain(live.sections.map(x => x.name)), ["A"]);
+  assert.equal(live.sections[0].meter.beats, 7, "a view filter keeps the section's meter");
+});
