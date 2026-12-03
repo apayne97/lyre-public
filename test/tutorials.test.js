@@ -75,6 +75,7 @@ const SECTION_FEATURES = {
   "notation: lyrics in a block": [T3, blockLyric],
   "rhythm: -[Rhythm] lines": [T4, anyLine(sec => sec.lines, /^-\[Rhythm\]/)],
   "rhythm: -[Perc] lines": [T4, anyLine(sec => sec.lines, /^-\[Perc\]/)],
+  "rhythm: -[Time] time signature for one section": [T4, anyLine(sec => sec.lines, /^-\[Time\]\s+\d+\/\d/)],
   "rhythm: tumbao voices and ties": [T4, anyLine(noteLines, /^-\[Notes\]\s*\(/)],
 };
 const headerNotes = title => PARSED[title].header.split("\n").filter(l => /^Notes:/.test(l));

@@ -3241,7 +3241,7 @@ async function init() {
       for (const w of result.warnings) { const li = document.createElement("li"); li.textContent = w; ul.appendChild(li); }
       warningsEl.appendChild(ul);
       textEl.value = result.text;
-      noteEl.textContent = `${file.name}: ${result.bars} bars. The song needs "Beats: ${result.header.beats}" in its header` + (result.header.originalKey ? ` and "Original Key: ${result.header.originalKey}" to transpose properly.` : ".");
+      noteEl.textContent = `${file.name}: ${result.bars} bars. The song needs "${result.header.time ? `Time: ${result.header.time}` : `Beats: ${result.header.beats}`}" in its header` + (result.header.originalKey ? ` and "Original Key: ${result.header.originalKey}" to transpose properly.` : ".");
     });
 
     document.getElementById("mxImportCopyBtn").addEventListener("click", async () => {

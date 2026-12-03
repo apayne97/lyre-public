@@ -284,3 +284,55 @@ test("the editor highlighter knows Time:, -[Time] and a bar's (n/d) prefix", () 
   assert.match(html, /<span class="hl-barlen">\(3\/4\)<\/span> G/);
   assert.match(html, /<span class="hl-barlen">\(3\+2\+2\)<\/span> D/);
 });
+
+// ---- MusicXML import (ADR 0030): beats and beat-type are read as written ----
+const mxScore = (beats, beatType, notes) => `<score-partwise><part-list><score-part id="P1"/></part-list><part id="P1">` +
+  `<measure number="1"><attributes><divisions>2</divisions><time><beats>${beats}</beats><beat-type>${beatType}</beat-type></time></attributes>${notes}</measure></part></score-partwise>`;
+const mxNote = (step, dur) => `<note><pitch><step>${step}</step><octave>4</octave></pitch><duration>${dur}</duration></note>`;
+
+test("MusicXML import keeps 6/8, 7/8 and 3/2 as Time: signatures, with pins in the beat-type note", async () => {
+  const { importMusicXml, musicXmlHeaderText } = loadLyre();
+  // 7/8 with divisions 2 (a quarter = 2): seven eighths are 1 division each.
+  const seven = await importMusicXml(new TextEncoder().encode(mxScore(7, 8, ["C", "D", "E", "F", "G", "A", "B"].map(n => mxNote(n, 1)).join(""))));
+  assert.equal(seven.error, undefined);
+  assert.equal(seven.header.time, "7/8");
+  assert.equal(seven.header.beats, 7);
+  assert.ok(!seven.warnings.some(w => /quarter-note beats/.test(w)), "no convert-with-warning for an 8");
+  assert.match(musicXmlHeaderText(seven.header), /^Time: 7\/8$/m);
+  assert.match(seven.text, /C4@1 D4@2 E4@3 F4@4 G4@5 A4@6 B4@7-/);
+  const song = parseSongText(`${musicXmlHeaderText(seven.header)}\n\n${seven.text}`);
+  assert.equal(song.error, undefined);
+  assert.deepEqual(plain(song.meter), { beats: 7, unit: 8, upb: 2, groups: [2, 2, 3] });
+  assert.equal(song.warnings.length, 0);
+  assert.deepEqual(plain(song.notationBlocks[0].voices[0].map(e => [e.pos, e.dur])), [[0, 2], [2, 2], [4, 2], [6, 2], [8, 2], [10, 2], [12, 2]]);
+
+  const six = await importMusicXml(new TextEncoder().encode(mxScore(6, 8, mxNote("C", 3) + mxNote("G", 3))));
+  assert.equal(six.header.time, "6/8");
+  assert.match(six.text, /C4@1 G4@4-/);
+
+  const threeTwo = await importMusicXml(new TextEncoder().encode(mxScore(3, 2, mxNote("C", 12))));
+  assert.equal(threeTwo.header.time, "3/2");
+  assert.equal(parseSongText(`${musicXmlHeaderText(threeTwo.header)}\n\n${threeTwo.text}`).error, undefined);
+});
+
+test("MusicXML import: 4/4 and 3/4 still write Beats:, and a 3/16 or 4/1 is converted with a warning as before", async () => {
+  const { importMusicXml, musicXmlHeaderText } = loadLyre();
+  const three = await importMusicXml(new TextEncoder().encode(mxScore(3, 4, mxNote("C", 6))));
+  assert.equal(three.header.time, undefined);
+  assert.match(musicXmlHeaderText(three.header), /^Beats: 3$/m);
+  const whole = await importMusicXml(new TextEncoder().encode(mxScore(2, 1, mxNote("C", 16))));
+  assert.ok(whole.warnings.some(w => /2\/1 time signature was imported as 8 quarter-note beats/.test(w)));
+  assert.equal(whole.header.time, undefined);
+  const sixteenth = await importMusicXml(new TextEncoder().encode(mxScore(4, 16, mxNote("C", 1))));
+  assert.ok(sixteenth.warnings.some(w => /4\/16 time signature was imported as 1 quarter-note beats/.test(w)));
+});
+
+test("playback timing for each signature: a bar lasts beats x 60/BPM seconds", () => {
+  for (const [sig, beats] of [["7/8", 7], ["6/8", 6], ["9/8", 9], ["12/8", 12], ["5/4", 5]]) {
+    const m = parseTimeSpec(sig).meter;
+    assert.ok(Math.abs(barUnits(m) * secPer16th(120, m) - beats * 0.5) < 1e-9, sig);
+    const s = song(sig, "V:\nC | G\n\nW:\nD");
+    const t = playbackBars(entriesOf(s), s.meter, 120, 120);
+    assert.ok(Math.abs(t.totalSec - 3 * beats * 0.5) < 1e-9, `${sig}: 3 bars`);
+  }
+});
