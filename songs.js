@@ -344,6 +344,33 @@ function sectionTempo(x, ownBpm, prevSec16) {
   return { sec16: prevSec16, bpm: 60 / prevSec16 / m.upb };
 }
 
+// ADR 0030 playback timeline. `entries` are the rows in PLAY order ({ section,
+// row }, repeats already expanded). Walks every bar once and returns
+// { bars, totalUnits, totalSec } where each bar is { entry, bar, measure,
+// meter, startUnit, startSec, sec16, units }: positions in 16th units (bars
+// of different lengths just add up) and seconds, each section playing at its
+// own tempo (sectionTempo: its -[BPM], else the 16th speed carried over).
+// `headerBpm` (the song's own BPM, may be null) lets a section's -[BPM] follow
+// the BPM slider: it scales by bpm / headerBpm.
+function playbackBars(entries, headerMeter, headerBpm, bpm) {
+  const hm = asMeter(headerMeter);
+  const speed = headerBpm ? bpm / headerBpm : 1;
+  let prev = secPer16th(bpm, hm), unit = 0, sec = 0;
+  const bars = [];
+  entries.forEach((entry, ei) => {
+    const section = entry.section || {};
+    const sm = section.meter ? asMeter(section.meter) : hm;
+    prev = sectionTempo(sm, section.bpm ? section.bpm * speed : null, prev).sec16;
+    entry.row.measures.forEach((measure, bi) => {
+      const mt = measure.beatsPerMeasure ? asMeter(measure) : sm;
+      const units = barUnits(mt);
+      bars.push({ entry: ei, bar: bi, measure, meter: mt, startUnit: unit, startSec: sec, sec16: prev, units });
+      unit += units; sec += units * prev;
+    });
+  });
+  return { bars, totalUnits: unit, totalSec: sec };
+}
+
 const NC_RE = /^N\.?C\.?$/i;
 
 // A single chord/rest bar -> its events array (a rest bar is one event
@@ -2362,6 +2389,31 @@ function readSongHeader(text, key) {
   return null;
 }
 
+// The meter in force at line `lineIdx` of the song text (ADR 0030): the nearest
+// "-[Time]" line in the same section, else the header's "Time:" / "Beats:".
+// Used by the editor's Copy rhythm, which reads one line out of context.
+function meterAtLine(text, lineIdx) {
+  const lines = text.split("\n");
+  let i = Math.min(lineIdx, lines.length - 1);
+  const { start, end } = songHeaderRange(lines);
+  for (; i >= end; i--) {
+    const t = lines[i].trim();
+    const m = SECTION_TIME_RE.exec(t);
+    if (m && m[1].toLowerCase() === "time") { const r = parseTimeSpec(m[2]); if (r.meter) return r.meter; }
+    if (!/^\s/.test(lines[i]) && !t.includes("|") && !t.startsWith(">") && !t.startsWith("-") && /^.+:$/.test(t)) break; // the heading: the section starts here
+  }
+  // a -[Time] below the cursor line in the same section still applies to it
+  for (let j = lineIdx + 1; j < lines.length; j++) {
+    const t = lines[j].trim();
+    if (!/^\s/.test(lines[j]) && !t.includes("|") && !t.startsWith(">") && !t.startsWith("-") && /^.+:$/.test(t)) break;
+    const m = SECTION_TIME_RE.exec(t);
+    if (m && m[1].toLowerCase() === "time") { const r = parseTimeSpec(m[2]); if (r.meter) return r.meter; }
+  }
+  const time = readSongHeader(text, "Time");
+  if (time) { const r = parseTimeSpec(time); if (r.meter) return r.meter; }
+  return makeMeter(Number(readSongHeader(text, "Beats")) || 4, 4, null);
+}
+
 // Writes `Key: value` into the text: replaces an existing header line, else
 // inserts it right after the last line of the header block (a multi-line
 // Notes: and its indented lines count as part of it). With no header block it
@@ -2439,13 +2491,14 @@ function highlightSongLine(line, inHeader) {
   if (tag) { prefix = `<span class="hl-tag">${escapeHtml(tag[1])}</span>`; rest = line.slice(tag[1].length); }
   else if (/^\s*>/.test(line)) { const g = /^\s*>/.exec(line)[0]; prefix = escapeHtml(g); rest = line.slice(g.length); }
   else if (/^\s*-/.test(line)) { const g = /^\s*-/.exec(line)[0]; prefix = escapeHtml(g); rest = line.slice(g.length); }
-  if (!rest.includes("|")) return prefix + (dash ? highlightDurations(rest) : escapeHtml(rest));
+  const isLyric = /^\s*>/.test(line);
+  if (!rest.includes("|")) return prefix + (dash ? highlightDurations(rest) : (isLyric ? escapeHtml(rest) : highlightBarLength(escapeHtml(rest))));
   const parts = rest.split(/(:\|:|\|:|:\|(?:x\d+)?|\|\||\|)/);
   let html = prefix, barNo = 0;
   parts.forEach((p, i) => {
     if (i % 2 === 1) { html += `<span class="hl-bar">${escapeHtml(p)}</span>`; return; }
     if (p === "") return;
-    const body = dash ? highlightDurations(p) : escapeHtml(p);
+    const body = dash ? highlightDurations(p) : (isLyric ? escapeHtml(p) : highlightBarLength(escapeHtml(p)));
     if (p.trim() === "") { html += body; return; } // whitespace between bars isn't a bar
     // data-n: the bar's number on this line (restarts every line; the CSS draws it above the bar). Lyric lines get none.
     const num = /^\s*>/.test(line) ? "" : ` data-n="${barNo + 1}"`;
@@ -2453,6 +2506,10 @@ function highlightSongLine(line, inHeader) {
     barNo++;
   });
   return html;
+}
+// ADR 0030: a bar's leading "(N)", "(n/d)" or "(a+b+c)" length override (already HTML-escaped input).
+function highlightBarLength(escaped) {
+  return escaped.replace(/^(\s*)(\([\d+/]+\))/, '$1<span class="hl-barlen">$2</span>');
 }
 function highlightDurations(s) {
   return escapeHtml(s).replace(/:(?:1|2|4|8|16)\.?(?![0-9A-Za-z])/g, m => `<span class="hl-dur">${m}</span>`);

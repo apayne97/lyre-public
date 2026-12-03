@@ -4,7 +4,7 @@ const assert = require("node:assert/strict");
 const { loadLyre, plain } = require("./helpers/load-lyre.js");
 const {
   parseSongText, parseMelodyVoiceLine, parsePercussionVoiceLine, parseTimeSpec, parseBarMeterOverride,
-  makeMeter, asMeter, barUnits, groupStarts, secPer16th, sectionTempo, bpmInMeter, splitVoicesIntoSystems,
+  makeMeter, asMeter, barUnits, groupStarts, secPer16th, sectionTempo, bpmInMeter, splitVoicesIntoSystems, playbackBars, meterAtLine, highlightSongText, SONG_HEADER_RE,
   expandNotationRepeats, notationBarCount, notationPlayPlan, copyRhythmLines,
 } = loadLyre();
 
@@ -231,4 +231,56 @@ test("splitVoicesIntoSystems wraps by the bar length of a meter object", () => {
   assert.equal(sys.length, 2);
   assert.deepEqual(sys[1][0].map(e => e.pos), [0, 14]);
   assert.equal(plain(splitVoicesIntoSystems([voice.slice(0, 2)], 4, 1)).length, 1, "a plain beat count still means quarters");
+});
+
+const entriesOf = song => song.sections.flatMap(section => section.rows.map(row => ({ section, row })));
+
+test("playbackBars: bars of any length add up in 16ths; 4/4 at 120 then 7/8 at the same eighth", () => {
+  const s = parseSongText("Title: T\nBPM: 120\n\nA:\nC | G\n\nB:\n-[Time] 7/8\nC | G");
+  const t = playbackBars(entriesOf(s), s.meter, s.bpm, 120);
+  assert.deepEqual(plain(t.bars.map(b => [b.startUnit, b.units])), [[0, 16], [16, 16], [32, 14], [46, 14]]);
+  assert.equal(t.totalUnits, 60);
+  assert.equal(t.bars[0].sec16, 0.125);
+  assert.equal(t.bars[2].sec16, 0.125, "the 16th speed carries over: 240 eighths a minute");
+  assert.equal(t.bars[1].startSec, 2);
+  assert.equal(t.bars[2].startSec, 4);
+  assert.equal(t.bars[3].startSec, 4 + 1.75);
+  assert.equal(t.totalSec, 4 + 3.5);
+});
+
+test("playbackBars: -[BPM] sets a section's own tempo in its own beats, and follows the BPM slider", () => {
+  const s = parseSongText("Title: T\nBPM: 120\n\nA:\nC\n\nB:\n-[Time] 6/8\n-[BPM] 180\nC\n\nC:\nC");
+  const t = playbackBars(entriesOf(s), s.meter, s.bpm, 120);
+  assert.equal(t.bars[1].sec16, 60 / 180 / 2, "180 eighths a minute");
+  assert.equal(t.bars[1].units, 12);
+  assert.equal(t.bars[2].sec16, t.bars[1].sec16, "a later section without -[BPM] keeps the speed in force");
+  const faster = playbackBars(entriesOf(s), s.meter, s.bpm, 240); // slider doubled
+  assert.equal(faster.bars[0].sec16, 0.0625);
+  assert.equal(faster.bars[1].sec16, 60 / 360 / 2, "-[BPM] scales with the slider");
+});
+
+test("playbackBars: a per-bar override changes that bar's length, not the section's tempo", () => {
+  const s = parseSongText("Title: T\n\nA:\nC | (3) G | (7/8) D");
+  const t = playbackBars(entriesOf(s), s.meter, null, 100);
+  assert.deepEqual(plain(t.bars.map(b => b.units)), [16, 12, 14]);
+  assert.equal(new Set(t.bars.map(b => b.sec16)).size, 1);
+});
+
+test("meterAtLine: the nearest -[Time] in the section, else the header", () => {
+  const text = "Title: T\nTime: 6/8\n\nA:\n-[Notes] C4@1\n\nB:\n-[Time] 7/8\n-[Notes] C4@1\n\nC:\n-[Notes] C4@1";
+  const lines = text.split("\n");
+  const at = (i) => meterAtLine(text, i).beats;
+  assert.equal(at(lines.indexOf("-[Notes] C4@1")), 6);
+  assert.equal(at(lines.indexOf("-[Time] 7/8") + 1), 7);
+  assert.equal(at(lines.length - 1), 6, "the next section goes back to the header");
+  assert.equal(meterAtLine("Title: T\nBeats: 3\n\nA:\n-[Notes] C4@1", 4).beats, 3);
+});
+
+test("the editor highlighter knows Time:, -[Time] and a bar's (n/d) prefix", () => {
+  assert.ok(SONG_HEADER_RE.test("Time: 7/8"));
+  const html = highlightSongText("Title: T\nTime: 7/8\n\nA:\n-[Time] 7/8 3+2+2\nC | (3/4) G | (3+2+2) D");
+  assert.match(html, /<span class="hl-hkey">Time:<\/span> 7\/8/);
+  assert.match(html, /<span class="hl-tag">-\[Time\]<\/span>/);
+  assert.match(html, /<span class="hl-barlen">\(3\/4\)<\/span> G/);
+  assert.match(html, /<span class="hl-barlen">\(3\+2\+2\)<\/span> D/);
 });

@@ -1974,7 +1974,7 @@ const CHORD_LABEL_HEADROOM = 10 + Math.ceil(CHORD_LABEL_FONT_SIZE * 0.8);
 
 // `songMeter` is the song's header meter (or a plain beat count); the block's
 // own meter (a -[Time] line, ADR 0030) wins for drawing and playing it.
-function buildNotationBlockEl(block, songMeter, getBpm, wrapBars = 0) {
+function buildNotationBlockEl(block, songMeter, getBpm, wrapBars = 0, headerBpm = null) {
   const headerMeter = asMeter(songMeter);
   const beatsPerMeasure = block.meter ? asMeter(block.meter) : headerMeter;
   const wrap = document.createElement("div");
@@ -2028,7 +2028,7 @@ function buildNotationBlockEl(block, songMeter, getBpm, wrapBars = 0) {
   };
   playBtn.addEventListener("click", () => {
     if (notationPlayback && notationPlayback.btn === playBtn) { stopNotationPlayback(); return; }
-    playNotationBlock(block, beatsPerMeasure, blockBpm(block, headerMeter, beatsPerMeasure, getBpm()), !notationChordsOff.has(blockKey), playBtn, notationStartBars.get(block) || null, onBar);
+    playNotationBlock(block, beatsPerMeasure, blockBpm(block, headerMeter, beatsPerMeasure, getBpm(), headerBpm), !notationChordsOff.has(blockKey), playBtn, notationStartBars.get(block) || null, onBar);
   });
   header.append(title, playBtn);
   if (chordsBtn) header.appendChild(chordsBtn);
@@ -2162,8 +2162,10 @@ function clickLevel(i, starts) {
 // A notation block's tempo in beats of ITS OWN meter a minute: its -[BPM] if it
 // has one, else the song's BPM carried over with the 16th-note speed constant
 // (4/4 at 120 into a 7/8 block is 240 eighths a minute).
-function blockBpm(block, songMeter, blockMeter, songBpm) {
-  return block.bpm || bpmInMeter(songBpm, songMeter, blockMeter);
+function blockBpm(block, songMeter, blockMeter, songBpm, headerBpm) {
+  // a -[BPM] follows the BPM slider the way the song's own BPM does: scaled by slider / header BPM
+  if (block.bpm) return block.bpm * (headerBpm ? songBpm / headerBpm : 1);
+  return bpmInMeter(songBpm, songMeter, blockMeter);
 }
 
 // Plays every voice of one notation block together — independent of the
@@ -2228,7 +2230,7 @@ function playNotationBlock(block, meterOrBeats, bpm, withChords = true, btn = nu
 
 // Renders every notation block in `container` (a flex row — see style.css),
 // or hides it entirely when the song has none.
-function renderNotationBlocks(container, notationBlocks, songMeter, getBpm, wrapBars = 0) {
+function renderNotationBlocks(container, notationBlocks, songMeter, getBpm, wrapBars = 0, headerBpm = null) {
   stopNotationPlayback(); // its button is about to be replaced
   container.innerHTML = "";
   if (!notationBlocks || notationBlocks.length === 0) {
@@ -2236,7 +2238,7 @@ function renderNotationBlocks(container, notationBlocks, songMeter, getBpm, wrap
     return;
   }
   container.classList.remove("hidden");
-  notationBlocks.forEach(block => container.appendChild(buildNotationBlockEl(block, songMeter, getBpm, wrapBars)));
+  notationBlocks.forEach(block => container.appendChild(buildNotationBlockEl(block, songMeter, getBpm, wrapBars, headerBpm)));
 }
 
 // A standalone lyrics block (see parseSongSections' "every line starts

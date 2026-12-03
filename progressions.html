@@ -294,7 +294,7 @@ let loop = null;
 // clicking a chord or beat marker; stays put across Stop/Play so pressing
 // Play again replays from the same spot, and only resets on a song
 // switch (see clearSeekPoint).
-let seekStartBeat = null;
+let seekStartUnit = null; // where the next Play starts, in 16th-note units (ADR 0030)
 
 // Raw chart text per song key, so "Load" can pull the exact source text
 // for the selected song into the editable textarea (SONGS only holds the
@@ -478,7 +478,10 @@ function buildChordEventEl(ev, fontSize) {
 // it's in, that's exactly a lyric pin's "@<measure>.<beat>", so the box
 // doubles as a literal answer key for where to pin a word); then every
 // chord event gets its own element, wherever its beat/16th actually is.
-function buildMeasureEl(measure, beatsPerMeasure, measureWidth) {
+function buildMeasureEl(measure, meterOrBeats, measureWidth) {
+  // ADR 0030: the bar's own meter: beats, units (16ths) per beat, group starts.
+  const mt = asMeter(meterOrBeats), beatsPerMeasure = mt.beats, upb = mt.upb;
+  const groupBeats = new Set(mt.groups ? groupStarts(mt) : []);
   const measureEl = document.createElement("div");
   measureEl.className = "measure";
   measureEl.style.width = `${measureWidth}px`;
@@ -492,7 +495,7 @@ function buildMeasureEl(measure, beatsPerMeasure, measureWidth) {
     if (onBeat.has(b)) continue;
     const pct = ((b - 1) / beatsPerMeasure) * 100;
     const marker = document.createElement("span");
-    marker.className = "beat-marker";
+    marker.className = "beat-marker" + (groupBeats.has(b) ? " group-start" : "");
     marker.dataset.beat = b; // so playback can find "beat 3 of this box" to pulse it, and selectSeekPoint can too
     marker.textContent = String(b);
     marker.style.left = `calc(${pct}% + 10px)`;
@@ -508,9 +511,9 @@ function buildMeasureEl(measure, beatsPerMeasure, measureWidth) {
   // full labels at that density would be.
   const occupied = new Set(measure.map(ev => `${ev.beat}.${ev.sixteenth || 1}`));
   for (let b = 1; b <= beatsPerMeasure; b++) {
-    for (let s = 2; s <= 4; s++) {
+    for (let s = 2; s <= upb; s++) {
       if (occupied.has(`${b}.${s}`)) continue;
-      const pct = ((b - 1) + (s - 1) / 4) / beatsPerMeasure * 100;
+      const pct = ((b - 1) + (s - 1) / upb) / beatsPerMeasure * 100;
       const tick = document.createElement("span");
       tick.className = "sixteenth-tick";
       tick.style.left = `calc(${pct}% + 10px)`;
@@ -520,7 +523,7 @@ function buildMeasureEl(measure, beatsPerMeasure, measureWidth) {
 
   measure.forEach((ev) => {
     if (ev.hold) return; // renders as nothing but the beat-number markers above
-    const beatFrac = ((ev.beat - 1) + ((ev.sixteenth || 1) - 1) / 4) / beatsPerMeasure;
+    const beatFrac = ((ev.beat - 1) + ((ev.sixteenth || 1) - 1) / upb) / beatsPerMeasure;
     const el = buildChordEventEl(ev, fontSize);
     el.style.left = `calc(${beatFrac * 100}% + 10px)`;
     measureEl.appendChild(el);
@@ -615,7 +618,8 @@ function splitLyricByBar(text, numBars) {
 // `fragments` still renders a blank spacer, so a bar with nothing for
 // THIS verse keeps the same line height as its neighbors — otherwise
 // bars would drift vertically out of sync with each other, verse by verse.
-function buildBarCaptionEl(fragments, beatsPerMeasure) {
+function buildBarCaptionEl(fragments, meterOrBeats) {
+  const { beats: beatsPerMeasure, upb } = asMeter(meterOrBeats);
   const el = document.createElement("div");
   el.className = "bar-caption";
   if (fragments.length === 0) return el;
@@ -623,9 +627,9 @@ function buildBarCaptionEl(fragments, beatsPerMeasure) {
   fragments.forEach((f) => {
     const span = document.createElement("span");
     // A pin past the bar is clamped to the bar's last 16th (songs.js warns).
-    let beatNum = f.beatNum, sixteenth = Math.min(f.sixteenth, 4);
-    if (beatNum > beatsPerMeasure) { beatNum = beatsPerMeasure; sixteenth = 4; }
-    const pct = ((beatNum - 1) + (sixteenth - 1) / 4) / beatsPerMeasure * 100;
+    let beatNum = f.beatNum, sixteenth = Math.min(f.sixteenth, upb);
+    if (beatNum > beatsPerMeasure) { beatNum = beatsPerMeasure; sixteenth = upb; }
+    const pct = ((beatNum - 1) + (sixteenth - 1) / upb) / beatsPerMeasure * 100;
     span.textContent = f.text;
     span.className = "lyric-pin";
     span.style.left = `calc(${pct}% + 10px)`;
@@ -721,7 +725,8 @@ function fitAllLyrics() {
 // lyric line sharing this row, each showing just the words that belong to
 // THIS bar. Flex-column with default stretch sizing means the captions
 // automatically take on the box's own width, no explicit sizing needed.
-function buildBarUnitEl(measure, beatsPerMeasure, measureWidth, barPlacements) {
+function buildBarUnitEl(measure, meterOrBeats, measureWidth, barPlacements) {
+  const beatsPerMeasure = asMeter(meterOrBeats);
   const unit = document.createElement("div");
   unit.className = "bar-unit";
   unit.appendChild(buildMeasureEl(measure, beatsPerMeasure, measureWidth));
@@ -813,12 +818,14 @@ function renderLeadsheet(song) {
   // the bars on a narrow phone instead of overflowing the page sideways
   // (fitLeadsheetGutter / fitMeasureWidth in songs.js).
   const containerWidth = container.clientWidth;
-  const gutter = fitLeadsheetGutter(Math.round((beatWidth * song.beatsPerMeasure) / 4), containerWidth);
+  // ADR 0030: beatWidth is px per QUARTER note, so a bar is barUnits/4 quarters wide (a 7/8 bar is 3.5).
+  const songQuarters = barUnits(song.meter || song.beatsPerMeasure) / 4;
+  const gutter = fitLeadsheetGutter(Math.round((beatWidth * songQuarters) / 4), containerWidth);
   container.style.paddingLeft = gutter + "px";
   // Pinned lyrics are nowrap and can run past their bar's right edge (into
   // the next bar, normally) — on a row's last bar that spill used to widen
   // the page. When bars are being squeezed, keep a little room on the right.
-  const squeezed = gutter + Math.max(160, song.beatsPerMeasure * beatWidth) > containerWidth;
+  const squeezed = gutter + Math.max(160, songQuarters * beatWidth) > containerWidth;
   const rightGutter = squeezed ? Math.min(40, Math.floor(containerWidth / 8)) : 0;
   container.style.paddingRight = rightGutter + "px";
   const availableBarWidth = containerWidth - gutter - rightGutter;
@@ -917,12 +924,12 @@ function renderLeadsheet(song) {
           if (isFirstOccurrence) shownVariants.add(l.variant);
           return { variant: l.variant, fragments: l.byBar[barIdx], isFirstOccurrence, passLabel: barIdx === 0 ? l.passLabel : "", missing: barIdx >= l.missingFrom };
         });
-        const barBeats = measure.beatsPerMeasure || song.beatsPerMeasure;
+        const barMeter = asMeter(measure.beatsPerMeasure ? measure : (song.meter || song.beatsPerMeasure));
         // A bar with a "(N)" beat-count override is stretched/shrunk
-        // proportionally to its own beat count, not the song's usual one —
+        // proportionally to its own length, not the song's usual one —
         // a 3-beat bar in a mostly-4/4 tune renders at 3/4 the width of a
-        // normal bar, a 6-beat bar at 6/4, etc.
-        const measureWidth = fitMeasureWidth(Math.max(160, barBeats * beatWidth), availableBarWidth);
+        // normal bar, a 6-beat bar at 6/4, a 7/8 bar at 3.5/4 (quarter-note time).
+        const measureWidth = fitMeasureWidth(Math.max(160, (barUnits(barMeter) / 4) * beatWidth), availableBarWidth);
         // Wrap setting: a zero-height full-width flex item forces the next
         // bar onto a new line. The bars stay in the same row element, so
         // playback order, loop sync and the lit-chord glow are untouched.
@@ -931,7 +938,7 @@ function renderLeadsheet(song) {
           brk.className = "wrap-break";
           rowEl.appendChild(brk);
         }
-        rowEl.appendChild(buildBarUnitEl(measure, barBeats, measureWidth, barPlacements));
+        rowEl.appendChild(buildBarUnitEl(measure, barMeter, measureWidth, barPlacements));
       });
 
       if (row.repeatCount > 1) {
@@ -989,8 +996,8 @@ function renderLeadsheet(song) {
   // is still perfectly valid — find whatever's at that position now and
   // re-mark it, rather than silently losing the highlight on every
   // unrelated re-render (px/beat, lyrics toggle, transpose, ...).
-  if (seekStartBeat !== null) {
-    const el = elForAbsBeat(song, seekStartBeat);
+  if (seekStartUnit !== null) {
+    const el = elForAbsUnit(song, seekStartUnit);
     if (el) el.classList.add("seek-marker");
   }
 
@@ -1215,7 +1222,7 @@ function playClick(ctx, time, accent) {
 // "Structure:" if given, else written order) and expanded so a repeated
 // row (row.repeatCount) appears once per repeat — shared by
 // playProgression (which schedules audio/highlights over it) and
-// absBeatForEl/elForAbsBeat (which just need to find where a specific
+// absUnitForEl/elForAbsUnit (which just need to find where a specific
 // rendered element, or a given moment, falls in that same timeline). A
 // row's DOM elements only exist once, however many times it gets played.
 function buildPlaybackRowSequence(song) {
@@ -1225,7 +1232,7 @@ function buildPlaybackRowSequence(song) {
     const key = (section.name || "").trim().toLowerCase();
     const list = rowsBySection.get(key) || [];
     section.rows.forEach((row) => {
-      list.push({ row, copiesChord: leadsheetRowChordEls[rowIdx] || [], copiesBar: leadsheetRowBarEls[rowIdx] || [] });
+      list.push({ section, row, copiesChord: leadsheetRowChordEls[rowIdx] || [], copiesBar: leadsheetRowBarEls[rowIdx] || [] });
       rowIdx++;
     });
     rowsBySection.set(key, list);
@@ -1247,73 +1254,74 @@ function buildPlaybackRowSequence(song) {
   entryKeys.forEach((key) => {
     const n = timesPlayed.get(key) || 0;
     timesPlayed.set(key, n + 1);
-    (rowsBySection.get(key) || []).forEach(({ row, copiesChord, copiesBar }) => {
+    (rowsBySection.get(key) || []).forEach(({ section, row, copiesChord, copiesBar }) => {
       const chordEls = copiesChord[Math.min(n, copiesChord.length - 1)] || [];
       const barEls = copiesBar[Math.min(n, copiesBar.length - 1)] || [];
-      for (let rep = 0; rep < (row.repeatCount || 1); rep++) sequence.push({ row, chordEls, barEls });
+      for (let rep = 0; rep < (row.repeatCount || 1); rep++) sequence.push({ section, row, chordEls, barEls });
     });
   });
   return sequence;
 }
 
 // Where a specific rendered chord-event span (or beat-marker span) falls
-// in the playback timeline, in beats — the first occurrence, if a "|: :|xN"
-// repeat means the same element plays more than once; in the Expanded view
-// each drawn copy is its own element, so it maps to its own position.
-// Returns null if `el` isn't
-// actually part of this song's leadsheet.
-function absBeatForEl(song, el) {
-  let absBeat = 0;
+// in the playback timeline, in 16th-note units (ADR 0030: bars of different
+// lengths and beats of different sizes all add up in 16ths) — the first
+// occurrence, if a "|: :|xN" repeat means the same element plays more than
+// once; in the Expanded view each drawn copy is its own element, so it maps
+// to its own position. Returns null if `el` isn't actually part of this
+// song's leadsheet.
+function absUnitForEl(song, el) {
+  let absUnit = 0;
   for (const { row, chordEls, barEls } of buildPlaybackRowSequence(song)) {
     let elIdx = 0;
     for (let barIdxInRow = 0; barIdxInRow < row.measures.length; barIdxInRow++) {
       const measure = row.measures[barIdxInRow];
       const barEl = barEls[barIdxInRow];
-      const barBeats = measure.beatsPerMeasure || song.beatsPerMeasure;
+      const mt = asMeter(measure.beatsPerMeasure ? measure : (song.meter || song.beatsPerMeasure));
       if (barEl && barEl.contains(el) && el.dataset && el.dataset.beat) {
-        return absBeat + (Number(el.dataset.beat) - 1);
+        return absUnit + (Number(el.dataset.beat) - 1) * mt.upb;
       }
       for (const ev of measure) {
         if (ev.hold) continue;
         const matched = chordEls[elIdx] === el;
         elIdx++;
-        if (matched) return absBeat + (ev.beat - 1) + ((ev.sixteenth || 1) - 1) / 4;
+        if (matched) return absUnit + (ev.beat - 1) * mt.upb + ((ev.sixteenth || 1) - 1);
       }
-      absBeat += barBeats;
+      absUnit += barUnits(mt);
     }
   }
   return null;
 }
 
-// The inverse of absBeatForEl — given a beat position, which currently-
+// The inverse of absUnitForEl — given a position in 16ths, which currently-
 // rendered chord-event or beat-marker sits exactly there. Used to
 // re-attach the seek-point highlight after a re-render (renderLeadsheet
 // rebuilds the whole leadsheet from scratch on every call, even ones
 // triggered by an unrelated change like the px/beat slider), since the
-// old marker's DOM element is gone but the beat NUMBER it pointed to is
+// old marker's DOM element is gone but the position it pointed to is
 // still perfectly valid.
-function elForAbsBeat(song, targetBeat) {
-  let absBeat = 0;
+function elForAbsUnit(song, targetUnit) {
+  let absUnit = 0;
   for (const { row, chordEls, barEls } of buildPlaybackRowSequence(song)) {
     let elIdx = 0;
     for (let barIdxInRow = 0; barIdxInRow < row.measures.length; barIdxInRow++) {
       const measure = row.measures[barIdxInRow];
       const barEl = barEls[barIdxInRow];
-      const barBeats = measure.beatsPerMeasure || song.beatsPerMeasure;
-      for (let b = 1; b <= barBeats; b++) {
-        if (Math.abs(absBeat + (b - 1) - targetBeat) < 1e-6) {
+      const mt = asMeter(measure.beatsPerMeasure ? measure : (song.meter || song.beatsPerMeasure));
+      for (let b = 1; b <= mt.beats; b++) {
+        if (absUnit + (b - 1) * mt.upb === targetUnit) {
           const marker = barEl ? barEl.querySelector(`[data-beat="${b}"]`) : null;
           if (marker) return marker;
         }
       }
       for (const ev of measure) {
         if (ev.hold) continue;
-        const evAbsBeat = absBeat + (ev.beat - 1) + ((ev.sixteenth || 1) - 1) / 4;
+        const evAbsUnit = absUnit + (ev.beat - 1) * mt.upb + ((ev.sixteenth || 1) - 1);
         const el = chordEls[elIdx];
         elIdx++;
-        if (Math.abs(evAbsBeat - targetBeat) < 1e-6) return el;
+        if (evAbsUnit === targetUnit) return el;
       }
-      absBeat += barBeats;
+      absUnit += barUnits(mt);
     }
   }
   return null;
@@ -1327,9 +1335,9 @@ function elForAbsBeat(song, targetBeat) {
 // buildMeasureEl.
 function selectSeekPoint(el) {
   const song = SONGS[document.getElementById("song").value];
-  const beat = absBeatForEl(song, el);
+  const beat = absUnitForEl(song, el);
   if (beat === null) return;
-  seekStartBeat = beat;
+  seekStartUnit = beat;
   document.querySelectorAll(".seek-marker").forEach(e => e.classList.remove("seek-marker"));
   el.classList.add("seek-marker");
   if (loop && loop.isPlaying()) {
@@ -1343,85 +1351,89 @@ function selectSeekPoint(el) {
 // the marked element is about to be destroyed by the next renderLeadsheet
 // anyway.
 function clearSeekPoint() {
-  seekStartBeat = null;
+  seekStartUnit = null;
   document.querySelectorAll(".seek-marker").forEach(e => e.classList.remove("seek-marker"));
 }
 
-// Starts (or restarts, for a mid-playback seek) the loop from `fromBeat`
-// if given, else wherever selectSeekPoint last left seekStartBeat, else
+// Starts (or restarts, for a mid-playback seek) the loop from `fromUnit`
+// if given, else wherever selectSeekPoint last left seekStartUnit, else
 // the top. That start point only applies to THIS first pass — an
 // automatic loop-around after the song ends always replays the whole
 // thing, so a one-off seek doesn't get stuck replaying just the tail
 // forever.
-function startPlayback(fromBeat) {
+function startPlayback(fromUnit) {
   const bpmInput = document.getElementById("bpm");
   const playBtn = document.getElementById("playBtn");
-  let nextStartBeat = fromBeat ?? seekStartBeat ?? 0;
+  let nextStartUnit = fromUnit ?? seekStartUnit ?? 0;
   loop.start(() => {
-    const args = [applyTranspose(SONGS[document.getElementById("song").value]), Number(bpmInput.value), nextStartBeat];
-    nextStartBeat = 0;
+    const args = [applyTranspose(SONGS[document.getElementById("song").value]), Number(bpmInput.value), nextStartUnit];
+    nextStartUnit = 0;
     return args;
   });
   playBtn.textContent = "■ Stop";
 }
 
 // Walks the song once (see buildPlaybackRowSequence) and schedules audio +
-// visual highlights for everything from `startBeat` onward — 0 plays the
-// whole thing; a beat picked up from a chord/beat-marker click (see
-// selectSeekPoint) plays from there instead, letting playback jump ahead
+// visual highlights for everything from `startUnit` onward — 0 plays the
+// whole thing; a position (in 16ths) picked up from a chord/beat-marker click
+// (see selectSeekPoint) plays from there instead, letting playback jump ahead
 // without retyping/re-finding your place. Each chord sustains from its
-// own beat until well past the NEXT event's beat (~2x the gap between
-// them, so chords ring into and blend with the next one rather than
-// cutting off sharply) — the very last chord of the whole song still gets
-// a full sustain of its own. Returns the REMAINING duration in seconds
-// (from startBeat to the end), which is what makeLoopController waits on
-// before its next pass — a seeked start only applies to that first pass;
-// once this partial playthrough ends, looping resumes from the top.
-function playProgression(song, bpm, startBeat) {
+// own position until a 16th before the NEXT event, and the very last chord of
+// the whole song gets a full sustain of its own. Timing comes from
+// playbackBars (songs.js, ADR 0030): bars of any length, each section at its
+// own tempo (the eighth stays constant across a meter change unless a section
+// has a -[BPM]). Returns the REMAINING duration in seconds (from startUnit to
+// the end), which is what makeLoopController waits on before its next pass —
+// a seeked start only applies to that first pass; once this partial
+// playthrough ends, looping resumes from the top.
+function playProgression(song, bpm, startUnit) {
   const ctx = getAudioCtx();
-  const beatDuration = 60 / bpm;
+  const sequence = buildPlaybackRowSequence(song);
+  const { bars, totalUnits, totalSec } = playbackBars(sequence, song.meter || song.beatsPerMeasure, song.bpm, bpm);
+  const secAt = (unit) => {
+    const bar = bars.find(b => unit < b.startUnit + b.units) || bars[bars.length - 1];
+    return bar ? bar.startSec + (unit - bar.startUnit) * bar.sec16 : 0;
+  };
 
   const events = [];
-  const beatEls = []; // beatEls[absBeat] = the box's element (chord or marker) sitting at that exact beat, for the pulse below
-  const barStartBeats = new Set(); // absBeat of each bar's first beat, for the metronome accent (bars can vary in length now)
-  let absBeat = 0;
-  buildPlaybackRowSequence(song).forEach(({ row, chordEls, barEls }) => {
+  const beats = []; // one per beat of every bar: { unit, sec, level, el } — the click, and the pulse of the beat-number markers
+  bars.forEach((bar) => {
+    const { chordEls, barEls } = sequence[bar.entry];
+    const barEl = barEls[bar.bar];
+    const mt = bar.meter, starts = groupStarts(mt);
+    // chordEls is flat per row: skip past the earlier bars' chord events
     let elIdx = 0;
-    row.measures.forEach((measure, barIdxInRow) => {
-      const barEl = barEls[barIdxInRow];
-      const barBeats = measure.beatsPerMeasure || song.beatsPerMeasure;
-      barStartBeats.add(absBeat);
-      for (let b = 1; b <= barBeats; b++) {
-        beatEls[absBeat + (b - 1)] = barEl ? barEl.querySelector(`[data-beat="${b}"]`) : null;
-      }
-      measure.forEach((ev) => {
-        // A "hold" event isn't scheduled as its own thing at all — no
-        // new note, no timeline boundary. The previous REAL event's
-        // sustain duration is measured to the next entry actually IN
-        // `events`, so skipping this one here means that sustain
-        // naturally stretches across the whole hold bar instead of
-        // being cut off and re-attacked at its beat 1.
-        if (ev.hold) return;
-        const evAbsBeat = absBeat + (ev.beat - 1) + ((ev.sixteenth || 1) - 1) / 4;
-        events.push({ ...ev, absBeat: evAbsBeat, el: chordEls[elIdx] });
-        elIdx++;
-      });
-      absBeat += barBeats;
+    for (const m of sequence[bar.entry].row.measures.slice(0, bar.bar)) elIdx += m.filter(ev => !ev.hold).length;
+    for (let b = 1; b <= mt.beats; b++) {
+      const unit = bar.startUnit + (b - 1) * mt.upb;
+      beats.push({ unit, sec: bar.startSec + (b - 1) * mt.upb * bar.sec16, level: clickLevel(b - 1, starts), el: barEl ? barEl.querySelector(`[data-beat="${b}"]`) : null, beatSec: mt.upb * bar.sec16 });
+    }
+    bar.measure.forEach((ev) => {
+      // A "hold" event isn't scheduled as its own thing at all — no
+      // new note, no timeline boundary. The previous REAL event's
+      // sustain duration is measured to the next entry actually IN
+      // `events`, so skipping this one here means that sustain
+      // naturally stretches across the whole hold bar instead of
+      // being cut off and re-attacked at its beat 1.
+      if (ev.hold) return;
+      const unit = bar.startUnit + (ev.beat - 1) * mt.upb + ((ev.sixteenth || 1) - 1);
+      events.push({ ...ev, absUnit: unit, sec: bar.startSec + (unit - bar.startUnit) * bar.sec16, sec16: bar.sec16, el: chordEls[elIdx] });
+      elIdx++;
     });
   });
-  const totalBeats = absBeat;
   // Out-of-range (e.g. the song got shorter since this was picked, or it
   // was never set) just plays the whole thing.
-  const start = startBeat > 0 && startBeat < totalBeats ? startBeat : 0;
+  const start = startUnit > 0 && startUnit < totalUnits ? startUnit : 0;
+  const startSec = secAt(start);
 
   const allChordEls = [...document.querySelectorAll(".chord-event")];
-  events.filter(ev => ev.absBeat >= start).forEach((ev, i, arr) => {
-    const nextAbsBeat = i + 1 < arr.length ? arr[i + 1].absBeat : totalBeats;
-    // Each chord rings until a 16th note (a quarter of a beat) before the
-    // next one, then is cut (playTone fades the last few ms, so no click).
-    const durationSec = Math.max(0.1, (nextAbsBeat - ev.absBeat) * beatDuration - beatDuration / 4);
-    const relBeat = ev.absBeat - start;
-    const startTime = ctx.currentTime + relBeat * beatDuration;
+  events.filter(ev => ev.absUnit >= start).forEach((ev, i, arr) => {
+    const nextSec = i + 1 < arr.length ? arr[i + 1].sec : totalSec;
+    // Each chord rings until a 16th note before the next one, then is cut
+    // (playTone fades the last few ms, so no click).
+    const durationSec = Math.max(0.1, (nextSec - ev.sec) - ev.sec16);
+    const relSec = ev.sec - startSec;
+    const startTime = ctx.currentTime + relSec;
 
     if (!ev.rest) {
       // sounds the notes the piano shows (chosen voicing, Smooth included)
@@ -1436,14 +1448,15 @@ function playProgression(song, bpm, startBeat) {
         currentChord = { root: ev.root, chord: ev.chord, el };
         showChordOnInstrument(ev.root, ev.chord, el);
       }
-    }, relBeat * beatDuration * 1000);
+    }, relSec * 1000);
   });
-  scheduleTimeout(() => allChordEls.forEach(c => c.classList.remove("playing")), (totalBeats - start) * beatDuration * 1000);
+  scheduleTimeout(() => allChordEls.forEach(c => c.classList.remove("playing")), (totalSec - startSec) * 1000);
 
+  // One click per beat of each bar's own unit — loudest on beat 1, medium on
+  // each group start, soft elsewhere (clickLevel, views.js).
+  const upcoming = beats.filter(bt => bt.unit >= start);
   if (document.getElementById("metronome").checked) {
-    for (let b = Math.ceil(start); b < totalBeats; b++) {
-      playClick(ctx, ctx.currentTime + (b - start) * beatDuration, barStartBeats.has(b));
-    }
+    upcoming.forEach(bt => playClick(ctx, ctx.currentTime + bt.sec - startSec, bt.level));
   }
 
   // Pulse every beat-number marker as playback actually passes it — not
@@ -1451,17 +1464,17 @@ function playProgression(song, bpm, startBeat) {
   // independent of whether the audio click is on. Chords already get
   // their own sustained "playing" highlight above, so this only touches
   // the muted numbers (the beats with no chord landing on them).
-  const flashMs = Math.min(150, beatDuration * 1000 * 0.6);
-  for (let b = Math.ceil(start); b < totalBeats; b++) {
-    const el = beatEls[b];
-    if (!el || !el.classList.contains("beat-marker")) continue;
+  upcoming.forEach((bt) => {
+    const el = bt.el;
+    if (!el || !el.classList.contains("beat-marker")) return;
+    const flashMs = Math.min(150, bt.beatSec * 1000 * 0.6);
     scheduleTimeout(() => {
       el.classList.add("beat-flash");
       scheduleTimeout(() => el.classList.remove("beat-flash"), flashMs);
-    }, (b - start) * beatDuration * 1000);
-  }
+    }, (bt.sec - startSec) * 1000);
+  });
 
-  return (totalBeats - start) * beatDuration;
+  return totalSec - startSec;
 }
 
 // Re-derives a song with the transpose-to-key selector's current shift
@@ -1851,9 +1864,9 @@ function renderScalesPanel(song) {
 // and the transpose-key change handler so both stay in step.
 function renderNotationBlocksFor(shownSong) {
   renderNotationBlocks(
-    document.getElementById("notationBlocksRow"), shownSong.notationBlocks, shownSong.beatsPerMeasure,
+    document.getElementById("notationBlocksRow"), shownSong.notationBlocks, shownSong.meter || shownSong.beatsPerMeasure,
     () => Number(document.getElementById("bpm").value) || 100,
-    getWrapBars(),
+    getWrapBars(), shownSong.bpm,
   );
 }
 
@@ -2493,8 +2506,8 @@ function initSongEditor() {
     fn(blk);
   }
   document.getElementById("edCopyRhythm").addEventListener("click", () => withBlock((blk) => {
-    const beats = Number(readSongHeader(ta.value, "Beats")) || 4;
-    const r = copyRhythmLines(blk.lines.slice(blk.from, blk.to + 1), beats);
+    const meter = meterAtLine(ta.value, blk.from); // ADR 0030: the section's -[Time], else the header's
+    const r = copyRhythmLines(blk.lines.slice(blk.from, blk.to + 1), meter);
     if (r.error) { showError(r.error); return; }
     const at = offsetOfLine(blk.lines, blk.to) + blk.lines[blk.to].length;
     replaceRange(at, at, "\n" + r.lines.join("\n"));
@@ -3387,7 +3400,7 @@ async function init() {
     }
   });
 
-  loop = makeLoopController((song, bpm, startBeat) => playProgression(song, bpm, startBeat));
+  loop = makeLoopController((song, bpm, startUnit) => playProgression(song, bpm, startUnit));
   const playBtn = document.getElementById("playBtn");
   playBtn.addEventListener("click", () => {
     if (loop.isPlaying()) resetTransport();

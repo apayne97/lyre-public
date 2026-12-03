@@ -640,6 +640,7 @@ select optgroup {
 .hl-bar { color: var(--terracotta); }
 .hl-sect, .hl-hkey { color: var(--ocean-deep); }
 .hl-tag { color: #9a6ad0; }
+.hl-barlen { color: #9a6ad0; font-weight: 600; }
 .hl-dur { color: var(--terracotta); }
 .editor-strip, .editor-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin-bottom: 8px; font-size: 0.8rem; }
 .editor-strip .vs-ctl, .editor-tools .et-group { display: inline-flex; align-items: center; gap: 4px; }
@@ -818,6 +819,11 @@ select optgroup {
 }
 .beat-marker.beat-flash {
   color: #d97757;
+}
+/* ADR 0030: the first beat of each group (7/8 as 2+2+3, 6/8 as 3+3) is heavier. */
+.beat-marker.group-start {
+  font-weight: 800;
+  color: var(--ink);
 }
 /* Where the next Play press starts from (see selectSeekPoint) — a
    persistent marker, distinct from .playing/.beat-flash's transient
