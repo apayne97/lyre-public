@@ -2576,7 +2576,7 @@ function initSongEditor() {
   }
   document.getElementById("edCopyRhythm").addEventListener("click", () => withBlock((blk) => {
     const meter = meterAtLine(ta.value, blk.from); // ADR 0030: the section's -[Time], else the header's
-    const r = copyRhythmLines(blk.lines.slice(blk.from, blk.to + 1), meter);
+    const r = copyRhythmLines(blk.lines.slice(blk.from, blk.to + 1), meter, { lengths: true }); // ADR 0027: pins carry their note lengths
     if (r.error) { showError(r.error); return; }
     const at = offsetOfLine(blk.lines, blk.to) + blk.lines[blk.to].length;
     replaceRange(at, at, "\n" + r.lines.join("\n"));

@@ -1037,11 +1037,16 @@ function parsePercussionVoiceLine(line, meterOrBeats) {
 //   Montuno:
 //   - (@1.1 @2.1 @2.3 @3.3 @4.3) | (@1.3 @2.3 @3.1 @4)
 //   - [G3,G4] [C4,Eb4] [Ab3,Ab4] [C4,Eb4] [G3,G4] [C4,Eb4] [Ab3,Ab4] [Ab3,Ab4] [C4,Eb4]
+// ADR 0027: a pin may carry a sticky note length before the "@" (":8@1.1"), the
+// same place and values as on a notes line (0015). The length text is checked
+// later, by the note parser, once it is spliced onto a pitch ("C4:8@1.1").
+const RHYTHM_PIN = /^(\(*)(:[\d.]+)?(@\d+(?:\.\d+)?)(\)*)$/;
+const isRhythmToken = t => t === "|" || RHYTHM_PIN.test(t);
 function isRhythmOnlyLine(tokens) {
-  return tokens.length > 0 && tokens.every(t => t === "|" || /^\(*@\d+(\.\d+)?\)*$/.test(t));
+  return tokens.length > 0 && tokens.every(isRhythmToken);
 }
-// One token of a [Rhythm] line: a bar line, or a position pin (optionally in "(...)").
-const isRhythmToken = t => t === "|" || /^\(*@\d+(\.\d+)?\)*$/.test(t);
+// Does a rhythm line carry any ":N" length? (ADR 0027)
+const rhythmHasLengths = tokens => tokens.some(t => t !== "|" && RHYTHM_PIN.test(t) && RHYTHM_PIN.exec(t)[2]);
 // The error for a [Rhythm] line that isRhythmOnlyLine rejected: names the first
 // offending token, and when it's a bar line stuck to a pin ("@4|") says how to fix it.
 function rhythmLineError(tokens, blockName) {
@@ -1050,10 +1055,10 @@ function rhythmLineError(tokens, blockName) {
   if (bad && bad.includes("|")) {
     const spaced = bad.replace(/\|+/g, " | ").trim().replace(/\s+/g, " ");
     if (spaced.split(" ").every(isRhythmToken)) {
-      return `${where}"${bad}" has a bar line stuck to it: write "${spaced}" (a "|" needs a space on each side in a [Rhythm] line).`;
+      return `${where}"${bad}" has a bar line stuck to it: write "${spaced}" (a "|" needs a space on each side in a [Rhythm] line, so "| :8@1" and not "|:8@1", which is a repeat sign).`;
     }
   }
-  return `${where}a [Rhythm] line must be only position pins like "(@1.1 @2.1) | @1" — no pitches.${bad ? ` First thing that isn't a pin: "${bad}".` : ""}`;
+  return `${where}a [Rhythm] line must be only position pins like "(@1.1 @2.1) | @1", each optionally with a note length before the @ (":8@1.1") — no pitches.${bad ? ` First thing that isn't a pin: "${bad}".` : ""}`;
 }
 function isPitchOnlyLine(tokens) {
   return tokens.length > 0 && tokens.every(t => !/[@|():]/.test(t)); // a ":N" duration makes a line self-timed (ADR 0015), never a pitch list to pair with a rhythm line
@@ -1073,8 +1078,8 @@ function mergeRhythmAndPitchLines(rhythmTokens, pitchTokens) {
     if (pi >= pitchTokens.length) {
       return { error: `The rhythm line has more position pins than the pitch line has pitches (${pitchTokens.length}).` };
     }
-    const m = /^(\(*)(@[\d.]+)(\)*)$/.exec(rt);
-    out.push(m[1] + pitchTokens[pi] + m[2] + m[3]);
+    const m = RHYTHM_PIN.exec(rt);
+    out.push(m[1] + pitchTokens[pi] + (m[2] || "") + m[3] + m[4]); // pitch, then ":N" (if any), then the pin (ADR 0027)
     pi++;
   }
   if (pi < pitchTokens.length) {
@@ -1109,7 +1114,11 @@ function extractRepeatMarks(text) {
   // parseMelodyVoiceLine uses (.split("|").filter(Boolean)), so boundary
   // indexes agree with the parsed bars. Walk plain "|" too, to count bars.
   // (":|:" must come before "|:" and ":|" in the alternation.)
-  const re = /:\|:|\|:|:\|(?:x(\d+))?|\|/gi;
+  // A sign needs a space where it meets other text: "|:" must be followed by
+// whitespace or the end of the line, ":|" / ":|xN" / ":|:" must be both
+// preceded and followed by it. So "|:8@1" is a bar line and then a ":8@1"
+// length (ADR 0027), not a repeat-open glued to "8@1".
+  const re = /(?<![^\s])(?::\|:|:\|(?:x(\d+))?)(?![^\s])|\|:(?![^\s])|\|/gi;
   let m;
   while ((m = re.exec(text))) {
     flush(m.index);
@@ -1638,6 +1647,9 @@ function parseSongSectionsInner(text, headerMeter, legacy) {
           continue;
         }
         if (!tag) warnUntagged(text);
+        if (stickyRhythm && !isPitchOnlyLine(tokens) && rhythmHasLengths(stickyRhythm) && tokens.some(t => /:\d/.test(t))) {
+          warnings.push(`Notation block "${s.name}": this line has its own :N, so the [Rhythm] line above is not applied to it.`);
+        }
         if (stickyRhythm && isPitchOnlyLine(tokens)) {
           const merged = mergeRhythmAndPitchLines(stickyRhythm, tokens);
           if (merged.error) return { error: `Notation block "${s.name}": ${merged.error}` };
@@ -2768,12 +2780,11 @@ const NOTE_LENGTH_TOKEN = { 1: "16", 2: "8", 3: "8.", 4: "4", 6: "4.", 8: "2", 1
 // A "-[Notes]" line (plus its indented continuation lines) -> the matching
 // "-[Rhythm]" line(s): one @pin per written token, ":N" where the length
 // differs from the one in force, "( )" kept around legato groups. Returns
-// { lines } or { error }. The ":N" lengths are ADR 0027's [Rhythm] syntax,
-// which the parser doesn't read yet, so they're written only with
-// opts.lengths (the page turns it on once 0027 is built); pins only until then.
+// { lines } or { error }. The ":N" lengths are ADR 0027's [Rhythm] syntax;
+// opts.lengths === false writes pins only.
 function copyRhythmLines(lines, meterOrBeats, opts) {
   const mt = asMeter(meterOrBeats);
-  const withLengths = !!(opts && opts.lengths);
+  const withLengths = !(opts && opts.lengths === false);
   const head = /^-\s*(?:\[([A-Za-z]+)\])?\s*(.*)$/.exec(lines[0].trim());
   if (!head) return { error: "Put the cursor on a -[Notes] line." };
   if (head[1] && head[1].toLowerCase() !== "notes") return { error: `Copy rhythm works on a -[Notes] line, not -[${head[1]}].` };
