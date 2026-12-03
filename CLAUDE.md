@@ -44,6 +44,12 @@ Feature work never goes straight to `main`. The flow (see the comment in
    that ran on `dev` satisfies `main`'s branch protection. Don't squash or
    merge-commit into `main` — that makes `dev` diverge from it.
 
+**Exception: ADR/SDR-only changes.** A commit that touches only
+`project-tracker/decisions/` and `project-tracker/WHAT-IS-AN-ADR.md` (no code,
+tests, `songs-data.txt` or HTML) is committed and pushed straight to `dev`: no
+branch, no PR, no merge check. `git fetch` first and push as a fast-forward,
+never forced. Anything else in the commit means the normal flow above.
+
 Run the tests locally before opening the PR: `node --test` (plain
 `npm test` can fail on very new local Node versions; CI uses Node 20).
 
