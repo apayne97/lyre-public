@@ -1114,7 +1114,11 @@ function extractRepeatMarks(text) {
   // parseMelodyVoiceLine uses (.split("|").filter(Boolean)), so boundary
   // indexes agree with the parsed bars. Walk plain "|" too, to count bars.
   // (":|:" must come before "|:" and ":|" in the alternation.)
-  const re = /:\|:|\|:|:\|(?:x(\d+))?|\|/gi;
+  // A sign needs a space where it meets other text: "|:" must be followed by
+// whitespace or the end of the line, ":|" / ":|xN" / ":|:" must be both
+// preceded and followed by it. So "|:8@1" is a bar line and then a ":8@1"
+// length (ADR 0027), not a repeat-open glued to "8@1".
+  const re = /(?<![^\s])(?::\|:|:\|(?:x(\d+))?)(?![^\s])|\|:(?![^\s])|\|/gi;
   let m;
   while ((m = re.exec(text))) {
     flush(m.index);

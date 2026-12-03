@@ -1369,6 +1369,10 @@ test("a [Rhythm] line with a pitch in it names lengths in its error", () => {
   assert.match(blockOf("-[Rhythm] :8@1 C4@2\n-[Notes] C4 D4").error, /note length/);
 });
 
-test("a bar line glued before a length says why the space matters", () => {
-  assert.match(blockOf("-[Rhythm] @1 |:8@2\n-[Notes] C4 D4").error, /./);
+test("|:8@1 is a bar line and a length, not a repeat sign; signs need a space after |: and around :|", () => {
+  assert.match(blockOf("-[Rhythm] :4@1 |:8@1\n-[Notes] C4 D4").error, /"\|:8@1" has a bar line stuck to it: write "\| :8@1"/);
+  assert.equal(blockOf("-[Rhythm] :4@1 | :8@1\n-[Notes] C4 D4").notationBlocks[0].repeats.length, 0);
+  const s = blockOf("-[Rhythm] |: @1 @2 :|x2\n-[Notes] C4 D4");
+  assert.ok(!s.error);
+  assert.equal(s.notationBlocks[0].repeats.length, 1);
 });
