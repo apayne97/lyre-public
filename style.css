@@ -1743,3 +1743,38 @@ svg .lit { filter: brightness(1.4) drop-shadow(0 0 5px var(--ink)); stroke: var(
 .chord-chip .chip-label { font-weight: 700; padding-left: 10px; }
 .chord-chip .chip-x { opacity: .6; padding-right: 8px; }
 .chord-set .hint { font-size: 12px; opacity: .8; min-height: 1em; }
+
+/* ADR 0025: the Rehearsal | Live switch. Its own row under the toolbar (not
+   inside .filter-panel, which is hidden on a phone) so it is always there,
+   and away from the transport and chip buttons so a stray tap on stage
+   does not flip it. */
+.view-mode {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+.view-mode .view-seg {
+  min-height: 44px;
+  padding: 6px 18px;
+  border: 2px solid var(--ocean-deep);
+  background: var(--bg-elevated);
+  color: var(--text);
+  font-weight: 700;
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+.view-mode .view-seg[data-view="rehearsal"] { border-radius: 999px 0 0 999px; margin-right: -10px; }
+.view-mode .view-seg[data-view="live"] { border-radius: 0 999px 999px 0; }
+.view-mode .view-seg[aria-pressed="true"] { background: var(--ocean-deep); color: #fff; }
+.view-mode .view-seg:focus-visible { outline: 2px solid #4a90d9; outline-offset: 2px; }
+.live-badge {
+  padding: 4px 10px;
+  border-radius: 6px;
+  background: #c62828;
+  color: #fff;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  font-size: 0.8rem;
+}

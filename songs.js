@@ -404,7 +404,35 @@ function legacyRepeatMessage(where, line) {
 // is. The tag should match whatever label the structure nav actually
 // ends up showing for that occurrence (its own "(XYZ)" abbreviation if
 // it set one, or the auto-generated one otherwise).
-const LYRIC_VARIANT_RE = /^\(([A-Za-z0-9]+)\)\s*/;
+// ADR 0025: "rehearsal" and "live" are reserved for view tags, never an occurrence label.
+const LYRIC_VARIANT_RE = /^\((?!(?:rehearsal|live)\))([A-Za-z0-9]+)\)\s*/i;
+
+// ADR 0025: a line tagged "(rehearsal)" or "(live)" is hidden in the other
+// view mode. Only the exact word counts, as the first token after the line's
+// marker, or just after an occurrence label; "\(live)" writes the words.
+const VIEW_TAG_RE = /^\((rehearsal|live)\)(?:\s+|$)/i;
+const VIEW_ESCAPE_RE = /^\\(?=\((?:rehearsal|live)\))/i;
+function splitViewTag(text) {
+  const m = VIEW_TAG_RE.exec(text);
+  if (m) return { view: m[1].toLowerCase(), text: text.slice(m[0].length) };
+  if (VIEW_ESCAPE_RE.test(text)) return { view: null, text: text.slice(1), escaped: true };
+  return { view: null, text };
+}
+// The text after a ">" (already trimmed) -> { text, variant, view }.
+function readLyricTags(raw) {
+  const first = splitViewTag(raw);
+  let view = first.view, text = first.text;
+  const variantMatch = LYRIC_VARIANT_RE.exec(text);
+  const variant = variantMatch ? variantMatch[1] : null;
+  if (variantMatch) text = text.slice(variantMatch[0].length);
+  if (!view && !first.escaped) { const second = splitViewTag(text); view = second.view; text = second.text; }
+  return { text, variant, view };
+}
+// Record which view a run of warnings (warnings[from..]) came from, so the
+// viewer can say "(hidden in Live)" for a warning about a line it is not showing.
+function noteWarningViews(map, warnings, from, view) {
+  if (view) for (let i = from; i < warnings.length; i++) map[warnings[i]] = view;
+}
 
 // ---------- Lyric lines (ADR 0018) ----------
 // A lyric line is either flowing (no "|", no pins) or bar-split (has "|",
@@ -1191,7 +1219,7 @@ function notationPlayPlan(block, meterOrBeats, startBar) {
 //   -[Key] Ab                             (block key signature, same as a "Key: Ab" line)
 // No chord is named Notes/Chords/Rhythm, so a tag can't be confused with a
 // real "[C]"-style chord token.
-const LINE_TAG_RE = /^\[(notes|chords|rhythm|perc|key)\]\s*/i;
+const LINE_TAG_RE = /^\[(notes|chords|rhythm|perc|key|tag)\]\s*/i;
 function splitLineTag(text) {
   const m = LINE_TAG_RE.exec(text);
   return m ? { tag: m[1].toLowerCase(), text: text.slice(m[0].length).trim() } : { tag: null, text };
@@ -1289,18 +1317,18 @@ function parseSectionLines(lines, meterOrBeats, opts = {}) {
   const baseMeter = asMeter(meterOrBeats), beatsPerMeasure = baseMeter.beats;
   const rows = [];
   const warnings = [];
+  const warningViews = {};
   let cutLine = null; // the rows of the last chord line, when repeat signs cut it into several (ADR 0017)
   let cutUsed = null; // its pass slots already taken, per verse tag (ADR 0021)
   for (const line of lines) {
     if (line.startsWith(">")) {
       if (rows.length === 0) continue; // a lyric line with no chord row above it — ignore
-      if (cutLine) { attachBlockLyrics(cutLine, [line], "", warnings, "the chord line", { beatsPerMeasure: baseMeter, legacy: opts.legacy, where: opts.where || "Chart", slots: true, used: cutUsed }); continue; }
-      let text = line.slice(1).trim();
-      const variantMatch = LYRIC_VARIANT_RE.exec(text);
-      const variant = variantMatch ? variantMatch[1] : null;
-      if (variantMatch) text = text.slice(variantMatch[0].length);
+      if (cutLine) { attachBlockLyrics(cutLine, [line], "", warnings, "the chord line", { beatsPerMeasure: baseMeter, legacy: opts.legacy, where: opts.where || "Chart", slots: true, used: cutUsed, warningViews }); continue; }
+      const { text, variant, view } = readLyricTags(line.slice(1).trim());
+      const from = warnings.length;
       checkLyricLine(text, rows[rows.length - 1].measures.length, baseMeter, opts.where || "Chart", opts.legacy || warnings, warnings);
-      rows[rows.length - 1].lyrics.push({ text, variant });
+      noteWarningViews(warningViews, warnings, from, view);
+      rows[rows.length - 1].lyrics.push(view ? { text, variant, view } : { text, variant });
       continue;
     }
 
@@ -1396,7 +1424,7 @@ function parseSectionLines(lines, meterOrBeats, opts = {}) {
     }
   }
   if (rows.length === 0) return { error: "No chords found." };
-  return { rows, warnings };
+  return { rows, warnings, warningViews };
 }
 
 // An empty bar ("Dm | | G": two bar lines with nothing between) used to
@@ -1521,13 +1549,35 @@ function parseSongSectionsInner(text, headerMeter, legacy) {
 
   const sections = [], notationBlocks = [], lyricsBlocks = [], warnings = [...continuationWarnings];
   const fromNotationSections = [];
+  const warningViews = {}; // warning text -> the view ("rehearsal" / "live") its line or section belongs to
   for (const s of rawSections) {
+    // ADR 0025: "-[Tag] rehearsal|live" tags the whole section. It is read here,
+    // before the section's shape is decided, so it fits any kind of section.
+    s.view = null;
+    let tagSeen = false;
+    s.lines = s.lines.filter(l => {
+      const t = /^-\s*\[tag\]\s*(.*)$/i.exec(l);
+      if (!t) return true;
+      const where = `Section "${s.name}": -[Tag]`;
+      if (tagSeen) { warnings.push(`${where} appears twice; the second one is ignored.`); return false; }
+      tagSeen = true;
+      const words = t[1].split(/\s+/).filter(Boolean).map(w => w.toLowerCase());
+      const known = words.filter(w => w === "rehearsal" || w === "live");
+      for (const w of words) if (!known.includes(w)) warnings.push(`${where} doesn't know "${w}" (use rehearsal or live); it is ignored.`);
+      if (words.length === 0) warnings.push(`${where} needs a word: rehearsal or live.`);
+      else if (known.includes("rehearsal") && known.includes("live")) warnings.push(`${where} says both rehearsal and live; the tag is ignored.`);
+      else if (known.length) s.view = known[0];
+      return false;
+    });
     if (s.lines.length === 0) continue; // a heading with no chart lines under it
     const secMeter = s.time || headerMeter; // this section's meter
     if (s.lines.every(l => l.startsWith(">"))) {
+      const lyricParts = s.lines.map(l => splitViewTag(l.slice(1).trim()));
       lyricsBlocks.push({
         name: s.name,
-        lines: s.lines.map(l => l.slice(1).trim().split("|").map(bar => bar.trim()).filter(Boolean)),
+        lines: lyricParts.map(p => p.text.split("|").map(bar => bar.trim()).filter(Boolean)),
+        ...(lyricParts.some(p => p.view) ? { views: lyricParts.map(p => p.view) } : {}),
+        ...(s.view ? { view: s.view } : {}),
       });
       continue;
     }
@@ -1546,9 +1596,12 @@ function parseSongSectionsInner(text, headerMeter, legacy) {
       const tagged = s.lines.map(l => {
         const t = splitLineTag(l.slice(1).trim());
         if (t.tag === "key") return t;
+        // ADR 0025: an optional "(rehearsal)" / "(live)" right after the marker.
+        const v = splitViewTag(t.text);
+        t.text = v.text.trim();
         // Repeat signs become plain "|" here so the shape tests below see an ordinary line.
         const { text, marks } = extractRepeatMarks(t.text);
-        return { ...t, text, marks, orig: t.text };
+        return { ...t, text, marks, orig: t.text, view: v.view };
       });
       if (s.key) warnings.push(`Notation block "${s.name}": the "Key: ${s.key}" line is the old form — replace it with a line "-[Key] ${s.key}".`);
       const warnUntagged = text => warnings.push(`Notation block "${s.name}": ${untaggedLineAdvice(text)}`);
@@ -1557,7 +1610,8 @@ function parseSongSectionsInner(text, headerMeter, legacy) {
       const lineMarks = []; // one entry per line that carries repeat signs: { marks, what }
       let blockKey = s.key; // from a standalone "Key:" line, or a "-[Key]" line below
       for (let i = 0; i < tagged.length; i++) {
-        const { tag, text, marks = [], orig } = tagged[i];
+        const { tag, text, marks = [], orig, view } = tagged[i];
+        const pushItem = (it, v = view) => items.push(v ? { ...it, view: v } : it);
         const tokens = text.split(/\s+/).filter(Boolean);
         const barless = tokens.filter(t => t !== "|");
         if (marks.length && tag !== "rhythm" && tag !== "chords" && tag !== "perc" && isPitchOnlyLine(barless)
@@ -1577,17 +1631,17 @@ function parseSongSectionsInner(text, headerMeter, legacy) {
           continue;
         }
         if (marks.length) lineMarks.push({ marks, what: `the line "${text.replace(/^[\s|]+/, "").slice(0, 30)}…"` });
-        if (tag === "perc") { items.push({ text, perc: true }); continue; }
+        if (tag === "perc") { pushItem({ text, perc: true }); continue; }
         if (tag === "chords") {
-          if (tokens.length === 1 && tokens[0].toLowerCase() === "auto") items.push({ text: "", auto: true });
-          else items.push({ text: "", chords: true, chartText: text.replace(/\[(?!\d+x\])([^\],]+)\]/gi, "$1"), orig });
+          if (tokens.length === 1 && tokens[0].toLowerCase() === "auto") pushItem({ text: "", auto: true });
+          else pushItem({ text: "", chords: true, chartText: text.replace(/\[(?!\d+x\])([^\],]+)\]/gi, "$1"), orig });
           continue;
         }
         if (!tag) warnUntagged(text);
         if (stickyRhythm && isPitchOnlyLine(tokens)) {
           const merged = mergeRhythmAndPitchLines(stickyRhythm, tokens);
           if (merged.error) return { error: `Notation block "${s.name}": ${merged.error}` };
-          items.push({ text: merged.text });
+          pushItem({ text: merged.text });
           continue;
         }
         const next = i + 1 < tagged.length ? tagged[i + 1] : null;
@@ -1595,10 +1649,10 @@ function parseSongSectionsInner(text, headerMeter, legacy) {
         if (!tag && nextTokens && isRhythmOnlyLine(tokens) && isPitchOnlyLine(nextTokens)) {
           const merged = mergeRhythmAndPitchLines(tokens, nextTokens);
           if (merged.error) return { error: `Notation block "${s.name}": ${merged.error}` };
-          items.push({ text: merged.text });
+          pushItem({ text: merged.text }, next.view || view);
           i++; // consumed the pitch line too
         } else {
-          items.push({ text });
+          pushItem({ text });
         }
       }
       const contents = items.map(it => it.text);
@@ -1653,22 +1707,27 @@ function parseSongSectionsInner(text, headerMeter, legacy) {
           return { error: `Notation block "${s.name}": repeat signs disagree between ${repeatsFrom.what} and ${lm.what} — every voice in a block shares one set of repeats.` };
         }
       }
-      notationBlocks.push({ name: s.name, percussion, keySignature, voices, repeats, meter: secMeter, bpm: s.bpm });
+      const voiceViews = items.map(it => it.view || null);
+      notationBlocks.push({ name: s.name, percussion, keySignature, voices, repeats, meter: secMeter, bpm: s.bpm, ...(voiceViews.some(Boolean) ? { voiceViews } : {}), ...(s.view ? { view: s.view } : {}) });
       // ADR 0012: the block's chords also fill the chart — a hand-written
       // line is read with the chart grammar, "auto" from its named chords.
       const fed = chordsFeedingChart(items, voices, repeats, secMeter);
       if (fed.error) return { error: `Notation block "${s.name}": ${fed.error}` };
       if (lyricLines.length) {
         if (!fed.rows) warnings.push(`Notation block "${s.name}": lyrics need a -[Chords] line to attach to, so its ">" lines are ignored — add "-[Chords] ..." or "-[Chords] auto".`);
-        else attachBlockLyrics(fed.rows, lyricLines, s.name, warnings, undefined, { beatsPerMeasure: secMeter, legacy });
+        else attachBlockLyrics(fed.rows, lyricLines, s.name, warnings, undefined, { beatsPerMeasure: secMeter, legacy, warningViews });
       }
-      if (fed.rows) { const sec = { name: s.name, abbr: s.abbr, rows: fed.rows, fromNotation: true, meter: secMeter, bpm: s.bpm }; sections.push(sec); fromNotationSections.push(sec); }
+      if (fed.rows) { const sec = { name: s.name, abbr: s.abbr, rows: fed.rows, fromNotation: true, meter: secMeter, bpm: s.bpm, ...(s.view ? { view: s.view } : {}) }; sections.push(sec); fromNotationSections.push(sec); }
       continue;
     }
     const result = parseSectionLines(s.lines, secMeter, { legacy, where: `Section "${s.name}"` });
     if (result.error) return { error: result.error };
-    warnings.push(...result.warnings.map(w => w.startsWith(`Section "${s.name}"`) ? w : `Section "${s.name}": ${w}`));
-    sections.push({ name: s.name, abbr: s.abbr, rows: result.rows, meter: secMeter, bpm: s.bpm });
+    warnings.push(...result.warnings.map(w => {
+      const full = w.startsWith(`Section "${s.name}"`) ? w : `Section "${s.name}": ${w}`;
+      if (result.warningViews && result.warningViews[w]) warningViews[full] = result.warningViews[w];
+      return full;
+    }));
+    sections.push({ name: s.name, abbr: s.abbr, rows: result.rows, meter: secMeter, bpm: s.bpm, ...(s.view ? { view: s.view } : {}) });
   }
   if (sections.length === 0 && notationBlocks.length === 0 && lyricsBlocks.length === 0) {
     return { error: "No chords found." };
@@ -1678,7 +1737,14 @@ function parseSongSectionsInner(text, headerMeter, legacy) {
       warnings.push(`Section "${fs.name}" is written twice: once as a chart section and once as the -[Chords] line of a notation block. Both are kept and play one after the other; delete one.`);
     }
   }
-  return { sections, notationBlocks, lyricsBlocks, warnings };
+  // Whatever a tagged section warns about is hidden with it.
+  for (const s of rawSections) {
+    if (!s.view) continue;
+    for (const w of warnings) {
+      if ((w.startsWith(`Section "${s.name}"`) || w.startsWith(`Notation block "${s.name}"`)) && !warningViews[w]) warningViews[w] = s.view;
+    }
+  }
+  return { sections, notationBlocks, lyricsBlocks, warnings, warningViews };
 }
 
 // ADR 0016/0021: the ">" lines of a notation block, or of a chart chord line
@@ -1695,11 +1761,12 @@ function attachBlockLyrics(rows, lyricLines, blockName, warnings, src = "the -[C
   const used = check.used || new Map(); // verse tag -> taken slots per row
   const slotsOf = (row) => Math.max(1, row.repeatCount || 1);
   const prefix = blockName ? `Notation block "${blockName}": a` : "A";
+  let pending = null; // the previous line's { from, view }, flushed when the next starts (the loop has early continues)
+  const flush = () => { if (pending && check.warningViews) noteWarningViews(check.warningViews, warnings, pending.from, pending.view); pending = null; };
   for (const line of lyricLines) {
-    let text = line.slice(1).trim();
-    const variantMatch = LYRIC_VARIANT_RE.exec(text);
-    const variant = variantMatch ? variantMatch[1] : null;
-    if (variantMatch) text = text.slice(variantMatch[0].length);
+    flush();
+    const { text, variant, view } = readLyricTags(line.slice(1).trim());
+    pending = { from: warnings.length, view };
     const segments = text.split("||").map(t => t.trim());
     const tagKey = variant || "";
     if (slotMode && !used.has(tagKey)) used.set(tagKey, rows.map(() => 0));
@@ -1732,9 +1799,12 @@ function attachBlockLyrics(rows, lyricLines, blockName, warnings, src = "the -[C
       }
       if (!seg) return;
       if (check.beatsPerMeasure) checkLyricLine(seg, rows[i].measures.length, check.beatsPerMeasure, where, check.legacy || warnings, warnings, slotMode && segments.length === 1 ? { passRow: i + 1 } : {});
-      rows[i].lyrics.push(slotMode ? { text: seg, variant, pass } : { text: seg, variant });
+      const lyric = slotMode ? { text: seg, variant, pass } : { text: seg, variant };
+      if (view) lyric.view = view;
+      rows[i].lyrics.push(lyric);
     });
   }
+  flush();
 }
 
 // One hand-written "-[Chords]" line -> { rows, events, spans, warnings } or
@@ -2028,6 +2098,7 @@ function parseSongText(text) {
 
   let title = "Untitled", artist = "", beatsPerMeasure = 4, timeMeter = null, bpm = null, beatWidth = null, structure = null;
   let originalKey = null, transposedKey = null, lyricSize = null, wrap = null; // wrap: null = no header, 0 = off, n = bars per line
+  let defaultView = "rehearsal";
   let scales = [];
   const scaleWarnings = [];
   let notesLines = null;
@@ -2065,6 +2136,7 @@ function parseSongText(text) {
     // every scale root with the chords.
     const mScales = /^Scales:\s*(.+)$/i.exec(line.trim());
     const mLyricSize = /^LyricSize:\s*(\d+)$/i.exec(line.trim());
+    const mDefaultView = /^DefaultView:\s*(.*)$/i.exec(line.trim());
     const mWrap = /^Wrap:\s*(.*)$/i.exec(line.trim());
     if (mTitle) title = mTitle[1].trim();
     else if (mArtist) artist = mArtist[1].trim();
@@ -2089,6 +2161,12 @@ function parseSongText(text) {
       }
     }
     else if (mLyricSize) lyricSize = Number(mLyricSize[1]);
+    else if (mDefaultView) {
+      // ADR 0025: the mode the song opens in. A blank value (the New Song template) means the default.
+      const v = mDefaultView[1].trim().toLowerCase();
+      if (v === "rehearsal" || v === "live") defaultView = v;
+      else if (v !== "") scaleWarnings.push(`DefaultView: couldn't read "${mDefaultView[1].trim()}" (expected Rehearsal or Live), so Rehearsal is used.`);
+    }
     else if (mWrap) {
       // ADR 0024: bars per line, "off" (or 0) for none. Anything else is ignored with a warning.
       const v = mWrap[1].trim();
@@ -2149,7 +2227,7 @@ function parseSongText(text) {
     originalKey = first ? first.root : "C";
   }
 
-  return { title, artist, notes: notesLines ? notesLines.join("\n") : "", beatsPerMeasure, meter, unitsPerBeat: meter.upb, bpm, beatWidth, structure, originalKey, transposedKey, scales, lyricSize, wrap, sections: result.sections, notationBlocks: result.notationBlocks, lyricsBlocks: result.lyricsBlocks, measures, warnings: [...scaleWarnings, ...sectionAbbreviationWarnings(result.sections), ...result.warnings] };
+  return { title, artist, notes: notesLines ? notesLines.join("\n") : "", beatsPerMeasure, meter, unitsPerBeat: meter.upb, bpm, beatWidth, structure, originalKey, transposedKey, scales, lyricSize, wrap, defaultView, warningViews: result.warningViews || {}, sections: result.sections, notationBlocks: result.notationBlocks, lyricsBlocks: result.lyricsBlocks, measures, warnings: [...scaleWarnings, ...sectionAbbreviationWarnings(result.sections), ...result.warnings] };
 }
 
 // A canonical single spelling per pitch class — flat-leaning by default
@@ -2206,6 +2284,59 @@ function transposeNotationBlock(block, semitones, preferSharp) {
     keySignature = { accidentals: accidentals || {}, tonic: newTonic, scale };
   }
   return { ...block, keySignature, voices: block.voices.map(events => events.map(transposeEvent)) };
+}
+
+// ADR 0025: the song as one view mode ("rehearsal" or "live") shows it.
+// Sections tagged for the other mode, lyric lines and notation voices tagged
+// for it, and Structure entries naming a hidden section are dropped from a
+// COPY; the parsed song is untouched, so a tagged line is still parsed and
+// warns in both modes. (V1)-style slots were fixed at parse time, so hiding a
+// line does not move another into its place. A song with no tags is returned
+// as is. `viewWarnings` lists what the filter itself has to say.
+function songForView(song, mode) {
+  const hide = v => !!v && v !== mode;
+  const tagged = (song.sections || []).some(sec => sec.view || sec.rows.some(r => r.lyrics.some(l => l.view)))
+    || (song.notationBlocks || []).some(b => b.view || b.voiceViews)
+    || (song.lyricsBlocks || []).some(b => b.view || b.views);
+  if (!tagged) return song;
+  const sections = song.sections.filter(sec => !hide(sec.view)).map(sec => ({
+    ...sec,
+    rows: sec.rows.map(row => row.lyrics.some(l => hide(l.view)) ? { ...row, lyrics: row.lyrics.filter(l => !hide(l.view)) } : row),
+  }));
+  const notationBlocks = (song.notationBlocks || []).filter(b => !hide(b.view)).map(b => {
+    if (!b.voiceViews) return b;
+    const keep = b.voices.map((_, i) => !hide(b.voiceViews[i]));
+    return { ...b, voices: b.voices.filter((_, i) => keep[i]), voiceViews: b.voiceViews.filter((_, i) => keep[i]) };
+  }).filter(b => b.voices.length > 0);
+  const lyricsBlocks = (song.lyricsBlocks || []).filter(b => !hide(b.view)).map(b => {
+    if (!b.views) return b;
+    const keep = b.lines.map((_, i) => !hide(b.views[i]));
+    return { ...b, lines: b.lines.filter((_, i) => keep[i]), views: b.views.filter((_, i) => keep[i]) };
+  }).filter(b => b.lines.length > 0);
+  const viewWarnings = [];
+  let structure = song.structure;
+  if (structure && structure.length > 0) {
+    const visible = new Set([...sections, ...notationBlocks, ...lyricsBlocks].map(x => x.name));
+    const hiddenOnly = new Set([...song.sections, ...(song.notationBlocks || []), ...(song.lyricsBlocks || [])]
+      .filter(x => hide(x.view) && !visible.has(x.name)).map(x => x.name));
+    structure = structure.filter(e => {
+      if (!hiddenOnly.has(e.name)) return true;
+      const w = `Structure lists "${e.name}", which is hidden in ${mode === "live" ? "Live" : "Rehearsal"}.`;
+      if (!viewWarnings.includes(w)) viewWarnings.push(w);
+      return false;
+    });
+  }
+  const measures = [];
+  sections.forEach(sec => sec.rows.forEach(row => row.measures.forEach(bar => measures.push(bar))));
+  return { ...song, sections, notationBlocks, lyricsBlocks, structure, measures, viewMode: mode, viewWarnings };
+}
+
+// The song's parse warnings for display in one mode: a warning about a line
+// or section the mode hides is kept, and says so.
+function warningsForView(song, mode) {
+  const label = mode === "live" ? "Live" : "Rehearsal";
+  const views = song.warningViews || {};
+  return [...(song.warnings || []).map(w => views[w] && views[w] !== mode ? `${w} (hidden in ${label})` : w), ...(song.viewWarnings || [])];
 }
 
 // A shifted COPY of a parsed song — every chord event's root moved
@@ -2361,7 +2492,7 @@ function fitMeasureWidth(desired, availableWidth) {
 
 // Every header the parser reads (the one list to extend when a header is added,
 // e.g. DefaultView in ADR 0025). Used to tell "BPM:" from a section heading.
-const SONG_HEADER_KEYS = ["Title", "Artist", "Beats", "Time", "BPM", "BeatWidth", "LyricSize", "Wrap", "Original Key", "Transposed Key", "Scales", "Structure", "Notes"];
+const SONG_HEADER_KEYS = ["Title", "Artist", "Beats", "Time", "BPM", "BeatWidth", "LyricSize", "Wrap", "DefaultView", "Original Key", "Transposed Key", "Scales", "Structure", "Notes"];
 const SONG_HEADER_RE = new RegExp("^(" + SONG_HEADER_KEYS.map(k => k.replace(/ /g, "\\s+")).join("|") + "):", "i");
 
 // The leading header block, like parseSongText reads it: the lines before the
