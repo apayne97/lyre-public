@@ -4,7 +4,7 @@ const assert = require("node:assert/strict");
 const { loadLyre, plain } = require("./helpers/load-lyre.js");
 const {
   parseSongText, parseMelodyVoiceLine, parsePercussionVoiceLine, parseTimeSpec, parseBarMeterOverride,
-  makeMeter, asMeter, barUnits, groupStarts, secPer16th, sectionTempo,
+  makeMeter, asMeter, barUnits, groupStarts, secPer16th, sectionTempo, bpmInMeter, splitVoicesIntoSystems,
   expandNotationRepeats, notationBarCount, notationPlayPlan, copyRhythmLines,
 } = loadLyre();
 
@@ -217,4 +217,18 @@ test("each signature round-trips a full chart row: 6/8, 9/8, 12/8, 5/4", () => {
     assert.equal(s.warnings.length, 0, sig);
     assert.equal(s.sections[0].rows[0].measures.length, 2);
   }
+});
+
+test("bpmInMeter keeps the 16th-note speed: 120 in 4/4 is 240 in 7/8 and 60 in 3/2", () => {
+  assert.equal(bpmInMeter(120, 4, parseTimeSpec("7/8").meter), 240);
+  assert.equal(bpmInMeter(240, parseTimeSpec("12/8").meter, 4), 120);
+  assert.equal(bpmInMeter(120, 4, parseTimeSpec("3/2").meter), 60);
+});
+
+test("splitVoicesIntoSystems wraps by the bar length of a meter object", () => {
+  const voice = [0, 14, 28, 42].map(pos => ({ pos, dur: 14 }));
+  const sys = plain(splitVoicesIntoSystems([voice], parseTimeSpec("7/8").meter, 2));
+  assert.equal(sys.length, 2);
+  assert.deepEqual(sys[1][0].map(e => e.pos), [0, 14]);
+  assert.equal(plain(splitVoicesIntoSystems([voice.slice(0, 2)], 4, 1)).length, 1, "a plain beat count still means quarters");
 });

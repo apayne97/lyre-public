@@ -331,6 +331,9 @@ function subBeatError(sub, mt, token) {
 // Seconds per 16th-note unit at `bpm` beats a minute in meter `x`.
 function secPer16th(bpm, x) { return 60 / bpm / asMeter(x).upb; }
 
+// The same speed written as beats a minute of another meter: 120 in 4/4 is 240 in 7/8.
+function bpmInMeter(bpm, fromMeter, toMeter) { return bpm * asMeter(fromMeter).upb / asMeter(toMeter).upb; }
+
 // ADR 0030 tempo across a meter change: a section with its own "-[BPM] N" plays
 // at N of ITS beats a minute; one without keeps the 16th-note speed of what
 // came before (`prevSec16`, the header BPM's in the first section), so the

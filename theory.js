@@ -1118,7 +1118,8 @@ function chunkBars(list, n) {
 // bars < 1 returns a single system with the voices untouched.
 function splitVoicesIntoSystems(voices, beatsPerMeasure, bars) {
   if (!(bars >= 1)) return [voices];
-  const span = bars * beatsPerMeasure * 4;
+  // ADR 0030: a meter object ({beats, upb}) or a plain beat count (quarters).
+  const span = bars * (typeof beatsPerMeasure === "object" ? beatsPerMeasure.beats * beatsPerMeasure.upb : beatsPerMeasure * 4);
   const last = Math.max(0, ...voices.flat().map(ev => ev.pos));
   const systems = [];
   for (let s = 0; s * span <= last; s++) {
