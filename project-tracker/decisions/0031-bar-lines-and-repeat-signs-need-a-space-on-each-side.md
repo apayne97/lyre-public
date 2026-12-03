@@ -32,7 +32,7 @@ C || G                        C||G                (write "C || G")
 - Related: 0009 (signs), 0017 (shared grammar), 0027 (lengths).
 
 ## Consequences
-- The parser must change to match: PR #106 only stops glued repeat signs being read as repeats; it does not yet make glued `|` an error. That is a follow-up code change, with tests per line kind.
+- The parser matches: PR #106 stopped glued repeat signs being read as repeats, and PR #108 makes any glued bar line or sign an error (chart chord lines and block lines), reporting every one at once.
 - A song file with unspaced bar lines (including songs in Drive) fails to parse until edited; the error lists every occurrence. Check the public songs file and tutorials before the parser change ships.
 - A future token that touches a bar line must stay compatible with this rule.
 - Suggested follow-up, not part of this ADR: a dated note on 0017 pointing here.
