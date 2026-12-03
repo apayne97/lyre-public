@@ -6,7 +6,12 @@
 // Format:
 //   Title: <name>
 //   Artist: <name>
-//   Beats: <beats per measure, default 4>
+//   Beats: <beats per measure, default 4>   (N quarter-note beats: the same as "Time: N/4")
+//   Time: <N/D>   the time signature (D is 2, 4 or 8), e.g. "Time: 7/8" or "Time: 7/8 3+2+2"
+//                 (the +'s group the beats). The BEAT is the 1/D note: in 7/8 a beat is an
+//                 eighth, BPM counts eighths, and "@5" is the fifth eighth. 6/8, 9/8, 12/8,
+//                 7/8, 5/8 and 5/4 have default groups; "-[Time] 7/8" under a section
+//                 heading changes the meter for that section only (ADR 0030).
 //   BPM: <default tempo for this song, optional>
 //   BeatWidth: <default pixels-per-beat for this song, optional>
 //   LyricSize: <default lyric caption font size in px, optional>
@@ -203,7 +208,8 @@ function parseChordSymbol(text) {
 // count the lyric "@<measure>.<beat>.<16th>" pins use (1 = on the beat,
 // same as omitting it; 2 = "e"; 3 = "&"; 4 = "a"). No "<measure>" part
 // here since a chord token is already scoped to one specific bar.
-function parseBarTokens(bar, beatsPerMeasure) {
+function parseBarTokens(bar, meterOrBeats) {
+  const mt = asMeter(meterOrBeats), beatsPerMeasure = mt.beats;
   const tokens = bar.split(/\s+/).filter(Boolean);
   const events = [];
   for (let i = 0; i < tokens.length; i++) {
@@ -218,6 +224,8 @@ function parseBarTokens(bar, beatsPerMeasure) {
       if (explicitBeat < 1 || explicitBeat > beatsPerMeasure) {
         return { error: `Beat ${explicitBeat} is out of range in "${tokens[i]}" (this song has ${beatsPerMeasure} beats per bar).` };
       }
+      const subErr = subBeatError(sixteenth, mt, tokens[i]);
+      if (subErr) return { error: subErr };
     }
     const parsed = parseChordSymbol(token);
     if (!parsed) return { error: `Couldn't parse chord "${token}" in bar "${bar}".` };
@@ -227,13 +235,149 @@ function parseBarTokens(bar, beatsPerMeasure) {
   return { events };
 }
 
+// ---------- Time signature (ADR 0030) ----------
+// A METER is { beats, unit, upb, groups }: `beats` per bar, each one the 1/`unit`
+// note (unit 2, 4 or 8), `upb` = units (16th notes) per beat = 16 / unit, and
+// `groups` the beat-count of each group in the bar ([2,2,3]) or null for none.
+// Everything stored in 16th units stays as it was; only the bar length
+// (barUnits = beats * upb) and the units per beat stop being a hard-coded 4.
+// Every function that used to take `beatsPerMeasure` takes a meter OR that number
+// (a plain number means N/4), so older callers keep working.
+const TIME_UNITS = [2, 4, 8];
+const DEFAULT_GROUPS = { "6/8": [3, 3], "9/8": [3, 3, 3], "12/8": [3, 3, 3, 3], "7/8": [2, 2, 3], "5/8": [2, 3], "5/4": [3, 2] };
+
+function defaultGroups(beats, unit) { return DEFAULT_GROUPS[`${beats}/${unit}`] || null; }
+
+function makeMeter(beats, unit = 4, groups) {
+  const g = groups === undefined ? defaultGroups(beats, unit) : groups;
+  return { beats, unit, upb: 16 / unit, groups: g && g.length ? g : null };
+}
+
+// A bar's meter from a meter, a bar (events array carrying its meter) or a plain beat count.
+function asMeter(x) {
+  if (x && typeof x === "object") {
+    if (x.upb) return x;
+    if (x.beatsPerMeasure) return makeMeter(x.beatsPerMeasure, x.unitsPerBeat ? 16 / x.unitsPerBeat : 4, x.groups || null);
+  }
+  return makeMeter(typeof x === "number" ? x : 4, 4, null);
+}
+
+// The bar length in 16th units: barUnits(7/8 meter) = 14, barUnits(4) = 16.
+function barUnits(x) { const m = asMeter(x); return m.beats * m.upb; }
+
+// Copies a meter onto a parsed bar (the events array), the fields views read.
+function stampMeter(bar, mt) {
+  bar.beatsPerMeasure = mt.beats; bar.unitsPerBeat = mt.upb; bar.groups = mt.groups;
+  return bar;
+}
+
+// Beat numbers (1-based) that start a group: [1, 3, 5] for 7/8 2+2+3; [1] when ungrouped.
+function groupStarts(x) {
+  const m = asMeter(x);
+  const starts = [1];
+  if (m.groups) { let at = 1; for (const g of m.groups.slice(0, -1)) { at += g; starts.push(at); } }
+  return starts;
+}
+
+// "7/8", "7/8 3+2+2" (or just "3+2+2" with a beat count) -> { meter } or { error }.
+function parseTimeSpec(text, where = "Time") {
+  const m = /^(\d+)\/(\d+)(?:\s+(\d+(?:\+\d+)+))?$/.exec(text.trim());
+  if (!m) return { error: `${where}: couldn't read "${text.trim()}" (expected e.g. "7/8", "6/8" or "7/8 3+2+2").` };
+  const beats = Number(m[1]), unit = Number(m[2]);
+  if (beats < 1) return { error: `${where}: a bar needs at least 1 beat ("${text.trim()}").` };
+  if (!TIME_UNITS.includes(unit)) return { error: `${where}: the bottom number must be 2, 4 or 8 ("${text.trim()}").` };
+  let groups;
+  if (m[3] !== undefined) {
+    groups = m[3].split("+").map(Number);
+    const sum = groups.reduce((a, b) => a + b, 0);
+    if (sum !== beats) return { error: `${where}: the groups ${m[3]} add up to ${sum}, but "${m[1]}/${m[2]}" has ${beats} beats.` };
+  }
+  return { meter: makeMeter(beats, unit, groups) };
+}
+
+// "(...)" at the start of a bar: "(N)", "(n/d)" or "(a+b+c)" -> that bar's meter
+// within a section whose meter is `base`, or { error }. ADR 0030: "(N)" is N
+// beats of the section's unit; "(n/d)" is the same length in the section's own
+// beats when that is a whole number of them, otherwise it sets the unit to d
+// for that one bar; "(a+b+c)" is the groups (and length) in the section's unit.
+function parseBarMeterOverride(inner, base) {
+  const at = `"(${inner})"`;
+  let m;
+  if ((m = /^(\d+)$/.exec(inner))) {
+    const n = Number(m[1]);
+    return { meter: n === base.beats ? base : makeMeter(n, base.unit) };
+  }
+  if ((m = /^(\d+)\+(\d+(?:\+\d+)*)$/.exec(inner))) {
+    const groups = inner.split("+").map(Number);
+    return { meter: makeMeter(groups.reduce((a, b) => a + b, 0), base.unit, groups) };
+  }
+  if ((m = /^(\d+)\/(\d+)$/.exec(inner))) {
+    const n = Number(m[1]), d = Number(m[2]);
+    if (n < 1 || !TIME_UNITS.includes(d)) return { error: `The bar length ${at} needs a bottom number of 2, 4 or 8.` };
+    const units = n * 16 / d;
+    if (units % base.upb === 0) return { meter: units / base.upb === base.beats ? base : makeMeter(units / base.upb, base.unit) };
+    return { meter: makeMeter(n, d) };
+  }
+  return { error: `Couldn't read the bar length ${at} (expected (N), (n/d) or (a+b+c)).` };
+}
+
+// A sub-beat pin (".N" in "@beat.N") must be one of the beat's `upb` slots.
+function subBeatError(sub, mt, token) {
+  if (sub >= 1 && sub <= mt.upb) return null;
+  const note = { 2: "half", 4: "quarter", 8: "eighth" }[mt.unit];
+  return `Sub-beat ".${sub}" is out of range in "${token}": a beat here is a ${note} note, which splits into ${mt.upb} 16th${mt.upb === 1 ? "" : "s"} (".1" to ".${mt.upb}").`;
+}
+
+// Seconds per 16th-note unit at `bpm` beats a minute in meter `x`.
+function secPer16th(bpm, x) { return 60 / bpm / asMeter(x).upb; }
+
+// The same speed written as beats a minute of another meter: 120 in 4/4 is 240 in 7/8.
+function bpmInMeter(bpm, fromMeter, toMeter) { return bpm * asMeter(fromMeter).upb / asMeter(toMeter).upb; }
+
+// ADR 0030 tempo across a meter change: a section with its own "-[BPM] N" plays
+// at N of ITS beats a minute; one without keeps the 16th-note speed of what
+// came before (`prevSec16`, the header BPM's in the first section), so the
+// eighth stays constant. Returns { sec16, bpm } with bpm in the section's beats.
+function sectionTempo(x, ownBpm, prevSec16) {
+  const m = asMeter(x);
+  if (ownBpm) return { sec16: secPer16th(ownBpm, m), bpm: ownBpm };
+  return { sec16: prevSec16, bpm: 60 / prevSec16 / m.upb };
+}
+
+// ADR 0030 playback timeline. `entries` are the rows in PLAY order ({ section,
+// row }, repeats already expanded). Walks every bar once and returns
+// { bars, totalUnits, totalSec } where each bar is { entry, bar, measure,
+// meter, startUnit, startSec, sec16, units }: positions in 16th units (bars
+// of different lengths just add up) and seconds, each section playing at its
+// own tempo (sectionTempo: its -[BPM], else the 16th speed carried over).
+// `headerBpm` (the song's own BPM, may be null) lets a section's -[BPM] follow
+// the BPM slider: it scales by bpm / headerBpm.
+function playbackBars(entries, headerMeter, headerBpm, bpm) {
+  const hm = asMeter(headerMeter);
+  const speed = headerBpm ? bpm / headerBpm : 1;
+  let prev = secPer16th(bpm, hm), unit = 0, sec = 0;
+  const bars = [];
+  entries.forEach((entry, ei) => {
+    const section = entry.section || {};
+    const sm = section.meter ? asMeter(section.meter) : hm;
+    prev = sectionTempo(sm, section.bpm ? section.bpm * speed : null, prev).sec16;
+    entry.row.measures.forEach((measure, bi) => {
+      const mt = measure.beatsPerMeasure ? asMeter(measure) : sm;
+      const units = barUnits(mt);
+      bars.push({ entry: ei, bar: bi, measure, meter: mt, startUnit: unit, startSec: sec, sec16: prev, units });
+      unit += units; sec += units * prev;
+    });
+  });
+  return { bars, totalUnits: unit, totalSec: sec };
+}
+
 const NC_RE = /^N\.?C\.?$/i;
 
 // A single chord/rest bar -> its events array (a rest bar is one event
 // flagged `rest: true`, still occupying a full bar of time).
-function parseBar(bar, beatsPerMeasure) {
+function parseBar(bar, meterOrBeats) {
   if (NC_RE.test(bar)) return { events: [{ rest: true, beat: 1, sixteenth: 1 }] };
-  return parseBarTokens(bar, beatsPerMeasure);
+  return parseBarTokens(bar, meterOrBeats);
 }
 
 // "[<N>x]" at the end of a chord line was the old row repeat ("Em7 | A7 [6x]").
@@ -340,7 +484,8 @@ function convertOldLyricPins(text, numBars) {
 // Checks one lyric line (variant tag already removed) against the row's bar
 // count. Errors go to `errors` (collected with the other old-grammar errors,
 // so one message lists every occurrence), warnings to `warnings`.
-function checkLyricLine(text, numBars, beatsPerMeasure, where, errors, warnings, ctx = {}) {
+function checkLyricLine(text, numBars, meterOrBeats, where, errors, warnings, ctx = {}) {
+  const mt = asMeter(meterOrBeats), beatsPerMeasure = mt.beats;
   if (!text.includes("|")) {
     if (!LYRIC_ANY_PIN_RE.test(text)) return;
     const conv = convertOldLyricPins(text, numBars);
@@ -368,7 +513,7 @@ function checkLyricLine(text, numBars, beatsPerMeasure, where, errors, warnings,
     }
     for (const m of seg.matchAll(/(\S+)@(\d+)(?:\.(\d+))?(?![\d.])/g)) {
       const beat = Number(m[2]), six = m[3] !== undefined ? Number(m[3]) : 1;
-      if (beat < 1 || beat > beatsPerMeasure || six < 1 || six > 4) warnings.push(`${where}: lyric pin "${m[0]}" is outside the bar (beat 1 to ${beatsPerMeasure}, 16th 1 to 4); it is placed at the bar's end.`);
+      if (beat < 1 || beat > beatsPerMeasure || six < 1 || six > mt.upb) warnings.push(`${where}: lyric pin "${m[0]}" is outside the bar (beat 1 to ${beatsPerMeasure}, 16th 1 to ${mt.upb}); it is placed at the bar's end.`);
     }
   });
 }
@@ -473,10 +618,11 @@ const STD_DURATIONS_16THS = [1, 2, 3, 4, 6, 8, 12]; // 16th,8th,dotted-8th,quart
 // same two-tier convention chord-bar pins use ("@<beat>" = quarter note,
 // "@<beat>.<16th>" = 16th note), deliberately, so this is the same pin
 // grammar everywhere a bar exists rather than its own bespoke one.
-function posToUnits(parts, beatsPerMeasure) {
+function posToUnits(parts, meterOrBeats) {
+  const { upb } = asMeter(meterOrBeats);
   const [beat, sixteenth] = parts;
-  if (parts.length === 1) return { pos: (beat - 1) * 4, resUnits: 4 };
-  return { pos: (beat - 1) * 4 + (sixteenth - 1), resUnits: 1 };
+  if (parts.length === 1) return { pos: (beat - 1) * upb, resUnits: upb };
+  return { pos: (beat - 1) * upb + (sixteenth - 1), resUnits: 1 };
 }
 
 // A single melody pitch, OR a bare letter with no octave (inheritance —
@@ -562,7 +708,8 @@ function sameEntryPitches(a, b) {
 // tradeoff is that nothing (dash-chain OR legato group) can sustain a note
 // across a "|" — each bar is independent by construction; every "(...)"
 // legato group must open and close within one bar.
-function parseMelodyVoiceLine(line, beatsPerMeasure, opts) {
+function parseMelodyVoiceLine(line, meterOrBeats, opts) {
+  const mt = asMeter(meterOrBeats), beatsPerMeasure = mt.beats, barLen = barUnits(mt);
   const bars = line.trim().split("|").map(s => s.trim()).filter(Boolean);
   if (bars.length === 0) return { error: "Notation voice has no notes." };
 
@@ -572,9 +719,9 @@ function parseMelodyVoiceLine(line, beatsPerMeasure, opts) {
 
   for (let barIdx = 0; barIdx < bars.length; barIdx++) {
     const barText = bars[barIdx];
-    const barBase = barIdx * beatsPerMeasure * 4;
+    const barBase = barIdx * barLen;
     const chunks = barText.split(/\s+/).filter(Boolean);
-    let pos = 0, resUnits = 4; // assumed quarter-note resolution until the first explicit pin overrides it — resets every bar
+    let pos = 0, resUnits = mt.upb; // assumed one-beat resolution until the first explicit pin overrides it — resets every bar
     let inLegato = false; // see the "(...)" note below — never carries across a "|"
 
     // A "(" / ")" wrapping several space-separated notes — e.g.
@@ -606,7 +753,7 @@ function parseMelodyVoiceLine(line, beatsPerMeasure, opts) {
         if (parsed.error) return { error: parsed.error };
 
         if (parsed.durUnits !== null) {
-          if (parsed.durUnits !== beatsPerMeasure * 4 && !STD_DURATIONS_16THS.includes(parsed.durUnits)) {
+          if (parsed.durUnits !== barLen && !STD_DURATIONS_16THS.includes(parsed.durUnits)) {
             return { error: durationError(/:([^:]*)$/.exec(parts[i])[1].replace(/@.*$/, ""), parts[i]) };
           }
           stickyDur = parsed.durUnits;
@@ -616,16 +763,20 @@ function parseMelodyVoiceLine(line, beatsPerMeasure, opts) {
           if (parsed.posParts[0] < 1 || parsed.posParts[0] > beatsPerMeasure) {
             return { error: `Beat ${parsed.posParts[0]} is out of range in "${chunk}" (this song has ${beatsPerMeasure} beats per bar).` };
           }
-          const r = posToUnits(parsed.posParts, beatsPerMeasure);
+          if (parsed.posParts.length > 1) {
+            const subErr = subBeatError(parsed.posParts[1], mt, chunk);
+            if (subErr) return { error: subErr };
+          }
+          const r = posToUnits(parsed.posParts, mt);
           linkPos = r.pos; linkRes = stickyDur ?? r.resUnits; // a pin sets the position only once a ":N" is in force
         } else {
           linkPos = pos; linkRes = stickyDur ?? resUnits;
         }
-        if (linkPos >= beatsPerMeasure * 4) {
+        if (linkPos >= barLen) {
           return { error: `"${chunk}" lands beyond the end of bar ${barIdx + 1} (this song has ${beatsPerMeasure} beats per bar).` };
         }
-        if (stickyDur !== null && linkPos + linkRes > beatsPerMeasure * 4) {
-          return { error: `"${parts[i]}" at beat ${1 + Math.floor(linkPos / 4)} lasts ${DURATION_NAMES[linkRes] || "a whole bar"}, which runs past the end of bar ${barIdx + 1} (this song has ${beatsPerMeasure} beats per bar).` };
+        if (stickyDur !== null && linkPos + linkRes > barLen) {
+          return { error: `"${parts[i]}" at beat ${1 + Math.floor(linkPos / mt.upb)} lasts ${DURATION_NAMES[linkRes] || "a whole bar"}, which runs past the end of bar ${barIdx + 1} (this song has ${beatsPerMeasure} beats per bar).` };
         }
         pos = linkPos + linkRes;
         resUnits = linkRes;
@@ -676,12 +827,11 @@ function parseMelodyVoiceLine(line, beatsPerMeasure, opts) {
     let j = i;
     while (!flat[j].chainEnd && j + 1 < flat.length && sameEntryPitches(flat[j], flat[j + 1])) j++;
     const chained = !flat[j].chainEnd && j + 1 < flat.length;
-    const barLen = beatsPerMeasure * 4;
     const toEnd = flat[j].toBarEnd;
     const dur = toEnd ? (Math.floor(flat[j].pos / barLen) + 1) * barLen - e.pos
       : chained ? (flat[j + 1].pos - e.pos) : (j > i ? (flat[j].pos - e.pos) : e.resUnits);
-    if ((chained || j > i || toEnd) && dur !== beatsPerMeasure * 4 && !STD_DURATIONS_16THS.includes(dur)) {
-      return { error: `A held note at beat ${1 + Math.floor((e.pos % (beatsPerMeasure * 4)) / 4)} doesn't land on a standard note value.` };
+    if ((chained || j > i || toEnd) && dur !== barLen && !STD_DURATIONS_16THS.includes(dur)) {
+      return { error: `A held note at beat ${1 + Math.floor((e.pos % barLen) / mt.upb)} doesn't land on a standard note value.` };
     }
     // The merged event's OWN forward-reach comes from its last link
     // (flat[j], adjacent to whatever follows), not its first (e) — matters
@@ -699,7 +849,7 @@ function parseMelodyVoiceLine(line, beatsPerMeasure, opts) {
   }
   if (events.length === 0) return { error: "Notation voice has no notes." };
 
-  return fillGapsAndCompleteMeasure(events, beatsPerMeasure);
+  return fillGapsAndCompleteMeasure(events, mt);
 }
 
 // Shared by both melody and percussion voice lines. A dash-chained event's
@@ -722,16 +872,20 @@ function parseMelodyVoiceLine(line, beatsPerMeasure, opts) {
 // the same decomposition completes whatever's left of the FINAL measure,
 // since real notation always shows a full bar, rests included, even when
 // the actual musical content stops partway through it.
-function fillGapsAndCompleteMeasure(events, beatsPerMeasure) {
-  const decompDurations = [...STD_DURATIONS_16THS, beatsPerMeasure * 4].sort((a, b) => b - a);
+function fillGapsAndCompleteMeasure(events, meterOrBeats) {
+  const mt = asMeter(meterOrBeats), barLen = barUnits(mt);
+  const decompDurations = [...STD_DURATIONS_16THS, barLen].sort((a, b) => b - a);
+  // ADR 0030: with groups, a rest never crosses a group boundary (so 7/8 2+2+3 rests as 4, 4, 6, not 14).
+  const boundaries = mt.groups ? groupStarts(mt).slice(1).map(b => (b - 1) * mt.upb) : [];
+  const distToBoundary = at => { const o = at % barLen, next = boundaries.find(b => b > o); return next === undefined ? Infinity : next - o; };
   const withGapsFilled = [];
   for (let k = 0; k < events.length; k++) {
     const { legato, ...ev } = events[k];
     const next = events[k + 1];
     const legatoPair = next && legato;
     const dur = next ? (legatoPair ? (next.pos - ev.pos) : Math.min(ev.dur, next.pos - ev.pos)) : ev.dur;
-    if (legatoPair && dur !== beatsPerMeasure * 4 && !STD_DURATIONS_16THS.includes(dur)) {
-      return { error: `A legato note at beat ${1 + Math.floor((ev.pos % (beatsPerMeasure * 4)) / 4)} doesn't land on a standard note value.` };
+    if (legatoPair && dur !== barLen && !STD_DURATIONS_16THS.includes(dur)) {
+      return { error: `A legato note at beat ${1 + Math.floor((ev.pos % barLen) / mt.upb)} doesn't land on a standard note value.` };
     }
     withGapsFilled.push({ ...ev, dur });
     if (!next || legatoPair) continue;
@@ -742,8 +896,8 @@ function fillGapsAndCompleteMeasure(events, beatsPerMeasure) {
       // spanning a barline (e.g. beat 3 of one measure to beat 1 of the
       // next) needs at least two rests either side of it, not one rest
       // that happens to land on the barline in the middle.
-      const distToBarline = beatsPerMeasure * 4 - (gapPos % (beatsPerMeasure * 4));
-      const remaining = Math.min(next.pos - gapPos, distToBarline);
+      const distToBarline = barLen - (gapPos % barLen);
+      const remaining = Math.min(next.pos - gapPos, distToBarline, distToBoundary(gapPos));
       const chunk = decompDurations.find(d => d <= remaining);
       withGapsFilled.push({ pos: gapPos, dur: chunk });
       gapPos += chunk;
@@ -752,10 +906,10 @@ function fillGapsAndCompleteMeasure(events, beatsPerMeasure) {
 
   const lastEv = withGapsFilled[withGapsFilled.length - 1];
   const lastEnd = lastEv.pos + lastEv.dur;
-  const measureEnd = Math.ceil(lastEnd / (beatsPerMeasure * 4)) * (beatsPerMeasure * 4);
+  const measureEnd = Math.ceil(lastEnd / barLen) * barLen;
   let tailPos = lastEnd;
   while (tailPos < measureEnd) {
-    const chunk = decompDurations.find(d => d <= measureEnd - tailPos);
+    const chunk = decompDurations.find(d => d <= Math.min(measureEnd - tailPos, distToBoundary(tailPos)));
     withGapsFilled.push({ pos: tailPos, dur: chunk });
     tailPos += chunk;
   }
@@ -832,7 +986,8 @@ function parseKeySignature(name) {
 function isPercussionToken(tok) {
   return tok === "|" || /^\d+(\.\d+)?$/.test(tok);
 }
-function parsePercussionVoiceLine(line, beatsPerMeasure) {
+function parsePercussionVoiceLine(line, meterOrBeats) {
+  const mt = asMeter(meterOrBeats), beatsPerMeasure = mt.beats, barLen = barUnits(mt);
   const bars = line.trim().split("|").map(s => s.trim()).filter(Boolean);
   if (bars.length === 0) return { error: "Notation voice has no hits." };
   const events = [];
@@ -846,11 +1001,15 @@ function parsePercussionVoiceLine(line, beatsPerMeasure) {
       if (parts[0] < 1 || parts[0] > beatsPerMeasure) {
         return { error: `Beat ${parts[0]} is out of range in "${token}" (this song has ${beatsPerMeasure} beats per bar).` };
       }
-      const { pos, resUnits } = posToUnits(parts, beatsPerMeasure);
-      if (pos >= beatsPerMeasure * 4) {
+      if (parts.length > 1) {
+        const subErr = subBeatError(parts[1], mt, token);
+        if (subErr) return { error: subErr };
+      }
+      const { pos, resUnits } = posToUnits(parts, mt);
+      if (pos >= barLen) {
         return { error: `"${token}" lands beyond the end of bar ${barIdx + 1} (this song has ${beatsPerMeasure} beats per bar).` };
       }
-      events.push({ pos: barIdx * beatsPerMeasure * 4 + pos, dur: resUnits, hit: true });
+      events.push({ pos: barIdx * barLen + pos, dur: resUnits, hit: true });
     }
   }
   // Same gap/overlap/final-measure handling melody voices get — a hit's
@@ -858,7 +1017,7 @@ function parsePercussionVoiceLine(line, beatsPerMeasure) {
   // without this a pattern that doesn't perfectly tile its measure was
   // just missing rests (and possibly silently overlapping) with nothing
   // shown for it.
-  return fillGapsAndCompleteMeasure(events, beatsPerMeasure);
+  return fillGapsAndCompleteMeasure(events, mt);
 }
 
 // A melody notation block can split ONE voice across TWO adjacent "-"
@@ -991,8 +1150,8 @@ function buildRepeatSpans(marks) {
 // in all, everything after it shifted later by the extra length. The voices
 // in a block stay as written (that's what is drawn); only playback calls this.
 // Returns { voices, endPos } — endPos in 16th units, over the expanded music.
-function expandNotationRepeats(block, beatsPerMeasure) {
-  const barLen = beatsPerMeasure * 4;
+function expandNotationRepeats(block, meterOrBeats) {
+  const barLen = barUnits(meterOrBeats === undefined ? block.meter : meterOrBeats);
   const repeats = block.repeats || [];
   const writtenEnd = Math.max(0, ...block.voices.flat().map(ev => ev.pos + ev.dur));
   if (repeats.length === 0) return { voices: block.voices, endPos: writtenEnd };
@@ -1014,15 +1173,15 @@ function expandNotationRepeats(block, beatsPerMeasure) {
 
 // ---- Bar numbers and "play from bar N" (notation blocks) ----
 // Bars are numbered 1-based as WRITTEN (a repeated stretch counts once).
-function notationBarCount(block, beatsPerMeasure) {
+function notationBarCount(block, meterOrBeats) {
   const writtenEnd = Math.max(0, ...block.voices.flat().map(ev => ev.pos + ev.dur));
-  return Math.ceil(writtenEnd / (beatsPerMeasure * 4));
+  return Math.ceil(writtenEnd / barUnits(meterOrBeats === undefined ? block.meter : meterOrBeats));
 }
 
 // The written bar number sounding in each PLAYED bar, in order (so with
 // |: A B :|x2 C it is [1, 2, 1, 2, 3]) — same expansion as expandNotationRepeats.
-function notationPlayedBars(block, beatsPerMeasure) {
-  const count = notationBarCount(block, beatsPerMeasure);
+function notationPlayedBars(block, meterOrBeats) {
+  const count = notationBarCount(block, meterOrBeats);
   const repeats = block.repeats || [];
   const out = [];
   for (let bar = 0; bar < count;) {
@@ -1040,9 +1199,9 @@ function notationPlayedBars(block, beatsPerMeasure) {
 // a repeat still plays the repeat's later passes), and `bars` lists
 // { bar, at } — each played bar's written number and start time relative to
 // the start — for lighting the number. A missing/out-of-range bar starts at the top.
-function notationPlayPlan(block, beatsPerMeasure, startBar) {
-  const barLen = beatsPerMeasure * 4;
-  const played = notationPlayedBars(block, beatsPerMeasure);
+function notationPlayPlan(block, meterOrBeats, startBar) {
+  const barLen = barUnits(meterOrBeats === undefined ? block.meter : meterOrBeats);
+  const played = notationPlayedBars(block, meterOrBeats);
   const i0 = Math.max(0, played.indexOf(startBar));
   return { offset: i0 * barLen, bars: played.slice(i0).map((bar, i) => ({ bar, at: i * barLen })) };
 }
@@ -1154,7 +1313,8 @@ function autoChordVoice(voices) {
 // start a new row; a "||" mid-line also forces a row break. A
 // ">"-prefixed line attaches as one more lyric line on the most recently
 // started row (several such lines can share one row).
-function parseSectionLines(lines, beatsPerMeasure, opts = {}) {
+function parseSectionLines(lines, meterOrBeats, opts = {}) {
+  const baseMeter = asMeter(meterOrBeats), beatsPerMeasure = baseMeter.beats;
   const rows = [];
   const warnings = [];
   const warningViews = {};
@@ -1163,10 +1323,10 @@ function parseSectionLines(lines, beatsPerMeasure, opts = {}) {
   for (const line of lines) {
     if (line.startsWith(">")) {
       if (rows.length === 0) continue; // a lyric line with no chord row above it — ignore
-      if (cutLine) { attachBlockLyrics(cutLine, [line], "", warnings, "the chord line", { beatsPerMeasure, legacy: opts.legacy, where: opts.where || "Chart", slots: true, used: cutUsed, warningViews }); continue; }
+      if (cutLine) { attachBlockLyrics(cutLine, [line], "", warnings, "the chord line", { beatsPerMeasure: baseMeter, legacy: opts.legacy, where: opts.where || "Chart", slots: true, used: cutUsed, warningViews }); continue; }
       const { text, variant, view } = readLyricTags(line.slice(1).trim());
       const from = warnings.length;
-      checkLyricLine(text, rows[rows.length - 1].measures.length, beatsPerMeasure, opts.where || "Chart", opts.legacy || warnings, warnings);
+      checkLyricLine(text, rows[rows.length - 1].measures.length, baseMeter, opts.where || "Chart", opts.legacy || warnings, warnings);
       noteWarningViews(warningViews, warnings, from, view);
       rows[rows.length - 1].lyrics.push(view ? { text, variant, view } : { text, variant });
       continue;
@@ -1196,7 +1356,7 @@ function parseSectionLines(lines, beatsPerMeasure, opts = {}) {
     const ncCore = marks.length ? workingLine.replace(/^[\s|]+|[\s|]+$/g, "") : workingLine;
     if (NC_RE.test(ncCore)) {
       const measure = [{ rest: true, beat: 1, sixteenth: 1 }];
-      measure.beatsPerMeasure = beatsPerMeasure;
+      stampMeter(measure, baseMeter);
       rows.push({ measures: [measure], lyrics: [], repeatCount });
     } else for (const segment of workingLine.split("||").map(s => s.trim()).filter(Boolean)) {
       const measures = [];
@@ -1206,8 +1366,15 @@ function parseSectionLines(lines, beatsPerMeasure, opts = {}) {
         // normal beat count for just this one bar (a stray 3/4 measure
         // dropped into an otherwise 4/4 tune, etc). Falls back to the
         // song-wide count when not given.
-        const beatCountMatch = /^\((\d+)\)\s*/.exec(rawBar);
-        const barBeats = beatCountMatch ? Number(beatCountMatch[1]) : beatsPerMeasure;
+        // ADR 0030 adds "(n/d)" and "(a+b+c)" (see parseBarMeterOverride).
+        const beatCountMatch = /^\(([\d+/]+)\)\s*/.exec(rawBar);
+        let barMeter = baseMeter;
+        if (beatCountMatch) {
+          const o = parseBarMeterOverride(beatCountMatch[1], baseMeter);
+          if (o.error) return { error: o.error };
+          barMeter = o.meter;
+        }
+        const barBeats = barMeter.beats;
         const bar = beatCountMatch ? rawBar.slice(beatCountMatch[0].length).trim() : rawBar;
 
         let events;
@@ -1238,11 +1405,11 @@ function parseSectionLines(lines, beatsPerMeasure, opts = {}) {
             events = tail.map((ev, i) => ({ ...ev, beat: 1 + Math.round((i * barBeats) / n), sixteenth: 1 }));
           }
         } else {
-          const result = parseBar(bar, barBeats);
+          const result = parseBar(bar, barMeter);
           if (result.error) return { error: result.error };
           events = result.events;
         }
-        events.beatsPerMeasure = barBeats;
+        stampMeter(events, barMeter);
         measures.push(events);
         lastEvents = events;
       }
@@ -1312,21 +1479,24 @@ const SECTION_ABBR_RE = /^\(([A-Za-z][A-Za-z0-9]*)\)$/;
 // sections, each with its own rows. A line ending in ":" (and containing no
 // "|") starts a new section; every other non-blank line is a chart line.
 const NOTATION_KEY_RE = /^Key:\s*(.+)$/i;
+// ADR 0030 section settings: "-[Time] 7/8 3+2+2" and "-[BPM] 90" (read out of a section before its lines are classified).
+const SECTION_TIME_RE = /^-\[(time|bpm)\]\s*(.*)$/i;
+const SECTION_SETTING_RE = /^-\[(time|bpm|key|tag)\]/i;
 
-function parseSongSections(text, beatsPerMeasure) {
+function parseSongSections(text, meterOrBeats) {
   // Old "[Nx]" row suffixes (ADR 0017) are collected as the sections are read,
   // so one error lists every one, plus the first other parse error if any.
   const legacy = [];
-  const r = parseSongSectionsInner(text, beatsPerMeasure, legacy);
+  const r = parseSongSectionsInner(text, asMeter(meterOrBeats), legacy);
   if (!legacy.length) return r;
   return { error: [...legacy, r.error].filter(Boolean).join("\n") };
 }
 
-function parseSongSectionsInner(text, beatsPerMeasure, legacy) {
+function parseSongSectionsInner(text, headerMeter, legacy) {
   const lines = text.split("\n");
   const rawSections = [];
   const continuationWarnings = [];
-  let current = { name: "", abbr: null, key: null, lines: [] };
+  let current = { name: "", abbr: null, key: null, time: null, bpm: null, lines: [] };
   let afterBlank = false; // a blank line since the last chart line ends a continuation
   for (const raw of lines) {
     const trimmed = raw.trim();
@@ -1350,11 +1520,26 @@ function parseSongSectionsInner(text, beatsPerMeasure, legacy) {
     const keyMatch = current.lines.length === 0 && current.key === null && NOTATION_KEY_RE.exec(trimmed);
     if (headingMatch) {
       if (current.lines.length > 0 || current.name) rawSections.push(current);
-      current = { name: headingMatch[1].trim(), abbr: null, key: null, lines: [] };
+      current = { name: headingMatch[1].trim(), abbr: null, key: null, time: null, bpm: null, lines: [] };
     } else if (current.lines.length === 0 && current.abbr === null && SECTION_ABBR_RE.test(trimmed)) {
       current.abbr = SECTION_ABBR_RE.exec(trimmed)[1];
     } else if (keyMatch) {
       current.key = keyMatch[1].trim();
+    } else if (SECTION_TIME_RE.test(trimmed)) {
+      // ADR 0030: "-[Time] 7/8 [3+2+2]" and "-[BPM] N" are section lines like "-[Key]": no voice, no staff.
+      const [, tag, rest] = SECTION_TIME_RE.exec(trimmed);
+      const isTime = tag.toLowerCase() === "time";
+      const where = `Section "${current.name}"`;
+      if (current.lines.some(l => !SECTION_SETTING_RE.test(l))) return { error: `${where}: a -[${isTime ? "Time" : "BPM"}] line must come before the section's first bar line.` };
+      if (isTime ? current.time !== null : current.bpm !== null) return { error: `${where} has two -[${isTime ? "Time" : "BPM"}] lines; a section has one.` };
+      if (isTime) {
+        const t = parseTimeSpec(rest, `${where}: -[Time]`);
+        if (t.error) return { error: t.error };
+        current.time = t.meter;
+      } else {
+        if (!/^\d+(\.\d+)?$/.test(rest) || Number(rest) <= 0) return { error: `${where}: -[BPM] needs a number of beats a minute, like "-[BPM] 120".` };
+        current.bpm = Number(rest);
+      }
     } else {
       current.lines.push(trimmed);
     }
@@ -1385,6 +1570,7 @@ function parseSongSectionsInner(text, beatsPerMeasure, legacy) {
       return false;
     });
     if (s.lines.length === 0) continue; // a heading with no chart lines under it
+    const secMeter = s.time || headerMeter; // this section's meter
     if (s.lines.every(l => l.startsWith(">"))) {
       const lyricParts = s.lines.map(l => splitViewTag(l.slice(1).trim()));
       lyricsBlocks.push({
@@ -1494,7 +1680,7 @@ function parseSongSectionsInner(text, beatsPerMeasure, legacy) {
         if (items[vi].chords) {
           // ADR 0014: a hand-written chord line is read ONCE, with the chart
           // grammar; the staff's label voice is built from those same measures.
-          const parsed = parseChordsLine(items[vi], beatsPerMeasure, legacy, `Notation block "${s.name}"`);
+          const parsed = parseChordsLine(items[vi], secMeter, legacy, `Notation block "${s.name}"`);
           if (parsed.error) return { error: `Notation block "${s.name}": ${parsed.error}` };
           if (parsed.warnings.length) warnings.push(...parsed.warnings.map(w => `Notation block "${s.name}": ${w}`));
           Object.assign(items[vi], { rows: parsed.rows });
@@ -1502,7 +1688,7 @@ function parseSongSectionsInner(text, beatsPerMeasure, legacy) {
           continue;
         }
         const l = contents[vi];
-        const result = percussion ? parsePercussionVoiceLine(l, beatsPerMeasure) : parseMelodyVoiceLine(l, beatsPerMeasure);
+        const result = percussion ? parsePercussionVoiceLine(l, secMeter) : parseMelodyVoiceLine(l, secMeter);
         if (result.error) return { error: result.error };
         voices.push(result.events);
       }
@@ -1522,26 +1708,26 @@ function parseSongSectionsInner(text, beatsPerMeasure, legacy) {
         }
       }
       const voiceViews = items.map(it => it.view || null);
-      notationBlocks.push({ name: s.name, percussion, keySignature, voices, repeats, ...(voiceViews.some(Boolean) ? { voiceViews } : {}), ...(s.view ? { view: s.view } : {}) });
+      notationBlocks.push({ name: s.name, percussion, keySignature, voices, repeats, meter: secMeter, bpm: s.bpm, ...(voiceViews.some(Boolean) ? { voiceViews } : {}), ...(s.view ? { view: s.view } : {}) });
       // ADR 0012: the block's chords also fill the chart — a hand-written
       // line is read with the chart grammar, "auto" from its named chords.
-      const fed = chordsFeedingChart(items, voices, repeats, beatsPerMeasure);
+      const fed = chordsFeedingChart(items, voices, repeats, secMeter);
       if (fed.error) return { error: `Notation block "${s.name}": ${fed.error}` };
       if (lyricLines.length) {
         if (!fed.rows) warnings.push(`Notation block "${s.name}": lyrics need a -[Chords] line to attach to, so its ">" lines are ignored — add "-[Chords] ..." or "-[Chords] auto".`);
-        else attachBlockLyrics(fed.rows, lyricLines, s.name, warnings, undefined, { beatsPerMeasure, legacy, warningViews });
+        else attachBlockLyrics(fed.rows, lyricLines, s.name, warnings, undefined, { beatsPerMeasure: secMeter, legacy, warningViews });
       }
-      if (fed.rows) { const sec = { name: s.name, abbr: s.abbr, rows: fed.rows, fromNotation: true, ...(s.view ? { view: s.view } : {}) }; sections.push(sec); fromNotationSections.push(sec); }
+      if (fed.rows) { const sec = { name: s.name, abbr: s.abbr, rows: fed.rows, fromNotation: true, meter: secMeter, bpm: s.bpm, ...(s.view ? { view: s.view } : {}) }; sections.push(sec); fromNotationSections.push(sec); }
       continue;
     }
-    const result = parseSectionLines(s.lines, beatsPerMeasure, { legacy, where: `Section "${s.name}"` });
+    const result = parseSectionLines(s.lines, secMeter, { legacy, where: `Section "${s.name}"` });
     if (result.error) return { error: result.error };
     warnings.push(...result.warnings.map(w => {
       const full = w.startsWith(`Section "${s.name}"`) ? w : `Section "${s.name}": ${w}`;
       if (result.warningViews && result.warningViews[w]) warningViews[full] = result.warningViews[w];
       return full;
     }));
-    sections.push({ name: s.name, abbr: s.abbr, rows: result.rows, ...(s.view ? { view: s.view } : {}) });
+    sections.push({ name: s.name, abbr: s.abbr, rows: result.rows, meter: secMeter, bpm: s.bpm, ...(s.view ? { view: s.view } : {}) });
   }
   if (sections.length === 0 && notationBlocks.length === 0 && lyricsBlocks.length === 0) {
     return { error: "No chords found." };
@@ -1625,23 +1811,24 @@ function attachBlockLyrics(rows, lyricLines, blockName, warnings, src = "the -[C
 // { error } (ADR 0014). The text is read once by parseSectionLines, so every
 // chart bar form works ("%", "%N", "-", "N.C.", "||").
 // `events` is the staff's chord-label voice, in 16th units like every other
-// voice: a chord sits at bar*barLen + (beat-1)*4 + (sixteenth-1); a "-" bar
+// voice: a chord sits at bar*barLen + (beat-1)*upb + (sixteenth-1); a "-" bar
 // draws no new label; an "N.C." bar draws an "N.C." label (chordSymbol.nc).
-function parseChordsLine(item, beatsPerMeasure, legacy, where) {
-  if (item.chartText.split("|").some(b => /^\s*\(\d+\)/.test(b))) {
+function parseChordsLine(item, meterOrBeats, legacy, where) {
+  const mt = asMeter(meterOrBeats), beatsPerMeasure = mt.beats;
+  if (item.chartText.split("|").some(b => /^\s*\([\d+/]+\)/.test(b))) {
     return { error: `per-bar beat counts such as (3) aren't supported in a -[Chords] line yet.` };
   }
-  const r = parseSectionLines([item.chartText], beatsPerMeasure, { skipEmptyBarCheck: true, legacy, where, origLine: "-[Chords] " + item.orig });
+  const r = parseSectionLines([item.chartText], mt, { skipEmptyBarCheck: true, legacy, where, origLine: "-[Chords] " + item.orig });
   if (r.error) return { error: r.error };
   const warnings = countEmptyBars(item.orig.replace(REPEAT_SUFFIX_RE, "")) > 0 ? [emptyBarWarning(item.orig)] : [];
-  const barLen = beatsPerMeasure * 4;
+  const barLen = barUnits(mt);
   const events = [];
   let bar = 0;
   for (const row of r.rows) {
     for (const m of row.measures) {
       for (const ev of m) {
         if (ev.hold) continue;
-        const pos = bar * barLen + (ev.beat - 1) * 4 + (ev.sixteenth - 1);
+        const pos = bar * barLen + (ev.beat - 1) * mt.upb + (ev.sixteenth - 1);
         events.push({ pos, dur: 0, chordSymbol: ev.rest ? { nc: true } : { root: ev.root, chord: ev.chord } });
       }
       bar++;
@@ -1661,14 +1848,15 @@ function parseChordsLine(item, beatsPerMeasure, legacy, where) {
 // A "|: :|xN" span becomes its own row with repeatCount N, so chart playback
 // matches expandNotationRepeats. Returns { rows } (undefined when the block
 // has no chords) or { error }.
-function chordsFeedingChart(items, voices, repeats, beatsPerMeasure) {
+function chordsFeedingChart(items, voices, repeats, meterOrBeats) {
+  const mt = asMeter(meterOrBeats);
   let rows;
   const written = items.findIndex(it => it.chords);
   const auto = items.findIndex(it => it.auto);
   if (written >= 0) {
     rows = items[written].rows;
   } else if (auto >= 0) {
-    const barLen = beatsPerMeasure * 4;
+    const barLen = barUnits(mt);
     const evs = voices[auto];
     const bars = Math.ceil(Math.max(...evs.map(e => e.pos + e.dur)) / barLen);
     const measures = [];
@@ -1676,11 +1864,11 @@ function chordsFeedingChart(items, voices, repeats, beatsPerMeasure) {
     for (let b = 0; b < bars; b++) {
       const inBar = evs.filter(e => e.pos >= b * barLen && e.pos < (b + 1) * barLen).map(e => {
         const o = e.pos - b * barLen;
-        return { root: e.chordSymbol.root, chord: e.chordSymbol.chord, beat: Math.floor(o / 4) + 1, sixteenth: o % 4 + 1 };
+        return { root: e.chordSymbol.root, chord: e.chordSymbol.chord, beat: Math.floor(o / mt.upb) + 1, sixteenth: o % mt.upb + 1 };
       });
       const m = inBar.length ? inBar : [{ ...last, beat: 1, sixteenth: 1, hold: true }];
       if (m[0].root === undefined) { m.length = 0; m.push({ rest: true, beat: 1, sixteenth: 1 }); }
-      m.beatsPerMeasure = beatsPerMeasure;
+      stampMeter(m, mt);
       measures.push(m);
       last = inBar.length ? inBar[inBar.length - 1] : last;
     }
@@ -1908,7 +2096,7 @@ function parseSongText(text) {
   const headerText = blankIdx === -1 ? "" : trimmed.slice(0, blankIdx);
   const chartText = blankIdx === -1 ? trimmed : trimmed.slice(blankIdx).trim();
 
-  let title = "Untitled", artist = "", beatsPerMeasure = 4, bpm = null, beatWidth = null, structure = null;
+  let title = "Untitled", artist = "", beatsPerMeasure = 4, timeMeter = null, bpm = null, beatWidth = null, structure = null;
   let originalKey = null, transposedKey = null, lyricSize = null, wrap = null; // wrap: null = no header, 0 = off, n = bars per line
   let defaultView = "rehearsal";
   let scales = [];
@@ -1929,6 +2117,7 @@ function parseSongText(text) {
     const mTitle = /^Title:\s*(.+)$/i.exec(line.trim());
     const mArtist = /^Artist:\s*(.+)$/i.exec(line.trim());
     const mBeats = /^Beats:\s*(\d+)$/i.exec(line.trim());
+    const mTime = /^Time:\s*(.+)$/i.exec(line.trim());
     const mBpm = /^BPM:\s*(\d+)$/i.exec(line.trim());
     const mBeatWidth = /^BeatWidth:\s*(\d+)$/i.exec(line.trim());
     const mStructure = /^Structure:\s*(.+)$/i.exec(line.trim());
@@ -1952,6 +2141,11 @@ function parseSongText(text) {
     if (mTitle) title = mTitle[1].trim();
     else if (mArtist) artist = mArtist[1].trim();
     else if (mBeats) beatsPerMeasure = Number(mBeats[1]);
+    else if (mTime) {
+      const t = parseTimeSpec(mTime[1], "Time:");
+      if (t.error) return { error: t.error, title, artist };
+      timeMeter = t.meter;
+    }
     else if (mBpm) bpm = Number(mBpm[1]);
     else if (mBeatWidth) beatWidth = Number(mBeatWidth[1]);
     else if (mStructure) structure = mStructure[1].split(",").map(s => s.trim()).filter(Boolean);
@@ -1983,7 +2177,13 @@ function parseSongText(text) {
     }
   }
 
-  const result = parseSongSections(chartText, beatsPerMeasure);
+  // ADR 0030: "Beats: N" means N/4; if "Time:" is there too, it wins.
+  const meter = timeMeter || makeMeter(beatsPerMeasure, 4, null);
+  if (timeMeter && beatsPerMeasure !== 4 && (timeMeter.beats !== beatsPerMeasure || timeMeter.unit !== 4)) {
+    scaleWarnings.push(`The header has both "Beats: ${beatsPerMeasure}" and "Time: ${timeMeter.beats}/${timeMeter.unit}" and they disagree; Time: is used.`);
+  }
+  beatsPerMeasure = meter.beats;
+  const result = parseSongSections(chartText, meter);
   // Title/artist ride along even on error — callers that surface a batch of
   // saved songs (loadSavedSongs) need SOME label for a chart that fails to
   // parse, since the chart itself never made it to a SONGS entry.
@@ -2027,7 +2227,7 @@ function parseSongText(text) {
     originalKey = first ? first.root : "C";
   }
 
-  return { title, artist, notes: notesLines ? notesLines.join("\n") : "", beatsPerMeasure, bpm, beatWidth, structure, originalKey, transposedKey, scales, lyricSize, wrap, defaultView, warningViews: result.warningViews || {}, sections: result.sections, notationBlocks: result.notationBlocks, lyricsBlocks: result.lyricsBlocks, measures, warnings: [...scaleWarnings, ...sectionAbbreviationWarnings(result.sections), ...result.warnings] };
+  return { title, artist, notes: notesLines ? notesLines.join("\n") : "", beatsPerMeasure, meter, unitsPerBeat: meter.upb, bpm, beatWidth, structure, originalKey, transposedKey, scales, lyricSize, wrap, defaultView, warningViews: result.warningViews || {}, sections: result.sections, notationBlocks: result.notationBlocks, lyricsBlocks: result.lyricsBlocks, measures, warnings: [...scaleWarnings, ...sectionAbbreviationWarnings(result.sections), ...result.warnings] };
 }
 
 // A canonical single spelling per pitch class — flat-leaning by default
@@ -2152,6 +2352,8 @@ function transposeSong(song, semitones, preferSharp) {
   const transposeMeasure = measure => {
     const newMeasure = measure.map(transposeEvent);
     newMeasure.beatsPerMeasure = measure.beatsPerMeasure;
+    newMeasure.unitsPerBeat = measure.unitsPerBeat;
+    newMeasure.groups = measure.groups;
     return newMeasure;
   };
   return {
@@ -2290,7 +2492,7 @@ function fitMeasureWidth(desired, availableWidth) {
 
 // Every header the parser reads (the one list to extend when a header is added,
 // e.g. DefaultView in ADR 0025). Used to tell "BPM:" from a section heading.
-const SONG_HEADER_KEYS = ["Title", "Artist", "Beats", "BPM", "BeatWidth", "LyricSize", "Wrap", "DefaultView", "Original Key", "Transposed Key", "Scales", "Structure", "Notes"];
+const SONG_HEADER_KEYS = ["Title", "Artist", "Beats", "Time", "BPM", "BeatWidth", "LyricSize", "Wrap", "DefaultView", "Original Key", "Transposed Key", "Scales", "Structure", "Notes"];
 const SONG_HEADER_RE = new RegExp("^(" + SONG_HEADER_KEYS.map(k => k.replace(/ /g, "\\s+")).join("|") + "):", "i");
 
 // The leading header block, like parseSongText reads it: the lines before the
@@ -2316,6 +2518,31 @@ function readSongHeader(text, key) {
     if (m) return m[1].trim();
   }
   return null;
+}
+
+// The meter in force at line `lineIdx` of the song text (ADR 0030): the nearest
+// "-[Time]" line in the same section, else the header's "Time:" / "Beats:".
+// Used by the editor's Copy rhythm, which reads one line out of context.
+function meterAtLine(text, lineIdx) {
+  const lines = text.split("\n");
+  let i = Math.min(lineIdx, lines.length - 1);
+  const { start, end } = songHeaderRange(lines);
+  for (; i >= end; i--) {
+    const t = lines[i].trim();
+    const m = SECTION_TIME_RE.exec(t);
+    if (m && m[1].toLowerCase() === "time") { const r = parseTimeSpec(m[2]); if (r.meter) return r.meter; }
+    if (!/^\s/.test(lines[i]) && !t.includes("|") && !t.startsWith(">") && !t.startsWith("-") && /^.+:$/.test(t)) break; // the heading: the section starts here
+  }
+  // a -[Time] below the cursor line in the same section still applies to it
+  for (let j = lineIdx + 1; j < lines.length; j++) {
+    const t = lines[j].trim();
+    if (!/^\s/.test(lines[j]) && !t.includes("|") && !t.startsWith(">") && !t.startsWith("-") && /^.+:$/.test(t)) break;
+    const m = SECTION_TIME_RE.exec(t);
+    if (m && m[1].toLowerCase() === "time") { const r = parseTimeSpec(m[2]); if (r.meter) return r.meter; }
+  }
+  const time = readSongHeader(text, "Time");
+  if (time) { const r = parseTimeSpec(time); if (r.meter) return r.meter; }
+  return makeMeter(Number(readSongHeader(text, "Beats")) || 4, 4, null);
 }
 
 // Writes `Key: value` into the text: replaces an existing header line, else
@@ -2395,13 +2622,14 @@ function highlightSongLine(line, inHeader) {
   if (tag) { prefix = `<span class="hl-tag">${escapeHtml(tag[1])}</span>`; rest = line.slice(tag[1].length); }
   else if (/^\s*>/.test(line)) { const g = /^\s*>/.exec(line)[0]; prefix = escapeHtml(g); rest = line.slice(g.length); }
   else if (/^\s*-/.test(line)) { const g = /^\s*-/.exec(line)[0]; prefix = escapeHtml(g); rest = line.slice(g.length); }
-  if (!rest.includes("|")) return prefix + (dash ? highlightDurations(rest) : escapeHtml(rest));
+  const isLyric = /^\s*>/.test(line);
+  if (!rest.includes("|")) return prefix + (dash ? highlightDurations(rest) : (isLyric ? escapeHtml(rest) : highlightBarLength(escapeHtml(rest))));
   const parts = rest.split(/(:\|:|\|:|:\|(?:x\d+)?|\|\||\|)/);
   let html = prefix, barNo = 0;
   parts.forEach((p, i) => {
     if (i % 2 === 1) { html += `<span class="hl-bar">${escapeHtml(p)}</span>`; return; }
     if (p === "") return;
-    const body = dash ? highlightDurations(p) : escapeHtml(p);
+    const body = dash ? highlightDurations(p) : (isLyric ? escapeHtml(p) : highlightBarLength(escapeHtml(p)));
     if (p.trim() === "") { html += body; return; } // whitespace between bars isn't a bar
     // data-n: the bar's number on this line (restarts every line; the CSS draws it above the bar). Lyric lines get none.
     const num = /^\s*>/.test(line) ? "" : ` data-n="${barNo + 1}"`;
@@ -2409,6 +2637,10 @@ function highlightSongLine(line, inHeader) {
     barNo++;
   });
   return html;
+}
+// ADR 0030: a bar's leading "(N)", "(n/d)" or "(a+b+c)" length override (already HTML-escaped input).
+function highlightBarLength(escaped) {
+  return escaped.replace(/^(\s*)(\([\d+/]+\))/, '$1<span class="hl-barlen">$2</span>');
 }
 function highlightDurations(s) {
   return escapeHtml(s).replace(/:(?:1|2|4|8|16)\.?(?![0-9A-Za-z])/g, m => `<span class="hl-dur">${m}</span>`);
@@ -2441,7 +2673,8 @@ const NOTE_LENGTH_TOKEN = { 1: "16", 2: "8", 3: "8.", 4: "4", 6: "4.", 8: "2", 1
 // { lines } or { error }. The ":N" lengths are ADR 0027's [Rhythm] syntax,
 // which the parser doesn't read yet, so they're written only with
 // opts.lengths (the page turns it on once 0027 is built); pins only until then.
-function copyRhythmLines(lines, beatsPerMeasure, opts) {
+function copyRhythmLines(lines, meterOrBeats, opts) {
+  const mt = asMeter(meterOrBeats);
   const withLengths = !!(opts && opts.lengths);
   const head = /^-\s*(?:\[([A-Za-z]+)\])?\s*(.*)$/.exec(lines[0].trim());
   if (!head) return { error: "Put the cursor on a -[Notes] line." };
@@ -2449,9 +2682,9 @@ function copyRhythmLines(lines, beatsPerMeasure, opts) {
   const segments = [head[2], ...lines.slice(1).map(l => l.trim())];
   const joined = segments.join(" ");
   if (/\|:|:\||\|\|/.test(joined)) return { error: "Copy rhythm doesn't handle repeat signs yet; copy it from a line without them." };
-  const parsed = parseMelodyVoiceLine(joined, beatsPerMeasure, { markWritten: true });
+  const parsed = parseMelodyVoiceLine(joined, mt, { markWritten: true });
   if (parsed.error) return { error: parsed.error };
-  const barLen = beatsPerMeasure * 4;
+  const barLen = barUnits(mt);
   const bars = [];
   let cur = null; // the length in force, in 16ths
   for (const ev of parsed.events) {
@@ -2459,7 +2692,7 @@ function copyRhythmLines(lines, beatsPerMeasure, opts) {
     const b = Math.floor(ev.pos / barLen);
     while (bars.length <= b) bars.push([]);
     const inBar = ev.pos % barLen;
-    const pin = "@" + (Math.floor(inBar / 4) + 1) + (inBar % 4 === 0 ? "" : "." + (inBar % 4 + 1));
+    const pin = "@" + (Math.floor(inBar / mt.upb) + 1) + (inBar % mt.upb === 0 ? "" : "." + (inBar % mt.upb + 1));
     let len = "";
     if (withLengths && ev.dur !== cur && NOTE_LENGTH_TOKEN[ev.dur]) { len = ":" + NOTE_LENGTH_TOKEN[ev.dur]; cur = ev.dur; }
     bars[b].push((ev.written.groupStart ? "(" : "") + len + pin + (ev.written.groupEnd ? ")" : ""));

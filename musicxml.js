@@ -241,7 +241,8 @@ function mxPitchName(pitchEl, warn) {
   return name + (Math.floor(midi / 12) - 1);
 }
 
-const mxPin = pos => { const beat = Math.floor(pos / 4) + 1, sub = pos % 4; return sub === 0 ? `@${beat}` : `@${beat}.${sub + 1}`; };
+// `upb`: 16th units per beat of the score's time signature (ADR 0030: 4 for x/4, 2 for x/8, 8 for x/2).
+const mxPin = (pos, upb = 4) => { const beat = Math.floor(pos / upb) + 1, sub = pos % upb; return sub === 0 ? `@${beat}` : `@${beat}.${sub + 1}`; };
 
 // Events of one voice in one bar -> contiguous segments {pos, dur, pitches}
 // (pitches null = rest) covering the whole bar, every duration a standard
@@ -308,6 +309,8 @@ function musicXmlToNotation(root) {
   const chordBars = [];
   const pendingTie = new Map(); // voice -> pitch key of a note tied out of the previous bar
   let barLen = null;
+  let upb = 4; // units (16ths) per beat: 16 / beat-type for 2, 4, 8; 4 when a 1 or 16 type is converted to quarters
+  let converted = false; // a beat-type the grammar has no beat for (1, 16) was turned into quarter beats
   let hasLyrics = false;
   const repeatMarks = []; // forward/backward repeat barlines as bar boundaries: {kind, at, times}
   let hasEndings = false;
@@ -327,7 +330,7 @@ function musicXmlToNotation(root) {
           const nb = mxNum(time, "beats"), bt = mxNum(time, "beat-type");
           if (nb && bt) {
             if (beats === null) { beats = nb; beatType = bt; }
-            else if (nb !== beats || bt !== beatType) W.add("timechange", "The time signature changes mid-score; the song has one Beats value, so only the first is used", barNo);
+            else if (nb !== beats || bt !== beatType) W.add("timechange", "The time signature changes mid-score; the song has one time signature for the whole score, so only the first is used", barNo);
           }
         }
         const key = mxKid(el, "key");
@@ -384,9 +387,15 @@ function musicXmlToNotation(root) {
 
     if (barLen === null) {
       if (beats === null) { beats = 4; beatType = 4; W.add("notime", "The score has no time signature; 4/4 was assumed"); }
-      const quarters = beats * 4 / beatType;
-      if (!Number.isInteger(quarters)) return;
-      barLen = quarters * 4;
+      if ([2, 4, 8].includes(beatType)) { // ADR 0030: kept as written, the beat is the beat-type note
+        upb = 16 / beatType;
+        barLen = beats * upb;
+      } else {
+        const quarters = beats * 4 / beatType;
+        if (!Number.isInteger(quarters)) return;
+        barLen = quarters * 4;
+        converted = true;
+      }
     }
     const measureUnits = toUnits(maxCursor);
     const isPickup = mi === 0 && measureUnits > 0 && measureUnits < barLen;
@@ -417,7 +426,7 @@ function musicXmlToNotation(root) {
   });
 
   if (barLen === null) return { error: `This time signature (${beats}/${beatType}) can't be written: the grammar counts whole quarter-note beats per bar.` };
-  if (beatType !== 4) W.add("meter", `The ${beats}/${beatType} time signature was imported as ${barLen / 4} quarter-note beats per bar`);
+  if (converted) W.add("meter", `The ${beats}/${beatType} time signature was imported as ${barLen / 4} quarter-note beats per bar`);
   if (hasLyrics) W.add("lyrics", "Lyrics under the notes were dropped");
 
   // Plain repeats become |: / :| (ADR 0009). Volta endings can't be written, so a
@@ -461,7 +470,7 @@ function musicXmlToNotation(root) {
       if (chords.length === 0) return { hold: true, text: heldChord || "N.C." };
       if (chords[0].pos > 0 && heldChord) chords.unshift({ pos: 0, text: heldChord }); // the previous chord still sounds until the first new one
       heldChord = chords[chords.length - 1].text;
-      return { text: chords.map((c, i) => c.text === "N.C." ? "N.C." : i === 0 && c.pos === 0 ? c.text : c.text + mxPin(c.pos)).join(" ") };
+      return { text: chords.map((c, i) => c.text === "N.C." ? "N.C." : i === 0 && c.pos === 0 ? c.text : c.text + mxPin(c.pos, upb)).join(" ") };
     });
     // A bare "-" holds the previous bar's chord but can't start a row (each
     // row restarts), so a row's first bar spells its chord out instead.
@@ -477,7 +486,7 @@ function musicXmlToNotation(root) {
     for (const v of voiceIds) {
       const bars = measures.map((_, mi) => {
         const segs = (voiceBars.get(v)[mi]) || [{ pos: 0, dur: barLen, pitches: null }];
-        const toks = segs.map(s => (s.pitches === null ? "R" : s.pitches.length === 1 ? s.pitches[0] : `[${[...new Set(s.pitches)].join(",")}]`) + mxPin(s.pos));
+        const toks = segs.map(s => (s.pitches === null ? "R" : s.pitches.length === 1 ? s.pitches[0] : `[${[...new Set(s.pitches)].join(",")}]`) + mxPin(s.pos, upb));
         toks[toks.length - 1] += "-";
         return "(" + toks.join(" ") + ")";
       });
@@ -499,7 +508,7 @@ function musicXmlToNotation(root) {
 
   // Safety net: the emitted text must parse with the app's own parser.
   if (typeof parseSongText === "function") {
-    const parsed = parseSongText(`Title: check\nBeats: ${barLen / 4}\n\n${text}`);
+    const parsed = parseSongText(`Title: check\n${upb === 4 ? `Beats: ${barLen / 4}` : `Time: ${barLen / upb}/${16 / upb}`}\n\n${text}`);
     if (parsed.error) warnings.unshift(`The generated text did not parse (${parsed.error}). Please report this file.`);
   }
 
@@ -507,7 +516,8 @@ function musicXmlToNotation(root) {
   const ident = mxKid(root, "identification");
   const composer = ident ? (mxKids(ident, "creator").find(c => c.attrs.type === "composer") || { text: "" }).text.trim() : "";
   const header = {
-    title, artist: composer, beats: barLen / 4, bpm,
+    title, artist: composer, beats: barLen / upb, bpm,
+    ...(upb !== 4 ? { time: `${barLen / upb}/${16 / upb}` } : {}), // only x/2 and x/8 need "Time:"; the rest stay "Beats:"
     originalKey: keyFifths === null ? null : (keyMode === "minor" ? MX_MINOR_KEYS[keyFifths] + "m" : MX_MAJOR_KEYS[keyFifths]),
   };
   return { text, warnings, header, bars: measures.length };
@@ -515,7 +525,7 @@ function musicXmlToNotation(root) {
 
 // The song-file header lines for an import (what a fresh song needs on top).
 function musicXmlHeaderText(header) {
-  const lines = [`Title: ${header.title || "Imported score"}`, `Artist: ${header.artist || "Unknown"}`, `Beats: ${header.beats}`];
+  const lines = [`Title: ${header.title || "Imported score"}`, `Artist: ${header.artist || "Unknown"}`, header.time ? `Time: ${header.time}` : `Beats: ${header.beats}`];
   if (header.bpm) lines.push(`BPM: ${header.bpm}`);
   return lines.join("\n");
 }

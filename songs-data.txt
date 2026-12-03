@@ -139,6 +139,14 @@ Tumbao (a rhythm and a tie, see Edit):
 Clave (-[Perc] hits have no pitch):
 -[Perc] 1.1 2.3 4 | 2 3
 
+Seven-eight (-[Time] 7/8: a beat is an eighth, so @5 is the fifth eighth):
+-[Time] 7/8
+-[Notes] C4@1 Eb4@3 G4@5 C5@7 | Bb4@1-
+
+Six-eight:
+-[Time] 6/8
+Cm | G7@4 Cm@5
+
 Chords:
 Cm | Cm | G7 | G7
 

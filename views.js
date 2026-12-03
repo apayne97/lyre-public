@@ -1489,6 +1489,25 @@ function halfSpacesForPitch(letter, octave) {
 // where each accidental is placed.
 const KEY_SIG_SPACING = 14;
 
+// ADR 0030: the time signature, as two stacked numbers just after the key
+// signature (drawn at the start of every system, like the clef). A notation
+// block has one meter, so it never changes inside a block; a 4/4 block shows
+// 4 over 4 like any score. `topY` is the staff's top line (or the percussion
+// line, with `perc` true: the numbers then sit above and below it).
+function timeSignatureWidth(meter) {
+  const m = asMeter(meter);
+  return 12 + 15 * Math.max(String(m.beats).length, String(m.unit).length);
+}
+function drawTimeSignature(svg, x, topY, meter, perc) {
+  const m = asMeter(meter);
+  const w = timeSignatureWidth(m) - 12, cx = x + 6 + w / 2;
+  const size = perc ? 22 : 34;
+  const topBase = perc ? topY - 4 : topY + 2 * STAFF_LINE_SPACING - 3;
+  const botBase = perc ? topY + 20 : topY + 4 * STAFF_LINE_SPACING - 3;
+  for (const [txt, y] of [[String(m.beats), topBase], [String(m.unit), botBase]]) {
+    svg.appendChild(el("text", { class: "time-sig", x: cx, y, "text-anchor": "middle", "font-size": size, "font-weight": 700, fill: "var(--ink)" })).textContent = txt;
+  }
+}
 function keySignatureWidth(sig) {
   const n = sig && sig.accidentals ? Object.keys(sig.accidentals).length : 0;
   return n ? n * KEY_SIG_SPACING + 10 : 0;
@@ -1539,8 +1558,8 @@ function renderKeySignature(svg, x0, topY, sig) {
 }
 
 // Duration (16th-note units) -> visual note value.
-function noteValueFor(durUnits, beatsPerMeasure) {
-  if (durUnits === beatsPerMeasure * 4) return { open: true, stem: false, flags: 0, dot: false };
+function noteValueFor(durUnits, meterOrBeats) {
+  if (durUnits === barUnits(meterOrBeats)) return { open: true, stem: false, flags: 0, dot: false };
   return {
     12: { open: true, stem: true, flags: 0, dot: true },
     8: { open: true, stem: true, flags: 0, dot: false },
@@ -1768,13 +1787,14 @@ function fitBarNumbers(svg, viewWidth, nums) {
 // down, so overlapping lines stay visually distinguishable — a single
 // note-voice instead falls back to the usual per-note pitch-based stem
 // direction. Returns the x just past the last note.
-function renderCombinedStaff(svg, noteVoices, chordVoices, beatsPerMeasure, cfg) {
+function renderCombinedStaff(svg, noteVoices, chordVoices, meterOrBeats, cfg) {
+  const beatsPerMeasure = asMeter(meterOrBeats), barLen = barUnits(beatsPerMeasure);
   const allEvents = [...noteVoices.flat(), ...chordVoices.flat()];
   const endPos = Math.max(...allEvents.map(ev => ev.pos + ev.dur));
-  const totalMeasures = Math.ceil(endPos / (beatsPerMeasure * 4));
+  const totalMeasures = Math.ceil(endPos / barLen);
   const barPositions = [0];
   for (let m = 1; m <= totalMeasures; m++) {
-    const bp = m * beatsPerMeasure * 4;
+    const bp = m * barLen;
     if (bp <= endPos) barPositions.push(bp);
   }
 
@@ -1793,6 +1813,7 @@ function renderCombinedStaff(svg, noteVoices, chordVoices, beatsPerMeasure, cfg)
   if (cfg.keySignature) {
     renderKeySignature(svg, cfg.keySigX0, cfg.topY, cfg.keySignature);
   }
+  if (cfg.timeSigX0 !== undefined) drawTimeSignature(svg, cfg.timeSigX0, cfg.topY, beatsPerMeasure, false);
 
   const staffBottom = cfg.topY + 4 * STAFF_LINE_SPACING;
   const barXs = [];
@@ -1886,12 +1907,13 @@ function renderCombinedStaff(svg, noteVoices, chordVoices, beatsPerMeasure, cfg)
 // line instead of a 5-line staff, with `percussionOffset` placing this
 // voice's hits on it (0), above it (-1), or below it (+1). No chord
 // labels/key signature/clef — percussion hits carry no pitch at all.
-function renderPercussionVoice(svg, events, beatsPerMeasure, cfg) {
+function renderPercussionVoice(svg, events, meterOrBeats, cfg) {
+  const beatsPerMeasure = asMeter(meterOrBeats), barLen = barUnits(beatsPerMeasure);
   const endPos = Math.max(...events.map(ev => ev.pos + ev.dur));
-  const totalMeasures = Math.ceil(endPos / (beatsPerMeasure * 4));
+  const totalMeasures = Math.ceil(endPos / barLen);
   const barPositions = [0];
   for (let m = 1; m <= totalMeasures; m++) {
-    const bp = m * beatsPerMeasure * 4;
+    const bp = m * barLen;
     if (bp <= endPos) barPositions.push(bp);
   }
 
@@ -1900,6 +1922,7 @@ function renderPercussionVoice(svg, events, beatsPerMeasure, cfg) {
   const x1 = Math.max(...xMap.values(), cfg.notesX0) + 40;
 
   svg.appendChild(el("line", { x1: cfg.x0, y1: cfg.topY, x2: x1, y2: cfg.topY, stroke: "var(--ink)", "stroke-width": 2 }));
+  if (cfg.timeSigX0 !== undefined) drawTimeSignature(svg, cfg.timeSigX0, cfg.topY, beatsPerMeasure, true);
   const barXs = [];
   barPositions.forEach((bp, i) => {
     const bx = barlineX(bp, sortedPositions, xMap, cfg.notesX0);
@@ -1949,7 +1972,11 @@ function voiceHalfSpacesRange(events) {
 const CHORD_LABEL_FONT_SIZE = 20;
 const CHORD_LABEL_HEADROOM = 10 + Math.ceil(CHORD_LABEL_FONT_SIZE * 0.8);
 
-function buildNotationBlockEl(block, beatsPerMeasure, getBpm, wrapBars = 0) {
+// `songMeter` is the song's header meter (or a plain beat count); the block's
+// own meter (a -[Time] line, ADR 0030) wins for drawing and playing it.
+function buildNotationBlockEl(block, songMeter, getBpm, wrapBars = 0, headerBpm = null) {
+  const headerMeter = asMeter(songMeter);
+  const beatsPerMeasure = block.meter ? asMeter(block.meter) : headerMeter;
   const wrap = document.createElement("div");
   wrap.className = "notation-block";
 
@@ -2001,7 +2028,7 @@ function buildNotationBlockEl(block, beatsPerMeasure, getBpm, wrapBars = 0) {
   };
   playBtn.addEventListener("click", () => {
     if (notationPlayback && notationPlayback.btn === playBtn) { stopNotationPlayback(); return; }
-    playNotationBlock(block, beatsPerMeasure, getBpm(), !notationChordsOff.has(blockKey), playBtn, notationStartBars.get(block) || null, onBar);
+    playNotationBlock(block, beatsPerMeasure, blockBpm(block, headerMeter, beatsPerMeasure, getBpm(), headerBpm), !notationChordsOff.has(blockKey), playBtn, notationStartBars.get(block) || null, onBar);
   });
   header.append(title, playBtn);
   if (chordsBtn) header.appendChild(chordsBtn);
@@ -2022,6 +2049,7 @@ function buildNotationBlockEl(block, beatsPerMeasure, getBpm, wrapBars = 0) {
   if (block.percussion) {
     // Room above the line for the number row plus up-stems/flags, which would otherwise cross the numbers.
     const percTop = BAR_NUM_ROOM + 40;
+    const timeSigW = timeSignatureWidth(beatsPerMeasure) + 14;
     const sysHeight = percTop + 60;
     systems.forEach((sysVoices, si) => {
       const repeats = sysRepeats(si);
@@ -2029,7 +2057,7 @@ function buildNotationBlockEl(block, beatsPerMeasure, getBpm, wrapBars = 0) {
       sysVoices.forEach((events, i) => {
         if (!events.length) return;
         const cfg = {
-          topY: si * sysHeight + percTop, x0: STAFF_LINES_X0, notesX0: STAFF_LINES_X0 + 20 + roomFor(repeats),
+          topY: si * sysHeight + percTop, x0: STAFF_LINES_X0, timeSigX0: STAFF_LINES_X0 + 10, notesX0: STAFF_LINES_X0 + 20 + timeSigW + roomFor(repeats),
           percussionOffset: sysVoices.length === 1 ? 0 : (i === 0 ? -1 : 1),
           repeats, sysTop: si * sysHeight, firstBar: 1 + si * Math.max(wrapBars, 0),
           barNums: i === firstVoice ? nums : null, // one number row per system, not per voice
@@ -2051,14 +2079,15 @@ function buildNotationBlockEl(block, beatsPerMeasure, getBpm, wrapBars = 0) {
     const hasLabels = block.voices.some(events => events.some(ev => ev.chordSymbol));
     const topOffset = topPad + Math.max(0, range.max - 8) * (STAFF_LINE_SPACING / 2) + (hasLabels ? CHORD_LABEL_HEADROOM : 0) + BAR_NUM_ROOM;
     const keySigWidth = keySignatureWidth(block.keySignature);
+    const timeSigW = timeSignatureWidth(beatsPerMeasure) + 22;
     const sysHeight = topOffset + 4 * STAFF_LINE_SPACING + Math.max(0, -range.min) * (STAFF_LINE_SPACING / 2) + 30;
     systems.forEach((sysVoices, si) => {
       const chordVoices = sysVoices.filter((events, i) => isChordVoice(block.voices[i]) && events.length);
       const noteVoices = sysVoices.filter((events, i) => !isChordVoice(block.voices[i]) && events.length);
       const repeats = sysRepeats(si);
       const cfg = {
-        topY: si * sysHeight + topOffset, x0: STAFF_LINES_X0, notesX0: STAFF_LINES_X0 + 85 + keySigWidth + roomFor(repeats), drawClef: true,
-        keySignature: block.keySignature, keySigX0: STAFF_LINES_X0 + 85, repeats,
+        topY: si * sysHeight + topOffset, x0: STAFF_LINES_X0, notesX0: STAFF_LINES_X0 + 85 + keySigWidth + timeSigW + roomFor(repeats), drawClef: true,
+        keySignature: block.keySignature, keySigX0: STAFF_LINES_X0 + 85, timeSigX0: STAFF_LINES_X0 + 85 + keySigWidth, repeats,
         sysTop: si * sysHeight, firstBar: 1 + si * Math.max(wrapBars, 0), barNums: nums,
       };
       maxX = Math.max(maxX, renderCombinedStaff(svg, noteVoices, chordVoices, beatsPerMeasure, cfg));
@@ -2123,6 +2152,22 @@ function stopNotationPlayback() {
   setNotationPlayBtn(btn, block, false);
 }
 
+// ADR 0030: the click's accent for beat index `i` (0-based) of a bar whose group
+// starts (1-based beat numbers) are `starts`: true = loudest (beat 1), "group"
+// = medium, false = soft. See playClick (progressions.html).
+function clickLevel(i, starts) {
+  return i === 0 ? true : (starts.includes(i + 1) ? "group" : false);
+}
+
+// A notation block's tempo in beats of ITS OWN meter a minute: its -[BPM] if it
+// has one, else the song's BPM carried over with the 16th-note speed constant
+// (4/4 at 120 into a 7/8 block is 240 eighths a minute).
+function blockBpm(block, songMeter, blockMeter, songBpm, headerBpm) {
+  // a -[BPM] follows the BPM slider the way the song's own BPM does: scaled by slider / header BPM
+  if (block.bpm) return block.bpm * (headerBpm ? songBpm / headerBpm : 1);
+  return bpmInMeter(songBpm, songMeter, blockMeter);
+}
+
 // Plays every voice of one notation block together — independent of the
 // song's own chord/lyric playback engine (a deliberate scope cut: this
 // isn't synced to the main Play button's timeline, just its own thing).
@@ -2131,10 +2176,11 @@ function stopNotationPlayback() {
 // the block ends or is stopped. `startBar` (1-based, as written) starts from
 // that bar's first pass (see notationPlayPlan); `onBar(bar)` is called as each
 // bar starts sounding and with null when playback ends.
-function playNotationBlock(block, beatsPerMeasure, bpm, withChords = true, btn = null, startBar = null, onBar = null) {
+function playNotationBlock(block, meterOrBeats, bpm, withChords = true, btn = null, startBar = null, onBar = null) {
   stopNotationPlayback();
   const ctx = getAudioCtx();
-  const secPerUnit = (60 / bpm) / 4; // a beat (quarter) = 4 units
+  const beatsPerMeasure = asMeter(meterOrBeats);
+  const secPerUnit = secPer16th(bpm, beatsPerMeasure); // `bpm` counts beats of this meter (ADR 0030): a beat = upb units
   const startTime = ctx.currentTime + 0.05;
   const before = new Set(activeOscillators);
   // Repeat signs are expanded here only — the staff draws the block as written.
@@ -2165,9 +2211,10 @@ function playNotationBlock(block, beatsPerMeasure, bpm, withChords = true, btn =
   // Same click/toggle as the main chord-chart playback (see playProgression)
   // — reuses playClick and the #metronome checkbox rather than its own.
   if (document.getElementById("metronome").checked) {
-    const totalBeats = Math.ceil(endPos / 4);
+    const totalBeats = Math.ceil(endPos / beatsPerMeasure.upb);
+    const starts = groupStarts(beatsPerMeasure);
     for (let b = 0; b < totalBeats; b++) {
-      playClick(ctx, startTime + b * secPerUnit * 4, b % beatsPerMeasure === 0);
+      playClick(ctx, startTime + b * secPerUnit * beatsPerMeasure.upb, clickLevel(b % beatsPerMeasure.beats, starts));
     }
   }
 
@@ -2183,7 +2230,7 @@ function playNotationBlock(block, beatsPerMeasure, bpm, withChords = true, btn =
 
 // Renders every notation block in `container` (a flex row — see style.css),
 // or hides it entirely when the song has none.
-function renderNotationBlocks(container, notationBlocks, beatsPerMeasure, getBpm, wrapBars = 0) {
+function renderNotationBlocks(container, notationBlocks, songMeter, getBpm, wrapBars = 0, headerBpm = null) {
   stopNotationPlayback(); // its button is about to be replaced
   container.innerHTML = "";
   if (!notationBlocks || notationBlocks.length === 0) {
@@ -2191,7 +2238,7 @@ function renderNotationBlocks(container, notationBlocks, beatsPerMeasure, getBpm
     return;
   }
   container.classList.remove("hidden");
-  notationBlocks.forEach(block => container.appendChild(buildNotationBlockEl(block, beatsPerMeasure, getBpm, wrapBars)));
+  notationBlocks.forEach(block => container.appendChild(buildNotationBlockEl(block, songMeter, getBpm, wrapBars, headerBpm)));
 }
 
 // A standalone lyrics block (see parseSongSections' "every line starts
