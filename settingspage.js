@@ -178,7 +178,8 @@ function paintRows() {
       const sub = document.createElement("span"); sub.className = "st-sub";
       const tag = document.createElement("span");
       tag.className = "st-tag" + (eff.source !== "built-in" && eff.source !== "shared" ? " mine" : "");
-      tag.textContent = eff.source;
+      tag.textContent = eff.source === "built-in" ? "default" : eff.source;
+      if (eff.source === "built-in") tag.title = "Nothing saved; the app's own default applies.";
       sub.appendChild(tag);
       // A device value that differs from the shared one shows the shared one beside it.
       if (shownKey !== "shared" && viewValues()[def.name] !== undefined && work.shared[def.name] !== undefined
