@@ -1729,6 +1729,19 @@ svg .lit { filter: brightness(1.4) drop-shadow(0 0 5px var(--ink)); stroke: var(
 .fifths-code { font-size: 17px; font-weight: 700; opacity: 0.8; }
 .fifths-wedge.selected text { fill: #fff; opacity: 1; }
 
+.fifths-wedge { cursor: pointer; }
+.fifths-wedge:hover path, .fifths-wedge:focus-visible path { fill: var(--border); }
+.fifths-wedge.selected:hover path { fill: var(--ocean-deep); }
+
+/* Roman-numeral chord bar (Theory page) */
+.roman-bar { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; }
+.roman-btn {
+  min-width: 44px; min-height: 44px; padding: 4px 10px; font-size: 16px; font-weight: 700;
+  border: 1px solid var(--border); border-radius: 8px; background: var(--bg-elevated); color: var(--text); cursor: pointer;
+}
+.roman-btn.on { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.roman-btn:disabled { opacity: 0.35; cursor: default; }
+
 /* Chord set tray on the Theory page (ADR 0019). */
 .chord-set { margin-top: 14px; padding-top: 8px; border-top: 1px solid var(--border); }
 .chord-set .rail-row { flex-wrap: wrap; gap: 6px; }

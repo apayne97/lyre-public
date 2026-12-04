@@ -684,3 +684,51 @@ test("chordDegree: labels and colour groups (3, b7, #9, 13; 2/4/6 colour like 9/
   const six = buildChord({ quality: "major", size: "triad", addTone: 6 }).tones;
   assert.deepEqual(plain(chordDegree(six[3])), { label: "6", group: 13 });
 });
+
+// ---- Theory page: circle-of-fifths pick + Roman-numeral bar ----
+test("scaleChords: C major gives I ii iii IV V vi vii°", () => {
+  const { scaleChords } = loadLyre();
+  const c = plain(scaleChords("C", "major"));
+  assert.deepEqual(c.map(x => x.numeral), ["I", "ii", "iii", "IV", "V", "vi", "vii°"]);
+  assert.deepEqual(c.map(x => x.rootName), ["C", "D", "E", "F", "G", "A", "B"]);
+  assert.deepEqual(c.map(x => x.quality), ["major", "minor", "minor", "major", "major", "minor", "diminished"]);
+});
+
+test("scaleChords: roots are spelled for the key and are root-select options", () => {
+  const { scaleChords, ROOT_OPTIONS } = loadLyre();
+  assert.deepEqual(plain(scaleChords("Bb", "major")).map(x => x.rootName), ["Bb", "C", "D", "Eb", "F", "G", "A"]);
+  // F# major has E# and B#: not select options, so the same pitch is used.
+  for (const key of ["F#", "C#", "G#", "Db"]) {
+    for (const c of scaleChords(key, "major")) assert.ok(ROOT_OPTIONS.includes(c.rootName), `${key}: ${c.rootName}`);
+  }
+});
+
+test("scaleChords: minor, a mode, and harmonic minor's augmented III", () => {
+  const { scaleChords } = loadLyre();
+  assert.deepEqual(plain(scaleChords("A", "minor")).map(x => x.numeral), ["i", "ii°", "bIII", "iv", "v", "bVI", "bVII"]);
+  assert.deepEqual(plain(scaleChords("D", "dorian")).map(x => x.numeral), ["i", "ii", "bIII", "IV", "v", "vi°", "bVII"]);
+  assert.equal(plain(scaleChords("A", "harmonicMinor"))[2].numeral, "bIII+");
+});
+
+test("scaleChords: scales without 7 notes have no bar", () => {
+  const { scaleChords } = loadLyre();
+  assert.equal(scaleChords("C", "majorPentatonic"), null);
+  assert.equal(scaleChords("C", "nonsense"), null);
+});
+
+test("fifthsPick: the outer ring is a major key, the inner ring the minor key, first chord is I / i", () => {
+  const { fifthsPick } = loadLyre();
+  assert.deepEqual(plain(fifthsPick(1, "major")), { root: "G", scale: "major", chordRoot: "G", chordQuality: "major" });
+  assert.deepEqual(plain(fifthsPick(1, "minor")), { root: "E", scale: "minor", chordRoot: "E", chordQuality: "minor" });
+  assert.deepEqual(plain(fifthsPick(7, "major")), { root: "Db", scale: "major", chordRoot: "Db", chordQuality: "major" });
+});
+
+test("fifthsPick: every wedge is a valid root, and each minor wedge is the relative minor of the major beside it", () => {
+  const { fifthsPick, ROOT_OPTIONS } = loadLyre();
+  const pc = n => { const i = n.length > 1 ? (n[1] === "#" ? 1 : -1) : 0; return ({C:0,D:2,E:4,F:5,G:7,A:9,B:11})[n[0]] + i; };
+  for (let i = 0; i < 12; i++) {
+    const maj = fifthsPick(i, "major"), min = fifthsPick(i, "minor");
+    assert.ok(ROOT_OPTIONS.includes(maj.root) && ROOT_OPTIONS.includes(min.root));
+    assert.equal(((pc(min.root) - pc(maj.root) + 3) % 12 + 12) % 12, 0);
+  }
+});

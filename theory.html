@@ -161,6 +161,8 @@
         </div>
       </div>
 
+      <div class="roman-bar hidden" id="romanBar" role="group" aria-label="Chords in this key"></div>
+
       <div class="views" id="views" data-tab="circle">
         <section class="view-block" id="circleBlock">
           <h2>Chord Circle</h2>
@@ -370,13 +372,74 @@ function render() {
   document.getElementById("fifthsBlock").classList.toggle("hidden", !fifthsOn);
   if (fifthsOn) {
     const code = camelotCode(rootName, document.getElementById("scale").value);
-    renderFifths(document.getElementById("fifths"), code);
+    renderFifths(document.getElementById("fifths"), code, pickFifthsKey);
     document.getElementById("fifthsCaption").textContent = code ? `${rootName} ${scale.label} \u00B7 ${code}` : `${rootName} ${scale.label}: no Camelot code`;
   }
+
+  renderRomanBar(rootName, document.getElementById("scale").value, flags.scale);
 
   currentRootName = rootName;
   currentTones = tones;
   refreshChordButtons();
+}
+
+// Roman-numeral chord bar: one button per degree of the current key/scale
+// (7-note scales only). Clicking one picks that triad, like picking it in the
+// chord builder; the one matching the current chord is lit.
+function renderRomanBar(rootName, scaleKey, show) {
+  const bar = document.getElementById("romanBar");
+  const chords = show ? scaleChords(rootName, scaleKey) : null;
+  bar.classList.toggle("hidden", !chords);
+  bar.innerHTML = "";
+  if (!chords) return;
+  const curRoot = document.getElementById("chordRoot").value;
+  const curPc = (n => { const i = noteInfoFromName(n); return pitchClassOf(i.letter, i.acc); })(curRoot);
+  const curQuality = document.getElementById("chordQuality").value;
+  for (const c of chords) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "roman-btn";
+    b.textContent = c.numeral || "\u2013";
+    b.disabled = !c.quality;
+    b.title = c.quality ? `${c.rootName} ${c.quality}` : `${c.rootName}: not a triad`;
+    const pc = (i => pitchClassOf(i.letter, i.acc))(noteInfoFromName(c.rootName));
+    b.classList.toggle("on", c.quality === curQuality && pc === curPc);
+    b.addEventListener("click", () => pickChord(c.rootName, c.quality));
+    bar.appendChild(b);
+  }
+}
+
+// Set a real <select> and fire "change" so the page's own listeners run.
+function setField(id, value) {
+  const el = document.getElementById(id);
+  if (el.value === value) return;
+  el.value = value;
+  el.dispatchEvent(new Event("change"));
+}
+// The chord shows only in "Scale + chord" / "Chord" mode: from scale-only,
+// picking a chord switches to "Scale + chord" so the pick is visible.
+function pickChord(chordRoot, quality) {
+  rememberForBack();
+  setField("chordRoot", chordRoot);
+  setField("chordQuality", quality);
+  setField("chordSize", "triad");
+  setField("chordAlt5", "default");
+  if (document.getElementById("viewMode").value === "scale") setField("viewMode", "both");
+  render();
+}
+// Clicking a circle-of-fifths wedge: that key, and its first chord.
+function pickFifthsKey(index, ring) {
+  const p = fifthsPick(index, ring);
+  rememberForBack();
+  // The chord root follows the scale root only while equal, so set both explicitly.
+  setField("root", p.root);
+  setField("scale", p.scale);
+  setField("chordRoot", p.chordRoot);
+  setField("chordQuality", p.chordQuality);
+  setField("chordSize", "triad");
+  setField("chordAlt5", "default");
+  if (document.getElementById("viewMode").value === "scale") setField("viewMode", "both");
+  render();
 }
 
 // The substitution wheels (Tritone sub / Resolves to / Same notes). Tapping
