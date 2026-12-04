@@ -2165,6 +2165,10 @@ function looksMarkdownMangled(text) {
 // find it either. Mirrors devserver.py's own regex-based parse_header,
 // which has always worked this way for the local-server backend.
 function parseSongHeaderTitleArtist(text) {
+  if (typeof isSettingsBlock === "function" && isSettingsBlock(text)) {
+    // ADR 0037: a settings block is keyed on its device name; the \0 prefix keeps it from ever matching a song or a set.
+    return { title: "\x00settings:" + (settingsBlockDevice(text) || "").toLowerCase(), artist: "", setlist: true };
+  }
   if (isSetlistBlock(text)) {
     // ADR 0028: a set has its own key (its name), flagged so it never matches a song.
     const m = /^Setlist:\s*(.*)$/im.exec(text.trim());
@@ -2322,6 +2326,7 @@ function registerSong(songs, parsed) {
 function readSongBlocks(texts, addSong) {
   const setlists = {}, errors = [];
   texts.forEach((text, i) => {
+    if (typeof isSettingsBlock === "function" && isSettingsBlock(text)) return; // ADR 0037: never a song, never drawn
     if (isSetlistBlock(text)) {
       const set = parseSetlistText(text);
       if (set.error) errors.push({ id: `load-err-${i}`, title: set.title, artist: "", error: set.error, rawText: text });

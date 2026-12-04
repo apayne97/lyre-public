@@ -49,6 +49,25 @@ async function storeSave(rawText) {
   }
 }
 
+// ADR 0037: saves the settings blocks that changed in one write. changes: [{ device, from?, values }]
+// (device null = the shared block; empty values remove the block).
+async function storeSaveSettings(changes) {
+  if (localFileHandle) {
+    await ensureLocalFileConnected();
+    await saveSettingsToLocalFile(localFileHandle, changes);
+  } else if (driveFileId) {
+    await ensureDriveConnected();
+    await saveSettingsToDrive(driveFileId, changes);
+    repaintSource();
+  } else {
+    const res = await fetch("/api/settings", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ changes: changes.map(c => ({ device: c.device, from: c.from !== undefined ? c.from : c.device, text: serializeSettings(c.device, c.values) })) }) });
+    if (!res.ok) {
+      const body = await res.json().catch(() => ({}));
+      throw new Error(res.status === 403 && body.error ? body.error : "save failed");
+    }
+  }
+}
+
 // Deletes one block: a song by Title+Artist, or a setlist by name ({ title: name, setlist: true }).
 async function storeDelete({ title, artist = "", setlist = false }) {
   if (localFileHandle) {
