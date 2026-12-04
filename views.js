@@ -161,6 +161,123 @@ function mountPopup(anchorEl, popup, { above = false } = {}) {
   };
 }
 
+// A small "current value + change button" popup picker, reused for both
+// the song and instrument selectors (see songPickerBtn/instrumentPickerBtn
+// below) — a floating panel anchored under whichever button opened it,
+// with an optional search box (used for songs, skipped for the 3-item
+// instrument list). Built with createElement/textContent throughout
+// (never innerHTML with interpolated data) since song titles/artists are
+// user-supplied text from the "Add your own" editor.
+function openPickerPopup({ anchorEl, title, items, selectedValue, search, onSelect }) {
+  closePickerPopup();
+
+  const popup = document.createElement("div");
+  popup.className = "picker-popup";
+
+  const titleEl = document.createElement("div");
+  titleEl.className = "picker-popup-title";
+  titleEl.textContent = title;
+  popup.appendChild(titleEl);
+
+  let searchEl = null;
+  if (search) {
+    searchEl = document.createElement("input");
+    searchEl.className = "picker-popup-search";
+    searchEl.placeholder = "Search…";
+    popup.appendChild(searchEl);
+  }
+
+  const listEl = document.createElement("div");
+  listEl.className = "picker-popup-list";
+  popup.appendChild(listEl);
+
+  function renderList(filter) {
+    const q = (filter || "").trim().toLowerCase();
+    const filtered = q
+      ? items.filter(it => it.label.toLowerCase().includes(q) || (it.sub || "").toLowerCase().includes(q))
+      : items;
+    listEl.textContent = "";
+    if (filtered.length === 0) {
+      const empty = document.createElement("div");
+      empty.className = "picker-popup-empty";
+      empty.textContent = "No matches.";
+      listEl.appendChild(empty);
+      return;
+    }
+    // Items can carry an optional `group` label — a new one (compared to
+    // the previous item's) gets a non-clickable header row ahead of it, so
+    // e.g. songs that failed to parse can show as their own section below
+    // the normal list without a separate popup/list implementation. Absent
+    // on every other caller's items, so this is a no-op for them.
+    let lastGroup = undefined;
+    filtered.forEach(it => {
+      if (it.group !== lastGroup) {
+        lastGroup = it.group;
+        if (it.group) {
+          const header = document.createElement("div");
+          header.className = "picker-popup-group";
+          header.textContent = it.group;
+          listEl.appendChild(header);
+        }
+      }
+      const row = document.createElement("div");
+      row.className = "picker-popup-item" + (it.value === selectedValue ? " selected" : "") + (it.group ? " grouped" : "");
+      row.addEventListener("click", () => { onSelect(it.value); closePickerPopup(); });
+
+      // A grouped row (currently just "Failed to load" entries) can carry
+      // a delete button alongside its title — put those two in their own
+      // top line so the (often much longer) sub/error text still gets to
+      // wrap on its own line below instead of squeezing the row sideways.
+      const topLine = it.group ? document.createElement("div") : row;
+      if (it.group) { topLine.className = "picker-popup-item-topline"; row.appendChild(topLine); }
+      const main = document.createElement("span");
+      main.textContent = it.icon ? `${it.icon} ${it.label}` : it.label;
+      topLine.appendChild(main);
+      // Optional per-item delete (currently just the "Failed to load"
+      // group — a broken saved entry has no valid parsed song to select,
+      // so it can't go through the normal songSel + "Delete selected song"
+      // path at all otherwise) — stops propagation so it doesn't also
+      // trigger onSelect, and re-renders this same list in place rather
+      // than closing the popup, so deleting more than one in a row works.
+      if (it.onDelete) {
+        const del = document.createElement("button");
+        del.type = "button";
+        del.className = "picker-popup-item-delete";
+        del.textContent = "✕";
+        del.title = "Delete this saved entry";
+        del.addEventListener("click", async (ev) => {
+          ev.stopPropagation();
+          // onDelete (deleteSongLoadError) is async — it confirm()s and
+          // then persists the delete — so this row only comes out of the
+          // popup's own list once that's actually resolved true. Splicing
+          // it out immediately, before awaiting, would make the row vanish
+          // even if the user hit Cancel or the request failed.
+          del.disabled = true;
+          const deleted = await it.onDelete();
+          del.disabled = false;
+          if (!deleted) return;
+          const idx = items.indexOf(it);
+          if (idx !== -1) items.splice(idx, 1);
+          renderList(searchEl ? searchEl.value : "");
+        });
+        topLine.appendChild(del);
+      }
+      if (it.sub) {
+        const sub = document.createElement("span");
+        sub.className = "sub";
+        sub.textContent = it.sub;
+        row.appendChild(sub);
+      }
+      listEl.appendChild(row);
+    });
+  }
+  renderList("");
+  if (searchEl) searchEl.addEventListener("input", () => renderList(searchEl.value));
+
+  mountPopup(anchorEl, popup);
+  if (searchEl) searchEl.focus();
+}
+
 // The 12 canonical root spellings for the transpose-key circle — one per
 // pitch class, no dual sharp/flat options since a 12-slice wheel has no
 // room for "C#/Db" labels. Picks whichever spelling reads most naturally

@@ -40,7 +40,16 @@
         <span class="source-chip-file" id="sourceChipFile"></span>
       </button>
     </div>
-    <select id="setSel" class="sl-select" aria-label="Setlist"></select>
+    <div class="picker sl-picker">
+      <button type="button" class="picker-value" id="setPickerBtn">
+        <span class="picker-value-text">
+          <span class="picker-value-main" id="setPickerTitle">No setlists</span>
+          <span class="picker-value-sub" id="setPickerSub"></span>
+        </span>
+        <span class="picker-edit-icon" title="Choose a setlist"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg></span>
+      </button>
+    </div>
+    <select id="setSel" class="hidden" aria-label="Setlist"></select>
   </div>
 
   <div class="sl-controls">
@@ -193,7 +202,7 @@ function structureCell(items, vertical) {
     span.title = it.name;
     if (vertical) {
       const ab = document.createElement("b"); ab.textContent = it.label;
-      span.append(ab, ` ${it.name}`);
+      span.append(ab); // abbreviation only; the full name is the tooltip
       d.appendChild(span);
     } else {
       span.textContent = it.label;
@@ -377,7 +386,14 @@ function paintSetChoices() {
   if (want && SETLISTS[want]) sel.value = want;
 }
 
+function paintSetPicker() {
+  const rec = SETLISTS[currentSetKey()];
+  document.getElementById("setPickerTitle").textContent = rec ? rec.set.name : "No setlists";
+  const n = rec ? rec.set.entries.length : 0;
+  document.getElementById("setPickerSub").textContent = rec ? `${n} song${n === 1 ? "" : "s"}` : "";
+}
 function showSet() {
+  paintSetPicker();
   resolveCurrent();
   try { if (SETLISTS[currentSetKey()]) localStorage.setItem(LAST_SET_KEY, currentSetKey()); } catch (e) {}
   paintList();
@@ -398,6 +414,18 @@ async function load() {
 }
 
 document.getElementById("setSel").addEventListener("change", showSet);
+document.getElementById("setPickerBtn").addEventListener("click", (ev) => {
+  const keys = Object.keys(SETLISTS).sort();
+  if (!keys.length) return;
+  openPickerPopup({
+    anchorEl: ev.currentTarget,
+    title: "Setlist",
+    items: keys.map(k => ({ value: k, label: SETLISTS[k].set.name, sub: `${SETLISTS[k].set.entries.length} songs` })),
+    selectedValue: currentSetKey(),
+    search: keys.length > 8,
+    onSelect: (k) => { const sel = document.getElementById("setSel"); sel.value = k; sel.dispatchEvent(new Event("change")); },
+  });
+});
 document.querySelectorAll("#viewMode .view-seg").forEach(b => b.addEventListener("click", () => {
   setEntries.filter(e => e.songKey).forEach(e => setStoredViewMode(e.songKey, b.dataset.view));
   paintList();
