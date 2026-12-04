@@ -155,13 +155,12 @@ test("the level is kept on the device and never written to the songs file; defau
   assert.match(html, /cols: \{ key: true, structure: true, notes: true, bpm: false, time: false, artist: false \}, level: 3 \}/);
 });
 
-test("a row links to Progressions at that entry; an unmatched title is not a link", () => {
+test("a row's title opens that song on this page; an unmatched title is not a link", () => {
   const html = read("setlist.html");
-  assert.match(html, /progressions\.html#set=\$\{encodeURIComponent\(rec\.set\.name\)\}&i=\$\{i\}/);
+  assert.match(html, /title\.href = `setlist\.html#set=\$\{encodeURIComponent\(rec\.set\.name\)\}`/);
   assert.match(html, /createElement\(song \? "a" : "span"\)/);
-  const prog = read("progressions.html");
-  assert.match(prog, /#set=\(\[\^&\]\*\)\(\?:&i=\(\\d\+\)\)\?/);
-  assert.match(prog, /openSetFromHash\(\)/);
+  assert.ok(!html.includes("progressions.html#set="));
+  assert.ok(!read("progressions.html").includes("openSetFromHash"));
 });
 
 test("every page links to the Setlist page, and Progressions loads the shared scripts instead of its own copies", () => {

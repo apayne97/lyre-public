@@ -170,19 +170,20 @@ test("an unknown width never swipes", () => {
 const html = fs.readFileSync(path.join(__dirname, "..", "progressions.html"), "utf8");
 const css = fs.readFileSync(path.join(__dirname, "..", "style.css"), "utf8");
 
-test("the set strip, drawer and Prev/Next exist in progressions.html, and the script only uses ids that do", () => {
-  const ids = new Set([...html.matchAll(/\bid="([^"]+)"/g)].map(m => m[1]));
-  for (const id of ["setStrip", "setName", "setPos", "setDrawerBtn", "setDrawer", "setList", "setPrevBtn", "setNextBtn", "setExitBtn", "setNote"]) {
-    assert.ok(ids.has(id), `#${id} is in the page`);
+test("ADR 0036: the Progressions page has no set strip, drawer, Prev/Next, swipe or #set= entry", () => {
+  for (const id of ["setStrip", "setDrawerBtn", "setDrawer", "setList", "setPrevBtn", "setNextBtn", "setExitBtn", "setNav"]) {
+    assert.ok(!html.includes(`id="${id}"`), `#${id} is gone`);
   }
-  const wanted = new Set([...html.matchAll(/getElementById\(\s*"(set[A-Z]\w*)"/g)].map(m => m[1]));
-  assert.deepEqual([...wanted].filter(i => !ids.has(i)), []);
+  for (const gone of ["paintSetStrip", "startSet", "gotoSetEntry", "openSetFromHash", "touchstart", "swipeDecision"]) {
+    assert.ok(!html.includes(gone), `${gone} is gone from progressions.html`);
+  }
+  assert.ok(!css.includes(".set-nav") && !css.includes(".set-strip") && !css.includes(".set-drawer"));
 });
 
-test("Prev/Next buttons are at least 56 px tall and sit at the bottom of the screen", () => {
-  const rule = /\.set-nav button \{([^}]*)\}/.exec(css)[1];
-  assert.match(rule, /min-height:\s*56px/);
-  assert.match(/\.set-nav \{([^}]*)\}/.exec(css)[1], /position:\s*fixed[^}]*bottom:\s*0/s);
+test("ADR 0036: the song picker lists songs only, no Setlists group", () => {
+  assert.ok(!html.includes('group: "Setlists"'));
+  assert.ok(!html.includes("__set_"));
+  assert.match(html, /title: "Choose a song"/);
 });
 
 test("setlists never reach the song list: readSongBlocks routes them away before parseSongText", () => {

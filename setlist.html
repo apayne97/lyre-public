@@ -96,8 +96,8 @@
   <div class="sl-controls">
     <button type="button" class="step-btn" id="stepPrev" title="Previous song (wraps round)">&lsaquo; Prev</button>
     <div class="view-mode" id="viewMode" role="group" aria-label="View mode (ADR 0025)">
-      <button type="button" class="view-seg" data-view="rehearsal" aria-pressed="true" title="Rehearsal: show everything">Rehearsal</button>
-      <button type="button" class="view-seg" data-view="live" aria-pressed="false" title="Live: leave out the sections tagged (rehearsal)">Live</button>
+      <button type="button" class="view-seg" data-view="rehearsal" aria-pressed="true" title="Rehearsal: show everything except lines tagged (live). Click again to show everything.">Rehearsal</button>
+      <button type="button" class="view-seg" data-view="live" aria-pressed="false" title="Live: leave out the sections tagged (rehearsal). Click again to show everything.">Live</button>
     </div>
     <div class="level-pill" id="levelPill" role="group" aria-label="Detail level (ADR 0033)">
       <button type="button" data-level="1" aria-pressed="false" title="1: number, title, key">1</button>
@@ -194,8 +194,8 @@ function paintOptions() {
 }
 
 // The page's Rehearsal | Live control: pressed when every song in the set is in that mode
-// (none pressed when they differ). Choosing one saves it for every song in the set, as the
-// Progressions page does.
+// (none pressed when they differ or when they are all in "all", ADR 0036). Choosing one saves it
+// for every song in the set; clicking the pressed one turns it off.
 function paintModeControl() {
   const modes = new Set(setEntries.filter(e => e.songKey).map(modeOf));
   document.querySelectorAll("#viewMode .view-seg").forEach(b => b.setAttribute("aria-pressed", String(modes.size === 1 && modes.has(b.dataset.view))));
@@ -242,7 +242,7 @@ function compactRow(li, e, i, song, rec, showArtist, cols) {
   const title = document.createElement(song ? "a" : "span");
   title.className = "sl-title";
   title.textContent = song ? song.title : e.text;
-  if (song) { title.href = `progressions.html#set=${encodeURIComponent(rec.set.name)}&i=${i}`; title.addEventListener("click", (ev) => { ev.preventDefault(); openChart(i); }); }
+  if (song) { title.href = `setlist.html#set=${encodeURIComponent(rec.set.name)}`; title.addEventListener("click", (ev) => { ev.preventDefault(); openChart(i); }); }
   li.appendChild(title);
   if (showArtist) li.appendChild(cell("sl-artist", song && song.artist ? song.artist : ""));
   if (!song) { li.appendChild(cell("sl-warn", `\u26A0 ${e.warning}`)); return; }
@@ -341,7 +341,7 @@ function paintList() {
     const title = document.createElement(song ? "a" : "span");
     title.className = "sl-title";
     title.textContent = song ? song.title : e.text;
-    if (song) { title.href = `progressions.html#set=${encodeURIComponent(rec.set.name)}&i=${i}`; title.addEventListener("click", (ev) => { ev.preventDefault(); openChart(i); }); }
+    if (song) { title.href = `setlist.html#set=${encodeURIComponent(rec.set.name)}`; title.addEventListener("click", (ev) => { ev.preventDefault(); openChart(i); }); }
     head.appendChild(title);
     const showArtist = opts.cols.artist || (song && titleCount.get(song.title.toLowerCase()) > 1);
     if (song && showArtist && song.artist) head.appendChild(cell("sl-artist", song.artist));
@@ -521,7 +521,9 @@ document.getElementById("setPickerBtn").addEventListener("click", (ev) => {
   });
 });
 document.querySelectorAll("#viewMode .view-seg").forEach(b => b.addEventListener("click", () => {
-  setEntries.filter(e => e.songKey).forEach(e => setStoredViewMode(e.songKey, b.dataset.view));
+  // ADR 0036: clicking the pressed pill (every song in that mode) turns it off: all songs go to "all".
+  const off = b.getAttribute("aria-pressed") === "true";
+  setEntries.filter(e => e.songKey).forEach(e => setStoredViewMode(e.songKey, off ? "all" : b.dataset.view));
   paintList();
 }));
 document.querySelectorAll("#levelPill [data-level]").forEach(b => b.addEventListener("click", () => {

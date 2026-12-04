@@ -224,3 +224,22 @@ test("setSectionViewTag leaves other sections alone and returns null for an unkn
   assert.equal(out.replace("-[Tag] live\n", ""), TAGGED);
   assert.equal(setSectionViewTag(TAGGED, "Chorus", "live"), null);
 });
+
+// ADR 0036: neither pill selected = "all": nothing is hidden.
+test("mode \"all\" shows every tagged line and section, and every Structure entry", () => {
+  const s = parseSongText("Title: T\nArtist: A\nStructure: V, Drill\n\nV:\nC | G\n> (live) spoken\n> (rehearsal) count in\n> always\n\nDrill:\n-[Tag] rehearsal\nC | G\n");
+  assert.equal(songForView(s, "all"), s);
+  assert.equal(lyricsOf(songForView(s, "all")).length, 3);
+  assert.equal(songForView(s, "all").sections.length, 2);
+  assert.equal(songForView(s, "live").sections.length, 1);
+  deq(warningsForView(s, "all"), []);
+});
+
+test("the stored mode accepts \"all\", and the pills toggle it", () => {
+  const src = fs.readFileSync(path.join(__dirname, "..", "songs.js"), "utf8");
+  assert.match(src, /v === "live" \|\| v === "rehearsal" \|\| v === "all"/);
+  const html = fs.readFileSync(path.join(__dirname, "..", "progressions.html"), "utf8");
+  assert.match(html, /setViewMode\(b\.dataset\.view === viewMode \? "all" : b\.dataset\.view\)/);
+  const sl = fs.readFileSync(path.join(__dirname, "..", "setlist.html"), "utf8");
+  assert.match(sl, /off \? "all" : b\.dataset\.view/);
+});
