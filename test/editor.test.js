@@ -8,6 +8,7 @@ const { loadLyre, plain } = require("./helpers/load-lyre.js");
 const {
   parseSongText, setSongHeader, readSongHeader, resolveWrap, parseWrapSetting, songOutline,
   highlightSongText, copyRhythmLines, wrapNotationLines, SECTION_TEMPLATES, transformSection,
+  applySettingsToText, addMissingHeaders, editorIsDirty,
 } = loadLyre();
 
 const voices = (text, block = 0) => plain(parseSongText(text).notationBlocks[block].voices);
@@ -196,4 +197,39 @@ test("the editor script only looks up ids the page has", () => {
   const fn = html.slice(html.indexOf("function initSongEditor"), html.indexOf("async function init()"));
   const missing = [...fn.matchAll(/getElementById\("([^"]+)"\)/g)].map(m => m[1]).filter(i => !ids.has(i));
   assert.deepEqual(missing, []);
+});
+
+test("applySettingsToText writes only the settings that differ from the headers", () => {
+  const text = "Title: A\nBPM: 90\nWrap: 4\n\nV:\nC";
+  const r = applySettingsToText(text, { BPM: "90", Wrap: "4", LyricSize: "20", DefaultView: "live", "Transposed Key": null });
+  assert.deepEqual(plain(r.changed), ["LyricSize", "DefaultView"]);
+  assert.equal(r.text, "Title: A\nBPM: 90\nWrap: 4\nLyricSize: 20\nDefaultView: live\n\nV:\nC");
+  assert.equal(applySettingsToText(text, { Wrap: "off" }).text, "Title: A\nBPM: 90\nWrap: off\n\nV:\nC");
+  assert.deepEqual(plain(applySettingsToText(text, { Wrap: "4", BPM: 90 }).changed), []); // number vs text, same value
+});
+
+test("addMissingHeaders adds only the absent header lines, in template order", () => {
+  const r = addMissingHeaders("Title: A\nBPM: 90\n\nV:\nC");
+  assert.deepEqual(plain(r.added), ["Artist", "Original Key", "Beats"]);
+  assert.equal(r.text, "Title: A\nArtist:\nOriginal Key: C\nBeats: 4\nBPM: 90\n\nV:\nC");
+  assert.deepEqual(plain(addMissingHeaders(r.text).added), []);
+  const bare = addMissingHeaders("V:\nC | F");
+  assert.equal(bare.added.length, 5);
+  assert.equal(parseSongText(bare.text).error, undefined);
+  assert.equal(addMissingHeaders("").text.split("\n")[0], "Title:");
+});
+
+test("editorIsDirty compares the text with the last loaded or saved text", () => {
+  assert.equal(editorIsDirty("a\nb", "a\nb"), false);
+  assert.equal(editorIsDirty("a\r\nb", "a\nb"), false);
+  assert.equal(editorIsDirty("a\nb ", "a\nb"), true);
+});
+
+test("the editor has no duplicate view controls and offers Save & Continue", () => {
+  const html = fs.readFileSync(path.join(__dirname, "..", "progressions.html"), "utf8");
+  assert.ok(!/id="vs(Bpm|BeatWidth|LyricSize|Wrap)"/.test(html));
+  assert.ok(!html.includes("vs-write"));
+  assert.match(html, /id="saveSongBtn"[^>]*>Save &amp; Continue/);
+  assert.match(html, /id="saveSettingsBtn"/);
+  assert.match(html, /id="editorDirty"/);
 });

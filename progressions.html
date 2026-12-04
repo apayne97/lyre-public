@@ -129,12 +129,7 @@
         <span id="editorTarget">Saves to&hellip;</span>
         <button type="button" id="editorTargetBtn" class="src-link">change</button>
       </div>
-      <div class="editor-strip editor-desktop" id="viewStrip" aria-label="View settings">
-        <span class="vs-ctl" data-ctl="bpm"><label for="vsBpm">BPM</label><input type="number" id="vsBpm" min="60" max="200" step="5"><button type="button" class="vs-write" title="Write BPM: into the song text">&rarr; file</button><span class="vs-mark hidden" title="This value comes from the song's header">&#8627; file</span></span>
-        <span class="vs-ctl" data-ctl="beatWidth"><label for="vsBeatWidth">px/beat</label><input type="number" id="vsBeatWidth" min="20" max="160" step="2"><button type="button" class="vs-write" title="Write BeatWidth: into the song text">&rarr; file</button><span class="vs-mark hidden" title="This value comes from the song's header">&#8627; file</span></span>
-        <span class="vs-ctl" data-ctl="lyricSize"><label for="vsLyricSize">px/lyric</label><input type="number" id="vsLyricSize" min="10" max="32" step="1"><button type="button" class="vs-write" title="Write LyricSize: into the song text">&rarr; file</button><span class="vs-mark hidden" title="This value comes from the song's header">&#8627; file</span></span>
-        <span class="vs-ctl" data-ctl="wrap"><label for="vsWrap">Wrap</label><input type="text" id="vsWrap" size="3" placeholder="off" title="Bars per line in the drawn chart and notation: a number, or off"><button type="button" class="vs-write" title="Write Wrap: into the song text (and forget this device's own value for the song)">&rarr; file</button><span class="vs-mark hidden" title="This value comes from the song's header">&#8627; file</span></span>
-        <span class="vs-ctl" data-ctl="view"><label>View</label><output id="vsView">Rehearsal</output><button type="button" class="vs-write" title="Write DefaultView: into the song text (and forget this device's own mode for the song)">&rarr; file</button><span class="vs-mark hidden" title="This value comes from the song's header">&#8627; file</span></span>
+      <div class="editor-strip editor-desktop" id="viewStrip" aria-label="Editor display settings">
         <label class="vs-toggle" title="Wrap long lines in the text box below (this device only)"><input type="checkbox" id="edSoftWrap" checked> Soft-wrap</label>
         <label class="vs-toggle" title="Show the text box as ordinary text, without the colouring (this device only)"><input type="checkbox" id="edPlain"> Plain editor</label>
       </div>
@@ -168,7 +163,8 @@ F | G | Em7 | A7"></textarea>
         <button type="button" id="newSongBtn">New Song</button>
         <button type="button" id="loadSongBtn">Load</button>
         <button type="button" id="previewSongBtn">Preview</button>
-        <button type="button" id="saveSongBtn">Save &amp; overwrite</button>
+        <button type="button" id="saveSongBtn" title="Save the text to the file named at the top of this panel (matches by Title+Artist, so it overwrites in place); the editor stays open">Save &amp; Continue</button>
+        <span class="editor-dirty hidden" id="editorDirty" role="status">Unsaved changes</span>
       </div>
       <details class="more-menu" id="editorMore">
         <summary>&#8943; More</summary>
@@ -190,7 +186,7 @@ F | G | Em7 | A7"></textarea>
         </div>
       </div>
       <div id="songError" class="song-error hidden"></div>
-      <div class="song-hint">Pick a song above, then Load to pull its raw text in here for editing; Save writes your edits to the file named at the top of this panel (matches by Title+Artist, so it overwrites in place).</div>
+      <div class="song-hint">Pick a song above, then Load to pull its raw text in here for editing; Save &amp; Continue writes your edits to the file named at the top of this panel (matches by Title+Artist, so it overwrites in place). BPM, px/beat, px/lyric, Wrap, the view mode and the key are set on the page itself; "Save settings" there writes them into the song's headers.</div>
     </div>
   </div>
 
@@ -271,7 +267,7 @@ F | G | Em7 | A7"></textarea>
       </span>
       <span class="tempo" id="wrapControl">
         <label for="wrapSel">Wrap</label>
-        <select id="wrapSel" title="Wrap long chord rows and notation into lines of N bars (remembered on this device for the song; the Editor can write it into the song's Wrap: header)">
+        <select id="wrapSel" title="Wrap long chord rows and notation into lines of N bars (remembered on this device for the song; "Save settings" writes it into the song's Wrap: header)">
           <option value="0">Off</option>
           <option value="4">4 bars</option>
           <option value="8">8 bars</option>
@@ -279,6 +275,7 @@ F | G | Em7 | A7"></textarea>
         </select>
         <input type="number" id="wrapCustom" min="1" max="64" step="1" value="6" class="hidden" aria-label="Bars per line" style="width:4em">
       </span>
+      <button type="button" id="saveSettingsBtn" class="save-settings-btn" title="Write this song's BPM, px/beat, px/lyric, Wrap, view mode and transposed key into its headers (only the ones that differ from the file) and save">Save settings</button>
     </div>
     <div class="leadsheet" id="leadsheet"></div>
   </main>
@@ -432,15 +429,12 @@ function applyTranspose(song) {
 
 // ADR 0025: Rehearsal (everything) or Live (tagged lines and sections hidden).
 // The mode is remembered per song on this device and read before the song's
-// own "DefaultView:" header; only "→ file" in the view strip changes the file.
+// own "DefaultView:" header; only the page's "Save settings" button changes the file.
 let viewMode = "rehearsal";
 const viewModeLabel = (m) => m === "live" ? "Live" : m === "all" ? "All" : "Rehearsal";
 function paintViewControl() {
   document.querySelectorAll("#viewMode .view-seg").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.view === viewMode)));
-  const out = document.getElementById("vsView");
-  if (out) out.textContent = viewModeLabel(viewMode);
   document.documentElement.classList.toggle("live-mode", viewMode === "live");
-  if (window.syncViewStrip) syncViewStrip();
 }
 function showSongWarnings(shownSong) {
   const warningEl = document.getElementById("songWarning");
@@ -629,7 +623,6 @@ function render() {
     currentChord = { root: first.root, chord: first.chord, el: firstEl };
     showChordOnInstrument(first.root, first.chord, firstEl);
   }
-  if (window.syncViewStrip) syncViewStrip();
 }
 
 // The "Add your own" editor, opened by the ✎ Edit button by the song title
@@ -1060,7 +1053,6 @@ function initSongEditor() {
     mirror.innerHTML = highlightSongText(ta.value, cache, findGluedBars(ta.value)); // ADR 0031: glued bar lines are painted red
     syncLayout();
     renderOutline();
-    refreshMarks();
   }
   function scheduleRedraw() {
     if (redrawQueued) return;
@@ -1142,66 +1134,25 @@ function initSongEditor() {
     ta.scrollTop = Math.max(0, top - 6);
   }
 
-  // ---- view strip ----
-  const strip = {
-    bpm: { key: "BPM", input: document.getElementById("vsBpm"), slider: document.getElementById("bpm") },
-    beatWidth: { key: "BeatWidth", input: document.getElementById("vsBeatWidth"), slider: document.getElementById("beatWidth") },
-    lyricSize: { key: "LyricSize", input: document.getElementById("vsLyricSize"), slider: document.getElementById("lyricSize") },
-    wrap: { key: "Wrap", input: document.getElementById("vsWrap") },
-    view: { key: "DefaultView", input: document.getElementById("vsView") },
+  // ---- unsaved changes (checked every 5 s; ADR 0024 amendment) ----
+  // The baseline is the text as last loaded or saved; the badge, the Edit button's dot and the
+  // leave-page prompt all follow editorIsDirty().
+  let baseline = ta.value;
+  const dirtyEl = document.getElementById("editorDirty"), editBtn = document.getElementById("editSongBtn");
+  const isDirty = () => editorIsDirty(ta.value, baseline);
+  function checkDirty() {
+    const d = isDirty();
+    dirtyEl.classList.toggle("hidden", !d);
+    editBtn.classList.toggle("has-unsaved", d);
+  }
+  setInterval(checkDirty, 5000);
+  window.addEventListener("beforeunload", (ev) => { if (isDirty()) { ev.preventDefault(); ev.returnValue = ""; } });
+  // For the page code around the editor (Load, New Song, Save, Save settings).
+  window.lyreEditor = {
+    isDirty,
+    markSaved(text) { baseline = text === undefined ? ta.value : text; checkDirty(); },
+    setText(text) { ta.value = text; baseline = text; checkDirty(); },
   };
-  const wrapText = (n) => n ? String(n) : "off";
-  function syncViewStrip() {
-    for (const c of ["bpm", "beatWidth", "lyricSize"]) {
-      const s = strip[c];
-      if (document.activeElement !== s.input) s.input.value = s.slider.value;
-    }
-    if (document.activeElement !== strip.wrap.input) strip.wrap.input.value = wrapText(getWrapBars());
-    refreshMarks();
-  }
-  window.syncViewStrip = syncViewStrip;
-  // "↳ file" shows when the value in force is the one the header in the text holds.
-  function refreshMarks() {
-    for (const c in strip) {
-      const s = strip[c];
-      const ctl = s.input.closest(".vs-ctl");
-      const header = readSongHeader(ta.value, s.key);
-      const current = c === "wrap" ? getWrapBars() : c === "view" ? (viewMode === "all" ? null : viewMode) : Number(s.slider.value);
-      const headerVal = c === "wrap" ? parseWrapSetting(header) : c === "view" ? ((header || "rehearsal").trim().toLowerCase()) : (header !== null && /^\d+$/.test(header) ? Number(header) : null);
-      const same = headerVal !== null && headerVal === current;
-      ctl.querySelector(".vs-mark").classList.toggle("hidden", !same);
-      // ADR 0036: "All" is a device choice; the DefaultView: header can only hold Rehearsal or Live.
-      ctl.querySelector(".vs-write").disabled = same || (c === "view" && viewMode === "all");
-    }
-  }
-  for (const c of ["bpm", "beatWidth", "lyricSize"]) {
-    const s = strip[c];
-    s.input.addEventListener("change", () => {
-      s.slider.value = s.input.value;
-      s.input.value = s.slider.value; // the slider clamps to its own range and step
-      s.slider.dispatchEvent(new Event("input", { bubbles: true }));
-      refreshMarks();
-    });
-    s.slider.addEventListener("input", syncViewStrip);
-  }
-  strip.wrap.input.addEventListener("change", () => {
-    const n = parseWrapSetting(strip.wrap.input.value.trim() || "off");
-    if (n === null) { strip.wrap.input.value = wrapText(getWrapBars()); return; }
-    setWrapUI(n);
-    document.getElementById("wrapSel").dispatchEvent(new Event("change"));
-  });
-  document.getElementById("wrapSel").addEventListener("change", syncViewStrip);
-  document.getElementById("wrapCustom").addEventListener("input", syncViewStrip);
-  for (const c in strip) {
-    const s = strip[c];
-    s.input.closest(".vs-ctl").querySelector(".vs-write").addEventListener("click", () => {
-      const value = c === "wrap" ? wrapText(getWrapBars()) : c === "view" ? viewModeLabel(viewMode) : s.slider.value;
-      applyNewText(setSongHeader(ta.value, s.key, value));
-      if (c === "wrap") { try { localStorage.removeItem(wrapKey(songSel.value)); } catch (e) {} }
-      if (c === "view") { try { localStorage.removeItem(viewKey(songSel.value)); } catch (e) {} }
-      refreshMarks();
-    });
-  }
 
   // ---- buttons ----
   // The "-" line under the cursor with its indented continuation lines.
@@ -1263,7 +1214,17 @@ function initSongEditor() {
   for (const k in SECTION_TEMPLATES) {
     const o = document.createElement("option"); o.value = k; o.textContent = SECTION_TEMPLATES[k].label; insertSel.appendChild(o);
   }
+  { const o = document.createElement("option"); o.value = "header"; o.textContent = "Header block"; insertSel.appendChild(o); }
   insertSel.addEventListener("change", () => {
+    if (insertSel.value === "header") { // adds only the headers that are missing, then shows the block
+      insertSel.value = "";
+      showError("");
+      const r = addMissingHeaders(ta.value);
+      if (r.added.length) applyNewText(r.text);
+      else showError("The header block already has Title, Artist, Original Key, Beats and BPM.");
+      jumpTo(0);
+      return;
+    }
     const t = SECTION_TEMPLATES[insertSel.value];
     insertSel.value = "";
     if (!t) return;
@@ -1283,7 +1244,6 @@ function initSongEditor() {
 
   applyMode();
   redraw();
-  syncViewStrip();
 }
 
 async function init() {
@@ -1331,6 +1291,55 @@ async function init() {
     try { await storeSave(next); }
     catch (e) { if (!showDriveUnavailable(e)) alert(storeSaveErrorText(e)); }
   };
+
+  // "Save settings" (ADR 0024, amended): the page's own controls are the only place BPM, px/beat,
+  // px/lyric, Wrap, the view mode and the transposed key are set, so this writes the ones that
+  // differ from the song's headers into its text and saves it like the editor's Save.
+  document.getElementById("saveSettingsBtn").addEventListener("click", async () => {
+    const key0 = songSel.value;
+    const raw = SONG_RAW_TEXT[key0];
+    const errorEl = document.getElementById("songError");
+    if (raw === undefined) return;
+    const ed = window.lyreEditor;
+    if (ed && ed.isDirty() && document.getElementById("songText").value !== raw) {
+      alert("The editor has unsaved changes. Save & Continue (or discard them) first, then Save settings.");
+      return;
+    }
+    // A header that is absent and a value that is the app's default is not worth writing.
+    const defaults = { BPM: 100, BeatWidth: 56, LyricSize: 17, Wrap: 0 };
+    const want = {
+      BPM: document.getElementById("bpm").value,
+      BeatWidth: document.getElementById("beatWidth").value,
+      LyricSize: document.getElementById("lyricSize").value,
+      Wrap: getWrapBars() || 0,
+      DefaultView: viewMode === "all" ? null : viewMode, // ADR 0036: "All" is a device choice, not a header value
+      "Transposed Key": transposeKeySel.value,
+    };
+    for (const k in defaults) if (readSongHeader(raw, k) === null && Number(want[k]) === defaults[k]) want[k] = null;
+    if (readSongHeader(raw, "DefaultView") === null && want.DefaultView === "rehearsal") want.DefaultView = null;
+    if (readSongHeader(raw, "Transposed Key") === null && want["Transposed Key"] === transposeKeySel.dataset.originalKey) want["Transposed Key"] = null;
+    if (want.Wrap !== null) want.Wrap = want.Wrap ? String(want.Wrap) : "off";
+    const r = applySettingsToText(raw, want);
+    if (!r.changed.length) { flashSettingsBtn("Already in the file"); return; }
+    const parsed = parseSongText(r.text);
+    if (parsed.error) { alert(parsed.error); return; }
+    const wasClean = ed ? !ed.isDirty() : false;
+    const key = saveSongOption(songSel, parsed);
+    SONG_RAW_TEXT[key] = r.text;
+    songSel.value = key;
+    // The file now holds these, so this device's own copies of Wrap and the view mode are redundant.
+    if (r.changed.includes("Wrap")) { try { localStorage.removeItem(wrapKey(key)); } catch (e) {} }
+    if (r.changed.includes("DefaultView")) { try { localStorage.removeItem(viewKey(key)); } catch (e) {} }
+    if (ed && wasClean) ed.setText(r.text);
+    try { await storeSave(r.text); flashSettingsBtn("Saved " + r.changed.join(", ")); }
+    catch (e) { if (!showDriveUnavailable(e)) alert(storeSaveErrorText(e)); }
+  });
+  function flashSettingsBtn(msg) {
+    const b = document.getElementById("saveSettingsBtn");
+    const old = b.textContent;
+    b.textContent = msg;
+    setTimeout(() => { b.textContent = old; }, 2500);
+  }
 
   // The toolbar and the transport row stay in view while the chart scrolls; the transport sticks
   // just under the toolbar, whatever height that has (it wraps on narrow screens).
@@ -1462,7 +1471,6 @@ async function init() {
   const onWrapChange = () => {
     wrapCustom.classList.toggle("hidden", wrapSel.value !== "custom");
     try { localStorage.setItem(wrapKey(songSel.value), getWrapBars() || "off"); } catch (err) {}
-    if (window.syncViewStrip) syncViewStrip();
     const shownSong = applyTranspose(SONGS[songSel.value]);
     renderLeadsheet(shownSong);
     renderNotationBlocksFor(shownSong);
@@ -1968,10 +1976,12 @@ async function init() {
   // songs-data.txt — independent of which song is selected in the dropdown,
   // since the textarea is an edit buffer, not a live mirror of it.
   document.getElementById("newSongBtn").addEventListener("click", () => {
+    if (window.lyreEditor && lyreEditor.isDirty() && !confirm("Start a new song and drop the unsaved changes in the editor?")) return;
     document.getElementById("songError").classList.add("hidden");
     fixingLoadErrorId = null;
     const textarea = document.getElementById("songText");
-    textarea.value = `${NEW_SONG_HEADER}\n\nVerse:\nCmaj7 | A-7 | D-7 | G7`;
+    const fresh = `${NEW_SONG_HEADER}\n\nVerse:\nCmaj7 | A-7 | D-7 | G7`;
+    if (window.lyreEditor) lyreEditor.setText(fresh); else textarea.value = fresh;
     // End of NEW_SONG_HEADER's first line ("Title:") — computed rather
     // than hardcoded, so this can't quietly drift out of sync the way it
     // just did when a trailing space after "Title:" got stripped.
@@ -2046,9 +2056,10 @@ async function init() {
       errorEl.classList.remove("hidden");
       return;
     }
+    if (window.lyreEditor && lyreEditor.isDirty() && !confirm("Replace the unsaved changes in the editor with the saved text?")) return;
     errorEl.classList.add("hidden");
     fixingLoadErrorId = null;
-    document.getElementById("songText").value = raw;
+    if (window.lyreEditor) lyreEditor.setText(raw); else document.getElementById("songText").value = raw;
   });
 
   // Preview: same parse-and-render as Save, minus the actual write to
@@ -2102,6 +2113,7 @@ async function init() {
 
     try {
       await storeSave(rawText);
+      if (window.lyreEditor) lyreEditor.markSaved(rawText);
       // Only drop the entry once the fix is actually persisted — if this
       // was reached via "Fix" on a failed load, the broken block just got
       // overwritten in place (same Title+Artist), so it won't reappear as

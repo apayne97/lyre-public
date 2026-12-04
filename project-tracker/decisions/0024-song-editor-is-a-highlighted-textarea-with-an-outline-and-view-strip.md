@@ -48,3 +48,11 @@ A plain textarea is the most reliable input, and the app promises a static site 
 - `Wrap:` is a new header: the songs-file grammar notes and the editor's header list gain it. Existing songs without it behave as today, and the global `lyre-wrap-bars` value is only read.
 - The breakpoint decides between the overlay and the plain textarea; a tablet or a resized window crossing it must swap cleanly without losing the text or cursor.
 - Soft-wrap and Plain editor stay per-device, so a header cannot set them.
+
+## Amendment (2026-12-03, issue 110): the view strip is gone; settings are saved from the page
+- The editor's view strip no longer repeats BPM, px per beat, px per lyric, Wrap and View, and its "→ file" buttons and "↳ file" marks are removed. Those settings already have controls on the page, so the page owns them. Soft-wrap and Plain editor stay in the editor (they have no page control and are never written to the file).
+- A **Save settings** button on the page writes BPM, BeatWidth, LyricSize, Wrap, DefaultView and Transposed Key into the song's headers and saves, writing only the ones that differ from the header (a header that is absent and a value that is the app default is not written). It refuses while the editor holds unsaved edits. Writing Wrap or DefaultView clears this device's own saved value, as "→ file" did.
+- The editor's Save button is **Save & Continue**: it saves the text and leaves the editor open. It writes no settings.
+- **Insert section → Header block** adds whichever of Title, Artist, Original Key, Beats and BPM the text lacks (existing ones are untouched) and jumps to the top.
+- **Unsaved changes:** every 5 seconds the text is compared with what was last loaded or saved; a badge by Save and a dot on Edit show a difference, the browser warns on leaving the page, and Load and New Song ask before replacing the edits.
+

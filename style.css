@@ -645,15 +645,13 @@ select optgroup {
 .hl-barlen { color: #9a6ad0; font-weight: 600; }
 .hl-dur { color: var(--terracotta); }
 .editor-strip, .editor-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin-bottom: 8px; font-size: 0.8rem; }
-.editor-strip .vs-ctl, .editor-tools .et-group { display: inline-flex; align-items: center; gap: 4px; }
+.editor-tools .et-group { display: inline-flex; align-items: center; gap: 4px; }
 .editor-strip input[type=number], .editor-strip input[type=text], .editor-tools input[type=number] {
   width: 4.2em; padding: 3px 4px; border: 1.5px solid var(--border); border-radius: 5px;
   background: var(--bg); color: var(--text); font: inherit;
 }
 .editor-strip input[type=text] { width: 3.2em; }
 .editor-strip button, .editor-tools button, .editor-tools select { padding: 3px 8px; font-size: 0.78rem; }
-.editor-strip .vs-write:disabled { opacity: 0.4; cursor: default; }
-.vs-mark { color: var(--ocean-deep); font-size: 0.72rem; font-weight: 600; }
 .vs-toggle { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
 .enharmonic-row .vs-toggle input[type="checkbox"] { appearance: auto; -webkit-appearance: checkbox; width: 14px; height: 14px; opacity: 1; position: static; pointer-events: auto; }
 .editor-outline {
@@ -2071,3 +2069,7 @@ dialog.editor-dialog { border-radius: 16px; box-shadow: 0 20px 60px rgba(0, 0, 0
 .fold-btn { padding: 2px 10px; font-size: 0.75rem; border-radius: 999px; white-space: nowrap; }
 .fold-caret { display: inline-block; font-size: 0.7rem; transition: transform 0.12s; }
 .fold-btn.folded .fold-caret { transform: rotate(-90deg); }
+
+.editor-dirty { color: #b45309; font-size: 0.8rem; font-weight: 600; align-self: center; }
+.edit-song-btn.has-unsaved::after { content: " \2022"; color: #b45309; }
+.save-settings-btn { padding: 3px 8px; font-size: 0.78rem; }

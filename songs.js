@@ -2942,6 +2942,59 @@ function setSongHeader(text, key, value) {
   return lines.join("\n");
 }
 
+// The main page's "Save settings" (ADR 0024, amended): writes each setting whose
+// value differs from the header already in the text. `settings` maps a header key
+// to the value now in force; null/undefined skips it. Returns { text, changed: [keys] }.
+function applySettingsToText(text, settings) {
+  const changed = [];
+  for (const key of Object.keys(settings)) {
+    const v = settings[key];
+    if (v === null || v === undefined || v === "") continue;
+    const cur = readSongHeader(text, key);
+    const same = cur !== null && (key === "Wrap" ? parseWrapSetting(cur) === parseWrapSetting(v) : cur.toLowerCase() === String(v).toLowerCase());
+    if (same) continue;
+    text = setSongHeader(text, key, v);
+    changed.push(key);
+  }
+  return { text, changed };
+}
+
+// The editor's "Header block" insert: adds whichever of the core headers the text
+// lacks (ones already there are left alone). Returns { text, added: [keys] }.
+const HEADER_BLOCK_TEMPLATE = [["Title", ""], ["Artist", ""], ["Original Key", "C"], ["Beats", "4"], ["BPM", "100"]];
+function addMissingHeaders(text) {
+  const added = [];
+  if (text.trim() === "") return { text: HEADER_BLOCK_TEMPLATE.map(([k, v]) => `${k}: ${v}`.trimEnd()).join("\n") + "\n\n", added: HEADER_BLOCK_TEMPLATE.map(([k]) => k) };
+  let cur = text;
+  let after = "Title"; // keep the template's order: each new line goes after the previous template line
+  for (const [key, value] of HEADER_BLOCK_TEMPLATE) {
+    if (readSongHeader(cur, key) !== null) { after = key; continue; }
+    cur = insertHeaderAfter(cur, key, value, after);
+    added.push(key); after = key;
+  }
+  return { text: cur, added };
+}
+// setSongHeader puts a new header at the end of the block; this puts it right after
+// `afterKey` when that line exists, so the template reads in order.
+function insertHeaderAfter(text, key, value, afterKey) {
+  const lines = setSongHeader(text, key, value).split("\n").map(l => /^[A-Za-z ]+:\s+$/.test(l) ? l.trimEnd() : l); // an empty value leaves no trailing space
+  const { start, end } = songHeaderRange(lines);
+  const newRe = new RegExp("^" + key.replace(/ /g, "\\s+") + ":", "i");
+  const afterRe = new RegExp("^" + afterKey.replace(/ /g, "\\s+") + ":", "i");
+  const from = lines.findIndex((l, i) => i >= start && i < end && newRe.test(l));
+  const prev = lines.findIndex((l, i) => i >= start && i < end && afterRe.test(l));
+  if (from > -1 && prev > -1 && prev + 1 < from) {
+    const [line] = lines.splice(from, 1);
+    lines.splice(prev + 1, 0, line);
+  }
+  return lines.join("\n");
+}
+
+// Unsaved-changes check: the editor text against what was last loaded or saved.
+function editorIsDirty(current, baseline) {
+  return String(current).replace(/\r\n/g, "\n") !== String(baseline).replace(/\r\n/g, "\n");
+}
+
 // Which wrap value a song opens with — first match wins (ADR 0024): this
 // device's saved value for the song, the song's Wrap: header, the old global
 // saved value (read only), else off. Each is null when absent; 0 means off.
