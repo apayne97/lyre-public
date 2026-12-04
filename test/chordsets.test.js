@@ -2,7 +2,7 @@ const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const { loadLyre, plain } = require("./helpers/load-lyre.js");
 const {
-  chordSymbolToFields, fieldsToChordSymbol, savableChordSymbol, parseChordSetLine, serializeChordSet,
+  chordSymbolToFields, fieldsToChordSymbol, savableChordSymbol, parseChordSetLine, parseChordList, serializeChordSet,
   loadChordSets, storeChordSets, uniqueChordSetName, SEVENTH_OPTIONS, buildChord,
 } = loadLyre();
 
@@ -63,6 +63,13 @@ test("loadChordSets survives missing, corrupt and partly-bad storage", () => {
 });
 
 test("uniqueChordSetName avoids clashes", () => {
-  assert.equal(uniqueChordSetName([], ""), "Chord set");
-  assert.equal(uniqueChordSetName([{ name: "Chord set" }, { name: "Chord set 2" }], "Chord set"), "Chord set 3");
+  assert.equal(uniqueChordSetName([], ""), "Progression");
+  assert.equal(uniqueChordSetName([{ name: "Progression" }, { name: "Progression 2" }], "Progression"), "Progression 3");
+});
+
+test("the entry box text parses to chords and reports what it skipped", () => {
+  const r = plain(parseChordList("Dm7  G7 xyz Cmaj7"));
+  assert.deepEqual(r.chords, ["D-7", "G7", "CΔ7"]);
+  assert.deepEqual(r.skipped, ["xyz"]);
+  assert.deepEqual(plain(parseChordList("")), { chords: [], skipped: [] });
 });

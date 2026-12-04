@@ -48,19 +48,26 @@ function fieldsToChordSymbol(f) {
   return f.chordRoot + built.symbol.replace(/♭/g, "b").replace(/♯/g, "#");
 }
 
+// "Dm7 G7 Cmaj7" -> { chords, skipped } (the entry box). parseChordSetLine
+// below does the same for "Name: Dm7 G7 Cmaj7".
 // "Name: Dm7 G7 Cmaj7" -> { name, chords, skipped } (chords normalised to the
 // canonical symbol; skipped = tokens that are not readable chords), or null
 // when there is no name or no chord at all.
-function parseChordSetLine(line) {
-  const m = /^\s*(.+?)\s*:\s+(.*)$/.exec(String(line));
-  if (!m) return null;
+function parseChordList(text) {
   const chords = [], skipped = [];
-  for (const token of m[2].split(/\s+/).filter(Boolean)) {
+  for (const token of String(text).split(/\s+/).filter(Boolean)) {
     const fields = chordSymbolToFields(token);
     const symbol = fields && savableChordSymbol(fields);
     if (symbol && chords.length < CHORD_SET_MAX_CHORDS) chords.push(symbol);
     else skipped.push(token);
   }
+  return { chords, skipped };
+}
+
+function parseChordSetLine(line) {
+  const m = /^\s*(.+?)\s*:\s+(.*)$/.exec(String(line));
+  if (!m) return null;
+  const { chords, skipped } = parseChordList(m[2]);
   if (!chords.length) return null;
   return { name: m[1], chords, skipped };
 }
@@ -90,7 +97,7 @@ function storeChordSets(sets) {
 
 // A name not already used by another set ("Set", "Set 2", "Set 3"...).
 function uniqueChordSetName(sets, wanted) {
-  const base = (wanted || "Chord set").trim() || "Chord set";
+  const base = (wanted || "Progression").trim() || "Progression";
   let name = base, n = 2;
   while (sets.some(s => s.name === name)) name = `${base} ${n++}`;
   return name;

@@ -113,7 +113,7 @@ test("wheel pickers share one wheel icon; the pencil stays for Edit", () => {
 
 test("theory.html has the chord set tray and loads the scripts it needs", () => {
   const html = read("theory.html");
-  for (const id of ["chordSetTray", "chordSetSelect", "chordSetChips", "chordSetAdd", "chordSetPrev", "chordSetNext", "chordSetPlay", "chordSetCopy", "chordSetPaste"]) {
+  for (const id of ["chordSetTray", "chordSetSelect", "chordSetChips", "chordSetAdd", "chordSetPrev", "chordSetNext", "chordSetPlay", "chordSetCopy", "chordSetEdit"]) {
     assert.ok(html.includes(`id="${id}"`), id);
   }
   const order = ["theory.js", "views.js", "songs.js", "chordsets.js"].map(f => html.indexOf(`<script src="${f}">`));

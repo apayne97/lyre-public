@@ -393,7 +393,8 @@ function mountChordButtons(container, prefix) {
       const b = make("cb-btn" + (o.key === s.seventhKey ? " on" : ""), o.qualityWord, () => setSel("Seventh", o.key));
       seventhRow.appendChild(b);
     }
-    seventhWrap.classList.toggle("hidden", SIZE_ORDER.indexOf(s.size) < 1);
+    // Dimmed, not removed, for triads: the panel must not change height as chords change.
+    seventhWrap.classList.toggle("cb-unused", SIZE_ORDER.indexOf(s.size) < 1);
   }
   ["Quality", "Size", "Alt5", "Seventh", "Alt9", "Alt11", "Alt13"].forEach(n => sel(n).addEventListener("change", refresh));
   refresh();
@@ -763,6 +764,20 @@ function playTones(rootName, tones, rate) {
   });
 
   return tones.length * arpGap + 0.2 + chordLen + 0.4;
+}
+
+// The Progression panel's playback: just the block chord, no arpeggio, so a
+// progression sounds like a progression. Same voicing, level and glow as the
+// block at the end of playTones. Returns the duration scheduled (seconds).
+function playChordBlock(rootName, tones, rate) {
+  const ctx = getAudioCtx();
+  const freqs = chordFreqsFor(rootName, tones);
+  const lowToHigh = voiceChord(tones, stackedRootMidi(rootName)).map(v => tones[v.toneIndex]);
+  const chordLen = 2.2 / rate;
+  const pcs = lowToHigh.map(t => (pitchClassOfName(rootName) + t.interval) % 12);
+  schedulePlaybackLights([{ at: 0, len: chordLen, pcs }]);
+  freqs.forEach(freq => playNote(ctx, freq, ctx.currentTime, chordLen, 0.12));
+  return chordLen + 0.2;
 }
 
 // Scales: run up through the tones then back down (skipping the repeated

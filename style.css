@@ -1599,7 +1599,12 @@ svg .lit { filter: brightness(1.4) drop-shadow(0 0 5px var(--ink)); stroke: var(
 .cb-col .cb-btn { border-radius: 6px; padding: 2px 0; font-size: 0.78rem; text-align: center; }
 .cb-col .cb-alt { border-color: var(--border); color: var(--ink-faint); }
 .cb-col .cb-alt.on { color: var(--bg); border-color: var(--ink); }
-.cb-seventh { display: flex; flex-wrap: wrap; gap: 4px; }
+.cb-seventh { display: flex; flex-wrap: nowrap; gap: 4px; }
+.cb-seventh .cb-btn { font-size: 0.78rem; padding: 3px 7px; white-space: nowrap; }
+.cb-row.cb-unused { opacity: 0.35; pointer-events: none; }
+/* Keep the rail the same width whether or not it scrolls, so buttons do not re-wrap. */
+.sidebar { scrollbar-gutter: stable; }
+.chord-set .cs-step button { white-space: nowrap; }
 
 /* Substitution wheels (renderSubWheels in views.js) */
 .sub-wheels { display: flex; gap: 6px; justify-content: space-between; margin-top: 6px; }
@@ -1658,7 +1663,16 @@ svg .lit { filter: brightness(1.4) drop-shadow(0 0 5px var(--ink)); stroke: var(
 .share-icon:hover { background: var(--bg-hover); }
 .name-block { margin: 4px 0 8px; }
 .name-scale { font-size: 1.05rem; font-weight: 800; line-height: 1.2; }
-.name-chord { font-size: 1.05rem; font-weight: 800; color: var(--state-chord); line-height: 1.2; }
+.name-chord { font: inherit; font-size: 1.05rem; font-weight: 800; color: var(--text); line-height: 1.2; }
+input.name-chord { flex: 1; min-width: 0; padding: 4px 10px; border: 1.5px solid var(--border); border-radius: 8px; background: var(--bg); }
+input.name-chord:focus { outline: none; border-color: var(--state-chord); }
+input.name-chord.invalid { border-color: #b00020; }
+/* Solid tints (pale in light mode, deep in dark) that tie each rail section to its colour on the circle. */
+.scale-panel, .chord-panel { padding: 10px; border-radius: 10px; }
+.scale-panel { margin-bottom: 10px; background: #cdeaf4; }
+.chord-panel { background: #fbd5e5; border-top: 0; }
+:root[data-theme="dark"] .scale-panel { background: #1a6482; }
+:root[data-theme="dark"] .chord-panel { background: #7a2a55; }
 .rail-row { display: flex; align-items: center; gap: 8px; }
 .rail-row select { flex: 1; min-width: 0; font: inherit; font-size: 0.9rem; }
 .view-select { display: inline-flex; align-items: center; gap: 8px; font-size: 0.85rem; font-weight: 700; }
@@ -1755,6 +1769,15 @@ svg .lit { filter: brightness(1.4) drop-shadow(0 0 5px var(--ink)); stroke: var(
 .chord-chip button { border: 0; background: none; color: var(--text); font: inherit; cursor: pointer; padding: 3px 4px; }
 .chord-chip .chip-label { font-weight: 700; padding-left: 10px; }
 .chord-chip .chip-x { opacity: .6; padding-right: 8px; }
+.chord-set .cs-icon { width: 30px; height: 30px; padding: 0; display: inline-flex; align-items: center; justify-content: center; flex: none; }
+.chord-set .cs-add { width: 100%; margin-bottom: 8px; padding: 6px 11px; font-size: 0.85rem; }
+.chord-set .cs-step { display: grid; grid-template-columns: 1fr 1.4fr 1fr; gap: 6px; margin-bottom: 8px; }
+.chord-set .cs-step .cb-btn, .chord-set .cs-step .play-btn { text-align: center; padding: 6px 4px; }
+.chord-set .cs-step .play-btn:disabled { opacity: 0.35; cursor: default; }
+.chord-set .cs-edit { width: 100%; box-sizing: border-box; margin-bottom: 8px; padding: 5px 8px; font: inherit; font-size: 0.85rem; border: 1.5px solid var(--border); border-radius: 8px; background: var(--bg); color: var(--text); }
+.chord-set .cs-edit:focus { outline: none; border-color: var(--ocean-deep); }
+.chord-set .cs-copy { width: 100%; padding: 6px 11px; font-size: 0.85rem; }
+.chord-set .cs-copy:disabled { opacity: 0.35; cursor: default; }
 .chord-set .hint { font-size: 12px; opacity: .8; min-height: 1em; }
 
 /* ADR 0025: the Rehearsal | Live switch. Its own row under the toolbar (not
