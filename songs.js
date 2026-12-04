@@ -1326,12 +1326,12 @@ function notationPlayPlan(block, meterOrBeats, startBar) {
   return { offset: i0 * barLen, bars: played.slice(i0).map((bar, i) => ({ bar, at: i * barLen })) };
 }
 
-// ---- Line tags: "-[Notes]", "-[Chords]", "-[Rhythm]" ----
+// ---- Line tags: "-[Notation]" (-[Notes] is deprecated), "-[Chords]", "-[Rhythm]" ----
 // A notation voice line may start with an explicit tag saying what kind of
 // line it is (always optional for notes — untagged lines behave exactly as
 // they always have; REQUIRED only for a chord line written without
 // brackets):
-//   -[Notes]  C4@1.1 B3 A G | F E D G     (the same as an untagged line)
+//   -[Notation] C4@1.1 B3 A G | F E D G   (the same as an untagged line; "-[Notes]" is the deprecated old name: it still reads, with a warning, because "Notes" is being kept for section notes)
 //   -[Chords] C | G                       (bare chord names, no "[...]")
 //   -[Chords] auto                        (names the chords for you — below)
 //   -[Rhythm] (@1.1 @2.1 @2.3) | ...      (see below)
@@ -1339,10 +1339,10 @@ function notationPlayPlan(block, meterOrBeats, startBar) {
 //   -[Key] Ab                             (block key signature, same as a "Key: Ab" line)
 // No chord is named Notes/Chords/Rhythm, so a tag can't be confused with a
 // real "[C]"-style chord token.
-const LINE_TAG_RE = /^\[(notes|chords|rhythm|perc|key|tag)\]\s*/i;
+const LINE_TAG_RE = /^\[(notation|notes|chords|rhythm|perc|key|tag)\]\s*/i; // "notation" and the deprecated "notes" give the same tag
 function splitLineTag(text) {
   const m = LINE_TAG_RE.exec(text);
-  return m ? { tag: m[1].toLowerCase(), text: text.slice(m[0].length).trim() } : { tag: null, text };
+  return m ? { tag: m[1].toLowerCase() === "notation" ? "notes" : m[1].toLowerCase(), deprecated: m[1].toLowerCase() === "notes", text: text.slice(m[0].length).trim() } : { tag: null, text };
 }
 
 // What to write instead of an old-style untagged "-" line, for the warning.
@@ -1354,7 +1354,7 @@ function untaggedLineAdvice(text) {
   if (tokens.some(t => t !== "|") && tokens.every(chordTok)) { tag = "Chords"; body = text.replace(/\[([^\],]+)\]/g, "$1"); }
   else if (isRhythmOnlyLine(tokens)) tag = "Rhythm";
   else if (tokens.every(isPercussionToken)) tag = "Perc";
-  else tag = "Notes";
+  else tag = "Notation";
   const fixed = body.length > 40 ? body.slice(0, 40) + "…" : body;
   return `"- ${short}" has no tag — write it as "-[${tag}] ${fixed}".`;
 }
@@ -1736,6 +1736,7 @@ function parseSongSectionsInner(text, headerMeter, legacy) {
         const { text, marks } = extractRepeatMarks(t.text);
         return { ...t, text, marks, orig: t.text, view: v.view };
       });
+      if (tagged.some(t => t.deprecated)) warnings.push(`Notation block "${s.name}": "-[Notes]" is the old name of this line; write "-[Notation]" (the editor's "Notes → Notation" button converts a whole song). "Notes" is being kept for section notes.`);
       if (s.key) warnings.push(`Notation block "${s.name}": the "Key: ${s.key}" line is the old form — replace it with a line "-[Key] ${s.key}".`);
       const warnUntagged = text => warnings.push(`Notation block "${s.name}": ${untaggedLineAdvice(text)}`);
       const items = []; // { text, auto? }
@@ -2942,6 +2943,67 @@ function setSongHeader(text, key, value) {
   return lines.join("\n");
 }
 
+// The main page's "Save settings" (ADR 0024, amended): writes each setting whose
+// value differs from the header already in the text. `settings` maps a header key
+// to the value now in force; null/undefined skips it. Returns { text, changed: [keys] }.
+function applySettingsToText(text, settings) {
+  const changed = [];
+  for (const key of Object.keys(settings)) {
+    const v = settings[key];
+    if (v === null || v === undefined || v === "") continue;
+    const cur = readSongHeader(text, key);
+    const same = cur !== null && (key === "Wrap" ? parseWrapSetting(cur) === parseWrapSetting(v) : cur.toLowerCase() === String(v).toLowerCase());
+    if (same) continue;
+    text = setSongHeader(text, key, v);
+    changed.push(key);
+  }
+  return { text, changed };
+}
+
+// The editor's "Header block" insert: adds whichever of the core headers the text
+// lacks (ones already there are left alone). Returns { text, added: [keys] }.
+const HEADER_BLOCK_TEMPLATE = [["Title", ""], ["Artist", ""], ["Original Key", "C"], ["Beats", "4"], ["BPM", "100"]];
+function addMissingHeaders(text) {
+  const added = [];
+  if (text.trim() === "") return { text: HEADER_BLOCK_TEMPLATE.map(([k, v]) => `${k}: ${v}`.trimEnd()).join("\n") + "\n\n", added: HEADER_BLOCK_TEMPLATE.map(([k]) => k) };
+  let cur = text;
+  let after = "Title"; // keep the template's order: each new line goes after the previous template line
+  for (const [key, value] of HEADER_BLOCK_TEMPLATE) {
+    if (readSongHeader(cur, key) !== null) { after = key; continue; }
+    cur = insertHeaderAfter(cur, key, value, after);
+    added.push(key); after = key;
+  }
+  return { text: cur, added };
+}
+// setSongHeader puts a new header at the end of the block; this puts it right after
+// `afterKey` when that line exists, so the template reads in order.
+function insertHeaderAfter(text, key, value, afterKey) {
+  const lines = setSongHeader(text, key, value).split("\n").map(l => /^[A-Za-z ]+:\s+$/.test(l) ? l.trimEnd() : l); // an empty value leaves no trailing space
+  const { start, end } = songHeaderRange(lines);
+  const newRe = new RegExp("^" + key.replace(/ /g, "\\s+") + ":", "i");
+  const afterRe = new RegExp("^" + afterKey.replace(/ /g, "\\s+") + ":", "i");
+  const from = lines.findIndex((l, i) => i >= start && i < end && newRe.test(l));
+  const prev = lines.findIndex((l, i) => i >= start && i < end && afterRe.test(l));
+  if (from > -1 && prev > -1 && prev + 1 < from) {
+    const [line] = lines.splice(from, 1);
+    lines.splice(prev + 1, 0, line);
+  }
+  return lines.join("\n");
+}
+
+// Rewrites the deprecated "-[Notes]" line tag as "-[Notation]" in a whole song (header "Notes:" and
+// section lines are untouched). Returns { text, count }.
+function migrateNotesTag(text) {
+  let count = 0;
+  const out = text.replace(/^(\s*-\s*)\[notes\](?=\s|$)/gim, (m, pre) => { count++; return pre + "[Notation]"; });
+  return { text: out, count };
+}
+
+// Unsaved-changes check: the editor text against what was last loaded or saved.
+function editorIsDirty(current, baseline) {
+  return String(current).replace(/\r\n/g, "\n") !== String(baseline).replace(/\r\n/g, "\n");
+}
+
 // Which wrap value a song opens with — first match wins (ADR 0024): this
 // device's saved value for the song, the song's Wrap: header, the old global
 // saved value (read only), else off. Each is null when absent; 0 means off.
@@ -3077,7 +3139,7 @@ function highlightSongText(text, cache, marks) {
 // ---- Copy rhythm ----
 const NOTE_LENGTH_TOKEN = { 1: "16", 2: "8", 3: "8.", 4: "4", 6: "4.", 8: "2", 12: "2.", 16: "1", 24: "1." };
 
-// A "-[Notes]" line (plus its indented continuation lines) -> the matching
+// A "-[Notation]" line (plus its indented continuation lines) -> the matching
 // "-[Rhythm]" line(s): one @pin per written token, ":N" where the length
 // differs from the one in force, "( )" kept around legato groups. Returns
 // { lines } or { error }. The ":N" lengths are ADR 0027's [Rhythm] syntax;
@@ -3086,8 +3148,8 @@ function copyRhythmLines(lines, meterOrBeats, opts) {
   const mt = asMeter(meterOrBeats);
   const withLengths = !(opts && opts.lengths === false);
   const head = /^-\s*(?:\[([A-Za-z]+)\])?\s*(.*)$/.exec(lines[0].trim());
-  if (!head) return { error: "Put the cursor on a -[Notes] line." };
-  if (head[1] && head[1].toLowerCase() !== "notes") return { error: `Copy rhythm works on a -[Notes] line, not -[${head[1]}].` };
+  if (!head) return { error: "Put the cursor on a -[Notation] line." };
+  if (head[1] && !/^(notation|notes)$/i.test(head[1])) return { error: `Copy rhythm works on a -[Notation] line, not -[${head[1]}].` };
   const segments = [head[2], ...lines.slice(1).map(l => l.trim())];
   const joined = segments.join(" ");
   if (/\|:|:\||\|\|/.test(joined)) return { error: "Copy rhythm doesn't handle repeat signs yet; copy it from a line without them." };
@@ -3152,9 +3214,29 @@ function wrapNotationLines(lines, barsPerLine) {
 // ---- Section templates for the editor's "Insert section" button ----
 const SECTION_TEMPLATES = {
   chords: { label: "Chord section", text: "Verse:\nC | F | G | C" },
-  notation: { label: "Notation block", text: "Melody:\n-[Chords] C | F | G | C\n-[Notes] C4 E4 G4 C5 | A4 C5 F5 A4 | G4 B4 D5 G4 | E4 G4 C5 E4" },
+  notation: { label: "Notation block", text: "Melody:\n-[Chords] C | F | G | C\n-[Notation] C4 E4 G4 C5 | A4 C5 F5 A4 | G4 B4 D5 G4 | E4 G4 C5 E4" },
   lyrics: { label: "Chords with lyrics", text: "Chorus:\nC | F | G | C\n> | la | la | la | la" },
 };
+
+// ---- The editor's "Add..." dialog (ADR 0024 amendment): what can go in a song, in plain words ----
+// kind "header": the header block; "section": a whole named section, placed after the section the
+// cursor is in; "line": one "-[Tag]" line, placed in the cursor's section (below the notation
+// block the cursor is in, else after the section's last line). `example` is what gets inserted;
+// a test checks every one parses, so the wording here cannot drift from the grammar.
+const ADD_ENTRIES = [
+  { id: "header", kind: "header", label: "Header block", what: "The lines at the top of the file: title, artist, key, beats per bar, tempo. Only the ones that are missing are added.", example: "Title:\nArtist:\nOriginal Key: C\nBeats: 4\nBPM: 100" },
+  { id: "chords", kind: "section", label: "Chord section", what: "A named section with a row of chords. Bars are split by |.", example: "Verse:\nC | F | G | C" },
+  { id: "lyrics", kind: "section", label: "Chords with lyrics", what: "A chord row with a > line under it: one lyric per bar, or per beat slot.", example: "Chorus:\nC | F | G | C\n> | la | la | la | la" },
+  { id: "notation", kind: "section", label: "Notation block", what: "Written music: a -[Chords] line for the harmony and a -[Notation] line for the melody, bar by bar.", example: "Melody:\n-[Chords] C | F | G | C\n-[Notation] C4 E4 G4 C5 | A4 C5 F5 A4 | G4 B4 D5 G4 | E4 G4 C5 E4" },
+  { id: "notationLine", kind: "line", label: "-[Notation] line", what: "Melody notes with octave numbers (C4 is middle C). R is a rest, [C4,E4] a chord, :8 an eighth note.", example: "-[Notation] C4 D4 E4 F4 | G4 F4 E4 D4" },
+  { id: "chordsLine", kind: "line", label: "-[Chords] line", what: "The chords under a notation block, written like a chart.", example: "-[Chords] C | F | G | C" },
+  { id: "rhythm", kind: "line", label: "-[Rhythm] line", what: "Pins note positions (@bar-beat.sixteenth) for the pitch-only lines below it, so one rhythm can be reused.", example: "-[Rhythm] @1.1 @2.1 @3.1 @4.1 | @1.1 @2.1 @3.1 @4.1" },
+  { id: "perc", kind: "line", label: "-[Perc] line", what: "Percussion hits with no pitch: beat or beat.sixteenth, bars split by |. Keep it in a block of its own, apart from -[Notation] and -[Chords].", example: "-[Perc] 1.1 2.3 4 | 2 3" },
+  { id: "key", kind: "line", label: "-[Key] line", what: "A key signature for this section: a key, or a tonic and a scale.", example: "-[Key] C" },
+  { id: "time", kind: "line", label: "-[Time] line", what: "This section's meter, like 3/4 or 7/8.", example: "-[Time] 4/4" },
+  { id: "bpm", kind: "line", label: "-[BPM] line", what: "This section's own tempo.", example: "-[BPM] 100" },
+  { id: "tag", kind: "line", label: "-[Tag] line", what: "Show this section only in Rehearsal or only in Live view.", example: "-[Tag] rehearsal" },
+];
 
 // ---- Section transforms: transpose, change octave, clean (ADR 0024 buttons) ----
 // The section containing line `lineIdx`: from its "Name:" heading to the line
@@ -3263,7 +3345,7 @@ function transformSection(text, lineIdx, kind, amount, preferSharp) {
     if (t === "" || t.startsWith(">")) { state = null; mode = null; continue; }
     const head = /^(-\s*(?:\[([A-Za-z]+)\])?\s*)(.*)$/.exec(raw);
     if (head) {
-      const tag = (head[2] || "notes").toLowerCase();
+      const tag = (head[2] || "notes").toLowerCase().replace("notation", "notes");
       state = { len: null, octave: null, bracket: null, outOctave: null, outBracket: null };
       mode = tag === "notes" ? "notes" : tag === "rhythm" ? "rhythm" : tag === "chords" ? "chords" : tag === "key" ? "key" : null;
       if (mode === "key") {

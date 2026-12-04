@@ -114,12 +114,12 @@ test("parseKeySignature: a tonic needing a double accidental gets no signature a
   assert.equal(sigText(r), "");
   assert.match(r.warning, /double accidental/);
   assert.ok(!parseKeySignature("C dorian").warning);
-  const song = parseSongText("Title: T\nBeats: 4\n\nBlk:\n-[Key] G# major\n-[Notes] G#4@1\n");
+  const song = parseSongText("Title: T\nBeats: 4\n\nBlk:\n-[Key] G# major\n-[Notation] G#4@1\n");
   assert.match(song.warnings.join("\n"), /G# major.*double accidental/);
 });
 
 test("-[Key] takes a tonic and scale name", () => {
-  const song = parseSongText("Title: T\nBeats: 4\n\nBlk:\n-[Key] E byzantine\n-[Notes] E4@1 G#4@2\n");
+  const song = parseSongText("Title: T\nBeats: 4\n\nBlk:\n-[Key] E byzantine\n-[Notation] E4@1 G#4@2\n");
   assert.deepEqual(plain(song.warnings), []);
   const ks = song.notationBlocks[0].keySignature;
   assert.deepEqual(plain(ks), { accidentals: { G: 1, D: 1 }, tonic: "E", scale: "byzantine" });
@@ -197,7 +197,7 @@ test("a rhythm-only line + a pitch-only line zip together into one voice", () =>
   // Same shape real content uses (Cuban Son pairs its notation blocks
   // with a "Chords:" section) — a notation block alone would parse fine
   // too (see "notation-only songs parse without a chord section" below).
-  const song = parseSongText(`Title: T\nArtist: A\nBeats: 4\n\nMontuno:\n-[Rhythm] (@1.1 @2.1) | (@3 @4)\n-[Notes] [C4,E4] [D4,F4] G4 A4\n\nChords:\nC | G`);
+  const song = parseSongText(`Title: T\nArtist: A\nBeats: 4\n\nMontuno:\n-[Rhythm] (@1.1 @2.1) | (@3 @4)\n-[Notation] [C4,E4] [D4,F4] G4 A4\n\nChords:\nC | G`);
   assert.ok(!song.error, song.error);
   const voice = song.notationBlocks[0].voices[0];
   const sounding = voice.filter(e => e.pitches);
@@ -206,9 +206,9 @@ test("a rhythm-only line + a pitch-only line zip together into one voice", () =>
 });
 
 test("rhythm/pitch line pairing errors on a slot-count mismatch, either direction", () => {
-  const tooFewPitches = parseSongText(`Title: T\nArtist: A\nBeats: 4\n\nM:\n-[Rhythm] @1 @2 @3\n-[Notes] C4 D4\n\nChords:\nC`);
+  const tooFewPitches = parseSongText(`Title: T\nArtist: A\nBeats: 4\n\nM:\n-[Rhythm] @1 @2 @3\n-[Notation] C4 D4\n\nChords:\nC`);
   assert.ok(tooFewPitches.error);
-  const tooManyPitches = parseSongText(`Title: T\nArtist: A\nBeats: 4\n\nM:\n-[Rhythm] @1 @2\n-[Notes] C4 D4 E4\n\nChords:\nC`);
+  const tooManyPitches = parseSongText(`Title: T\nArtist: A\nBeats: 4\n\nM:\n-[Rhythm] @1 @2\n-[Notation] C4 D4 E4\n\nChords:\nC`);
   assert.ok(tooManyPitches.error);
 });
 
@@ -255,7 +255,7 @@ test("songs-data.txt (real saved content, incl. Cuban Son's rhythm/pitch-split m
 });
 
 test("notation-only songs parse without a chord section (no chart, just melody)", () => {
-  const song = parseSongText(`Title: T\nArtist: A\nBeats: 4\n\nMelody:\n-[Notes] [C4,E4] [D4,F4] G4 A4`);
+  const song = parseSongText(`Title: T\nArtist: A\nBeats: 4\n\nMelody:\n-[Notation] [C4,E4] [D4,F4] G4 A4`);
   assert.ok(!song.error, song.error);
   assert.equal(song.sections.length, 0);
   assert.equal(song.notationBlocks.length, 1);
@@ -366,7 +366,7 @@ test("sectionAbbreviationWarnings: explicit (VI)/(VII) markers, as in an existin
 
 // Transposing a song also transposes its notation blocks (issue #8).
 const { transposeSong } = loadLyre();
-const notationSong = () => parseSongText(`Title: T\nBeats: 4\n\nVerse:\nCmaj7 | Dm7\n\nMontuno:\n-[Key] C\n-[Notes] [Cmaj7]@1 E4@2 r@3 C4@4\n`);
+const notationSong = () => parseSongText(`Title: T\nBeats: 4\n\nVerse:\nCmaj7 | Dm7\n\nMontuno:\n-[Key] C\n-[Notation] [Cmaj7]@1 E4@2 r@3 C4@4\n`);
 const notePitches = block => block.voices[0].filter(e => e.pitches).map(e => { const p = e.pitches[0]; return `${p.letter}${p.acc === 1 ? "#" : p.acc === -1 ? "b" : ""}${p.octave}`; });
 
 test("transposeSong shifts notation-block pitches, chord labels and key signature", () => {
@@ -490,34 +490,34 @@ test("a bad chord name under [Chords] is an error", () => {
 });
 
 test("[Rhythm] is shared by every pitch line below it", () => {
-  const song = blockOf("-[Rhythm] (@1 @2 @3) | (@1 @3)\n-[Notes] C4 E4 G4 C5 E4\n-[Notes] E4 G4 B4 E5 G4");
+  const song = blockOf("-[Rhythm] (@1 @2 @3) | (@1 @3)\n-[Notation] C4 E4 G4 C5 E4\n-[Notation] E4 G4 B4 E5 G4");
   const [v1, v2] = song.notationBlocks[0].voices;
   assert.deepEqual(plain(v1.filter(e => e.pitches).map(e => e.pos)), [0, 4, 8, 16, 24]);
   assert.deepEqual(plain(v2.filter(e => e.pitches).map(e => e.pos)), [0, 4, 8, 16, 24]);
 });
 
 test("[Rhythm] pin/pitch count mismatch is reported", () => {
-  assert.match(blockOf("-[Rhythm] @1 @2\n-[Notes] C4 D4 E4").error, /rhythm line/i);
+  assert.match(blockOf("-[Rhythm] @1 @2\n-[Notation] C4 D4 E4").error, /rhythm line/i);
 });
 
 test("a [Rhythm] line with pitches in it is rejected", () => {
-  assert.ok(blockOf("-[Rhythm] C4@1\n-[Notes] C4 D4").error);
+  assert.ok(blockOf("-[Rhythm] C4@1\n-[Notation] C4 D4").error);
 });
 
 test("a [Rhythm] bar line glued to a pin names the token and the fix", () => {
-  const e = blockOf("-[Rhythm] | @1 @2 @2.2 @3 @4| |\n-[Notes] C4 D4 E4 F4 G4").error;
+  const e = blockOf("-[Rhythm] | @1 @2 @2.2 @3 @4| |\n-[Notation] C4 D4 E4 F4 G4").error;
   assert.match(e, /"@4\|" has a bar line stuck to it: write "@4 \|"/);
-  assert.match(blockOf("-[Rhythm] |@1 @2\n-[Notes] C4 D4").error, /"\|@1" has a bar line stuck to it: write "\| @1"/);
+  assert.match(blockOf("-[Rhythm] |@1 @2\n-[Notation] C4 D4").error, /"\|@1" has a bar line stuck to it: write "\| @1"/);
 });
 
 test("other bad [Rhythm] tokens keep the generic message but are named", () => {
-  const e = blockOf("-[Rhythm] @1 C4@2\n-[Notes] C4 D4").error;
+  const e = blockOf("-[Rhythm] @1 C4@2\n-[Notation] C4 D4").error;
   assert.match(e, /only position pins/);
   assert.match(e, /"C4@2"/);
 });
 
 test("[Chords] auto names chords from the stacked notes, on change only", () => {
-  const song = blockOf("-[Notes] [C4,E4,G4]@1 [C4,E4,G4]@3 | [D4,F4,A4]@1\n-[Chords] auto");
+  const song = blockOf("-[Notation] [C4,E4,G4]@1 [C4,E4,G4]@3 | [D4,F4,A4]@1\n-[Chords] auto");
   const auto = song.notationBlocks[0].voices[1];
   assert.deepEqual(labels(auto), ["0:C", "16:D"]);
   assert.equal(auto[0].chordSymbol.chord.quality, "major");
@@ -525,25 +525,25 @@ test("[Chords] auto names chords from the stacked notes, on change only", () => 
 });
 
 test("[Chords] auto combines the notes of several voices", () => {
-  const song = blockOf("-[Notes] C4@1 D4@3\n-[Notes] E4@1 F4@3\n-[Notes] G3@1 A3@3\n-[Chords] auto");
+  const song = blockOf("-[Notation] C4@1 D4@3\n-[Notation] E4@1 F4@3\n-[Notation] G3@1 A3@3\n-[Chords] auto");
   const auto = song.notationBlocks[0].voices[3];
   assert.deepEqual(labels(auto), ["0:C", "8:D"]);
   assert.equal(auto[1].chordSymbol.chord.quality, "minor");
 });
 
 test("[Chords] auto with a 7th chord and an inversion", () => {
-  const song = blockOf("-[Notes] [E3,G3,C4]@1 [B3,D4,F4,G4]@3\n-[Chords] auto");
+  const song = blockOf("-[Notation] [E3,G3,C4]@1 [B3,D4,F4,G4]@3\n-[Chords] auto");
   const auto = song.notationBlocks[0].voices[1];
   assert.deepEqual(labels(auto), ["0:C", "8:G"]); // C/E -> C; G7/B -> G7
   assert.equal(auto[1].chordSymbol.chord.size, "7th");
 });
 
 test("[Chords] auto with nothing recognisable is a clear error", () => {
-  assert.match(blockOf("-[Notes] C4@1 D4@2\n-[Chords] auto").error, /auto/);
+  assert.match(blockOf("-[Notation] C4@1 D4@2\n-[Chords] auto").error, /auto/);
 });
 
 test("auto chords follow transposition", () => {
-  const song = blockOf("-[Notes] [C4,E4,G4]@1\n-[Chords] auto");
+  const song = blockOf("-[Notation] [C4,E4,G4]@1\n-[Chords] auto");
   const up = transposeSong(song, 2, true).notationBlocks[0].voices[1];
   assert.equal(up[0].chordSymbol.root, "D");
 });
@@ -552,7 +552,7 @@ test("auto chords follow transposition", () => {
 const warningsOf = text => parseSongText(`Title: T\nBeats: 4\n\nBlk:\n${text}\n`).warnings;
 
 test("fully tagged blocks produce no warnings", () => {
-  assert.deepEqual(plain(warningsOf("-[Key] C\n-[Rhythm] (@1 @3)\n-[Notes] C4 E4\n-[Chords] C")), []);
+  assert.deepEqual(plain(warningsOf("-[Key] C\n-[Rhythm] (@1 @3)\n-[Notation] C4 E4\n-[Chords] C")), []);
   assert.deepEqual(plain(warningsOf("-[Perc] 1.1 2.3 4 | 2 3")), []);
 });
 
@@ -560,11 +560,11 @@ test("an untagged notes line still renders but warns to add [Notes]", () => {
   const song = parseSongText("Title: T\nBeats: 4\n\nBlk:\n- C4@1 D4@2\n");
   assert.equal(song.notationBlocks[0].voices.length, 1);
   assert.equal(song.warnings.length, 1);
-  assert.match(song.warnings[0], /"-\[Notes\] C4@1 D4@2"/);
+  assert.match(song.warnings[0], /"-\[Notation\] C4@1 D4@2"/);
 });
 
 test("an untagged bracketed chord line warns to use [Chords] without brackets", () => {
-  const w = warningsOf("-[Notes] C4@1\n- [C] | [G]");
+  const w = warningsOf("-[Notation] C4@1\n- [C] | [G]");
   assert.equal(w.length, 1);
   assert.match(w[0], /-\[Chords\] C \| G/);
 });
@@ -575,21 +575,21 @@ test("untagged rhythm pair and percussion line each warn with the right tag", ()
 });
 
 test("a standalone Key: line still works but warns to use -[Key]", () => {
-  const song = parseSongText("Title: T\nBeats: 4\n\nBlk:\nKey: Ab\n-[Notes] Ab4@1\n");
+  const song = parseSongText("Title: T\nBeats: 4\n\nBlk:\nKey: Ab\n-[Notation] Ab4@1\n");
   assert.equal(sigText(song.notationBlocks[0].keySignature), "Bb Eb Ab Db");
   assert.match(song.warnings[0], /-\[Key\] Ab/);
 });
 
 test("-[Key] sets the block key signature", () => {
-  const b = blockOf("-[Key] Ab\n-[Notes] Ab4@1 C5@2").notationBlocks[0];
+  const b = blockOf("-[Key] Ab\n-[Notation] Ab4@1 C5@2").notationBlocks[0];
   assert.equal(sigText(b.keySignature), "Bb Eb Ab Db");
   assert.equal(b.voices.length, 1); // the key line is not a voice
 });
 
 test("-[Key] errors: unknown key, missing name, or set twice", () => {
-  assert.ok(blockOf("-[Key] H\n-[Notes] C4@1").error);
-  assert.ok(blockOf("-[Key]\n-[Notes] C4@1").error);
-  assert.ok(parseSongText("Title: T\nBeats: 4\n\nBlk:\nKey: C\n-[Key] G\n-[Notes] C4@1\n").error);
+  assert.ok(blockOf("-[Key] H\n-[Notation] C4@1").error);
+  assert.ok(blockOf("-[Key]\n-[Notation] C4@1").error);
+  assert.ok(parseSongText("Title: T\nBeats: 4\n\nBlk:\nKey: C\n-[Key] G\n-[Notation] C4@1\n").error);
 });
 
 // ---- Repeat signs in notation blocks (ADR 0009) ----
@@ -604,25 +604,25 @@ const playedPositions = (body, voice = 0) => {
 };
 
 test("|: and :|x3 record one repeat span; voices stay as written", () => {
-  const block = blockOf("-[Notes] |: C4@1 | E4@1 :|x3 | G4@1").notationBlocks[0];
+  const block = blockOf("-[Notation] |: C4@1 | E4@1 :|x3 | G4@1").notationBlocks[0];
   assert.deepEqual(plain(block.repeats), [{ from: 0, to: 2, times: 3 }]);
   assert.equal(block.voices[0].filter(e => e.pitches).length, 3, "3 written notes, not 7");
 });
 
 test("a block without signs has repeats: []", () => {
-  assert.deepEqual(repeatsOf("-[Notes] C4@1 | E4@1"), []);
+  assert.deepEqual(repeatsOf("-[Notation] C4@1 | E4@1"), []);
 });
 
 test("the default count is 2 plays, and :|: closes one repeat and opens the next", () => {
-  assert.deepEqual(repeatsOf("-[Notes] |: C4@1 :|: E4@1 :|x4"), [{ from: 0, to: 1, times: 2 }, { from: 1, to: 2, times: 4 }]);
+  assert.deepEqual(repeatsOf("-[Notation] |: C4@1 :|: E4@1 :|x4"), [{ from: 0, to: 1, times: 2 }, { from: 1, to: 2, times: 4 }]);
 });
 
 test("a :| with no |: repeats from the first bar", () => {
-  assert.deepEqual(repeatsOf("-[Notes] C4@1 | E4@1 :|"), [{ from: 0, to: 2, times: 2 }]);
+  assert.deepEqual(repeatsOf("-[Notation] C4@1 | E4@1 :|"), [{ from: 0, to: 2, times: 2 }]);
 });
 
 test("the signs sit on the [Rhythm] line and the pitch line lists notes once per written bar", () => {
-  const body = "-[Rhythm] |: @1 @3 | @1 :|x2 | @1\n-[Notes] C4 D4 E4 G4";
+  const body = "-[Rhythm] |: @1 @3 | @1 :|x2 | @1\n-[Notation] C4 D4 E4 G4";
   assert.deepEqual(repeatsOf(body), [{ from: 0, to: 2, times: 2 }]);
   assert.deepEqual(playedPositions(body), { pos: [0, 8, 16, 32, 40, 48, 64], endPos: 80 });
 });
@@ -632,7 +632,7 @@ test("signs on the untagged rhythm line of a rhythm/pitch pair work too", () => 
 });
 
 test("a pitch-only line can't carry signs", () => {
-  assert.match(repeatsOf("-[Rhythm] @1 @2\n-[Notes] |: C4 D4 :|").error, /pitch line has no bars/);
+  assert.match(repeatsOf("-[Rhythm] @1 @2\n-[Notation] |: C4 D4 :|").error, /pitch line has no bars/);
 });
 
 test("chord and percussion lines take signs too", () => {
@@ -641,43 +641,43 @@ test("chord and percussion lines take signs too", () => {
 });
 
 test("other voices follow the signs; an unmarked line is repeated with the rest", () => {
-  const body = "-[Notes] |: C4@1 | E4@1 :|\n-[Notes] G4@1 | A4@1";
+  const body = "-[Notation] |: C4@1 | E4@1 :|\n-[Notation] G4@1 | A4@1";
   assert.deepEqual(playedPositions(body, 1).pos, [0, 16, 32, 48]);
 });
 
 test("two lines whose signs differ are an error", () => {
-  assert.match(repeatsOf("-[Notes] |: C4@1 | E4@1 :|\n-[Notes] |: C4@1 :| E4@1").error, /disagree/);
+  assert.match(repeatsOf("-[Notation] |: C4@1 | E4@1 :|\n-[Notation] |: C4@1 :| E4@1").error, /disagree/);
 });
 
 test("unclosed, nested, empty, and bad-count repeats are errors", () => {
-  assert.match(repeatsOf("-[Notes] |: C4@1 | E4@1").error, /never closed/);
-  assert.match(repeatsOf("-[Notes] |: C4@1 |: E4@1 :| :|").error, /nested/);
-  assert.match(repeatsOf("-[Notes] C4@1 |: :|").error, /no bars/);
-  assert.match(repeatsOf("-[Notes] |: C4@1 :|x1").error, /2 to 32/);
-  assert.match(repeatsOf("-[Notes] |: C4@1 :|x99").error, /2 to 32/);
+  assert.match(repeatsOf("-[Notation] |: C4@1 | E4@1").error, /never closed/);
+  assert.match(repeatsOf("-[Notation] |: C4@1 |: E4@1 :| :|").error, /nested/);
+  assert.match(repeatsOf("-[Notation] C4@1 |: :|").error, /no bars/);
+  assert.match(repeatsOf("-[Notation] |: C4@1 :|x1").error, /2 to 32/);
+  assert.match(repeatsOf("-[Notation] |: C4@1 :|x99").error, /2 to 32/);
 });
 
 test("a repeat in the middle shifts what follows it; notes before it are untouched", () => {
-  const body = "-[Notes] C4@1 | |: E4@1 | G4@1 :|x3 | A4@1";
+  const body = "-[Notation] C4@1 | |: E4@1 | G4@1 :|x3 | A4@1";
   assert.deepEqual(playedPositions(body), { pos: [0, 16, 32, 48, 64, 80, 96, 112], endPos: 128 });
 });
 
 test("expandNotationRepeats leaves a block with no repeats alone", () => {
-  const block = blockOf("-[Notes] C4@1 | E4@1").notationBlocks[0];
+  const block = blockOf("-[Notation] C4@1 | E4@1").notationBlocks[0];
   const { voices, endPos } = expandNotationRepeats(block, 4);
   assert.equal(voices, block.voices);
   assert.equal(endPos, 32);
 });
 
 test("transposeSong keeps the repeats", () => {
-  const song = blockOf("-[Notes] |: C4@1 | E4@1 :|x2");
+  const song = blockOf("-[Notation] |: C4@1 | E4@1 :|x2");
   assert.deepEqual(plain(transposeSong(song, 2, true).notationBlocks[0].repeats), [{ from: 0, to: 2, times: 2 }]);
 });
 
 // ---- Continuation lines: an indented line continues the "-" line above ----
 test("an indented line continues the line above, even mid-bar", () => {
-  const whole = blockOf("-[Notes] (C4 D4) | (E4 F4) | G4@1");
-  const split = blockOf("-[Notes] (C4 D4) | (E4\n    F4) | G4@1");
+  const whole = blockOf("-[Notation] (C4 D4) | (E4 F4) | G4@1");
+  const split = blockOf("-[Notation] (C4 D4) | (E4\n    F4) | G4@1");
   assert.deepEqual(plain(split.warnings), []);
   assert.deepEqual(plain(split.notationBlocks[0].voices), plain(whole.notationBlocks[0].voices));
 });
@@ -688,21 +688,21 @@ test("a tag on the first line applies to every continuation line", () => {
 });
 
 test("continuations work with a [Rhythm] line and its pitch line", () => {
-  const whole = blockOf("-[Rhythm] @1 @2 | @1 @3\n-[Notes] C4 D4 | E4 F4").notationBlocks[0].voices[0];
-  const split = blockOf("-[Rhythm] @1 @2\n   | @1 @3\n-[Notes] C4 D4\n   | E4 F4");
+  const whole = blockOf("-[Rhythm] @1 @2 | @1 @3\n-[Notation] C4 D4 | E4 F4").notationBlocks[0].voices[0];
+  const split = blockOf("-[Rhythm] @1 @2\n   | @1 @3\n-[Notation] C4 D4\n   | E4 F4");
   assert.deepEqual(plain(split.warnings), []);
   assert.deepEqual(plain(split.notationBlocks[0].voices[0]), plain(whole));
 });
 
 test("a blank line or a new '-' line ends a continuation", () => {
-  const two = blockOf("-[Notes] C4 | D4\n-[Notes] E4 | F4\n  | G4").notationBlocks[0].voices;
-  const ref = blockOf("-[Notes] C4 | D4\n-[Notes] E4 | F4 | G4").notationBlocks[0].voices;
+  const two = blockOf("-[Notation] C4 | D4\n-[Notation] E4 | F4\n  | G4").notationBlocks[0].voices;
+  const ref = blockOf("-[Notation] C4 | D4\n-[Notation] E4 | F4 | G4").notationBlocks[0].voices;
   assert.equal(two.length, 2);
   assert.deepEqual(plain(two), plain(ref), "continuation went to the second line only");
 });
 
 test("an indented line with nothing to continue warns", () => {
-  const song = blockOf("-[Notes] C4 | D4\n\n  | E4");
+  const song = blockOf("-[Notation] C4 | D4\n\n  | E4");
   assert.equal(song.warnings.length, 1);
   assert.match(song.warnings[0], /continues nothing/);
 });
@@ -713,11 +713,11 @@ test("indented chart lines outside notation blocks don't warn", () => {
 });
 
 test("a repeat can span indented continuation lines", () => {
-  const wrapped = repeatsOf("-[Notes] |: C4@1 | E4@1\n  | G4@1 :|x3 | A4@1");
-  const oneLine = repeatsOf("-[Notes] |: C4@1 | E4@1 | G4@1 :|x3 | A4@1");
+  const wrapped = repeatsOf("-[Notation] |: C4@1 | E4@1\n  | G4@1 :|x3 | A4@1");
+  const oneLine = repeatsOf("-[Notation] |: C4@1 | E4@1 | G4@1 :|x3 | A4@1");
   assert.deepEqual(wrapped, [{ from: 0, to: 3, times: 3 }]);
   assert.deepEqual(wrapped, oneLine);
-  assert.deepEqual(playedPositions("-[Notes] |: C4@1 | E4@1\n  | G4@1 :|x3 | A4@1"), playedPositions("-[Notes] |: C4@1 | E4@1 | G4@1 :|x3 | A4@1"));
+  assert.deepEqual(playedPositions("-[Notation] |: C4@1 | E4@1\n  | G4@1 :|x3 | A4@1"), playedPositions("-[Notation] |: C4@1 | E4@1 | G4@1 :|x3 | A4@1"));
 });
 
 // ---- ADR 0012: a -[Chords] line in a notation block also fills the chart ----
@@ -725,7 +725,7 @@ const chartOf = body => parseSongText("Title: T\nArtist: A\nBeats: 4\n\n" + body
 const beatsOf = row => row.measures.map(m => m.map(e => `${e.root}${e.beat}.${e.sixteenth}`));
 
 test("chords feed the chart: same rows as the same text in a chart section", () => {
-  const both = chartOf("Intro:\n-[Chords] | Dm F@1.4 | F G@2 Dm7@3 |\n-[Notes] C4@1");
+  const both = chartOf("Intro:\n-[Chords] | Dm F@1.4 | F G@2 Dm7@3 |\n-[Notation] C4@1");
   const plainChart = chartOf("Intro:\n| Dm F@1.4 | F G@2 Dm7@3 |");
   assert.equal(both.sections.length, 1);
   assert.equal(both.sections[0].name, "Intro");
@@ -735,39 +735,39 @@ test("chords feed the chart: same rows as the same text in a chart section", () 
 });
 
 test("unpinned chords spread evenly in the chart row", () => {
-  const s = chartOf("Intro:\n-[Chords] | Dm F | G7 |\n-[Notes] C4@1");
+  const s = chartOf("Intro:\n-[Chords] | Dm F | G7 |\n-[Notation] C4@1");
   assert.deepEqual(plain(beatsOf(s.sections[0].rows[0])), [["D1.1", "F3.1"], ["G1.1"]]);
 });
 
 test("a bracketed chord line feeds the chart too", () => {
-  const s = chartOf("Intro:\n-[Chords] [C] | [G]@3\n-[Notes] C4@1");
+  const s = chartOf("Intro:\n-[Chords] [C] | [G]@3\n-[Notation] C4@1");
   assert.deepEqual(plain(beatsOf(s.sections[0].rows[0])), [["C1.1"], ["G3.1"]]);
 });
 
 test("a |: :|xN repeat becomes a row repeated N times", () => {
-  const s = chartOf("Intro:\n-[Chords] A | |: B | C :|x3 | D\n-[Notes] C4@1 | D4 | E4 | F4");
+  const s = chartOf("Intro:\n-[Chords] A | |: B | C :|x3 | D\n-[Notation] C4@1 | D4 | E4 | F4");
   assert.deepEqual(plain(s.sections[0].rows.map(r => [r.repeatCount, r.measures.length])), [[1, 1], [3, 2], [1, 1]]);
 });
 
 test("transposing moves the chart row too", () => {
-  const s = transposeSong(chartOf("Intro:\n-[Chords] C | G\n-[Notes] C4@1"), 2);
+  const s = transposeSong(chartOf("Intro:\n-[Chords] C | G\n-[Notation] C4@1"), 2);
   assert.deepEqual(plain(s.sections[0].rows[0].measures.map(m => m[0].root)), ["D", "A"]);
 });
 
 test("-[Chords] auto feeds the chart when there is no hand-written line", () => {
-  const s = chartOf("Auto:\n-[Rhythm] (@1 @3) | (@1 @3)\n-[Notes] [E4,G4] [F4,A4] [E4,G4] [D4,F4,B4]\n-[Notes] C4 D4 C3 G3\n-[Chords] auto");
+  const s = chartOf("Auto:\n-[Rhythm] (@1 @3) | (@1 @3)\n-[Notation] [E4,G4] [F4,A4] [E4,G4] [D4,F4,B4]\n-[Notation] C4 D4 C3 G3\n-[Chords] auto");
   assert.equal(s.sections.length, 1);
   assert.equal(s.sections[0].rows[0].measures.length, 2);
 });
 
 test("a same-name chart section warns, and both are kept", () => {
-  const s = chartOf("Intro:\n-[Chords] C | G\n-[Notes] C4\n\nIntro:\nC | G");
+  const s = chartOf("Intro:\n-[Chords] C | G\n-[Notation] C4\n\nIntro:\nC | G");
   assert.equal(s.sections.length, 2);
   assert.equal(s.warnings.filter(w => /written twice/.test(w)).length, 1);
 });
 
 test("a notation block with no chords adds no chart section", () => {
-  assert.equal(chartOf("Intro:\n-[Notes] C4@1\n\nVerse:\nC | G").sections.length, 1);
+  assert.equal(chartOf("Intro:\n-[Notation] C4@1\n\nVerse:\nC | G").sections.length, 1);
 });
 
 // ---- ADR 0014: a -[Chords] line has exactly the chart grammar ----
@@ -775,18 +775,18 @@ const chordVoice = song => song.notationBlocks[0].voices.find(v => v.every(e => 
 const labelText = e => e.chordSymbol.nc ? "N.C." : e.chordSymbol.root;
 
 test("staff and chart agree on unpinned multi-chord bars (beats 1 and 3)", () => {
-  const s = chartOf("Intro:\n-[Chords] Dm F | G7\n-[Notes] C4@1 | D4@1");
+  const s = chartOf("Intro:\n-[Chords] Dm F | G7\n-[Notation] C4@1 | D4@1");
   assert.deepEqual(plain(chordVoice(s).map(e => `${e.pos}:${labelText(e)}`)), ["0:D", "8:F", "16:G"]);
   assert.deepEqual(plain(beatsOf(s.sections[0].rows[0])), [["D1.1", "F3.1"], ["G1.1"]]);
 });
 
 test("-[Chords] positions use bar*16 + (beat-1)*4 + (sixteenth-1)", () => {
-  const s = chartOf("Intro:\n-[Chords] Dm@2.3 | F@4.2\n-[Notes] C4@1 | D4@1");
+  const s = chartOf("Intro:\n-[Chords] Dm@2.3 | F@4.2\n-[Notation] C4@1 | D4@1");
   assert.deepEqual(plain(chordVoice(s).map(e => e.pos)), [6, 16 + 13]);
 });
 
 test("%, %N and - work in a -[Chords] line, staff and chart", () => {
-  const s = chartOf("Intro:\n-[Chords] Dm F | % | G | - | Am Bm | %1\n-[Notes] C4@1");
+  const s = chartOf("Intro:\n-[Chords] Dm F | % | G | - | Am Bm | %1\n-[Notation] C4@1");
   const rows = s.sections[0].rows[0].measures;
   assert.equal(rows.length, 6);
   assert.deepEqual(plain(chordVoice(s).map(e => `${e.pos}:${labelText(e)}`)), ["0:D", "8:F", "16:D", "24:F", "32:G", "64:A", "72:B", "80:B"]);
@@ -794,47 +794,47 @@ test("%, %N and - work in a -[Chords] line, staff and chart", () => {
 });
 
 test("N.C. in a -[Chords] line is a rest in the chart and an N.C. label on the staff", () => {
-  const s = chartOf("Intro:\n-[Chords] Dm | N.C. | G\n-[Notes] C4@1");
+  const s = chartOf("Intro:\n-[Chords] Dm | N.C. | G\n-[Notation] C4@1");
   assert.equal(s.error, undefined);
   assert.equal(s.sections[0].rows[0].measures[1][0].rest, true);
   assert.deepEqual(plain(chordVoice(s).map(e => `${e.pos}:${labelText(e)}`)), ["0:D", "16:N.C.", "32:G"]);
 });
 
 test("a chart with a hold bar draws no new label for it", () => {
-  const s = chartOf("Intro:\n-[Chords] Dm | - | G\n-[Notes] C4@1");
+  const s = chartOf("Intro:\n-[Chords] Dm | - | G\n-[Notation] C4@1");
   assert.deepEqual(plain(chordVoice(s).map(e => e.pos)), [0, 32]);
 });
 
 test("|| starts a new chart row in a -[Chords] line, and bars keep counting", () => {
-  const s = chartOf("Intro:\n-[Chords] Dm | G || C | F\n-[Notes] C4@1");
+  const s = chartOf("Intro:\n-[Chords] Dm | G || C | F\n-[Notation] C4@1");
   assert.deepEqual(plain(s.sections[0].rows.map(r => r.measures.length)), [2, 2]);
   assert.deepEqual(plain(chordVoice(s).map(e => e.pos)), [0, 16, 32, 48]);
 });
 
 test("|: :|xN on a -[Chords] row: chart and playback agree", () => {
-  const signs = chartOf("Intro:\n-[Chords] |: Dm | G :|x3\n-[Notes] C4@1 | D4@1");
+  const signs = chartOf("Intro:\n-[Chords] |: Dm | G :|x3\n-[Notation] C4@1 | D4@1");
   assert.equal(signs.sections[0].rows[0].repeatCount, 3);
   assert.deepEqual(plain(signs.notationBlocks[0].repeats), [{ from: 0, to: 2, times: 3 }]);
   assert.equal(expandNotationRepeats(signs.notationBlocks[0], 4).endPos, 6 * 16);
 });
 
 test("ADR 0017: [Nx] on a -[Chords] line is an error that gives the replacement", () => {
-  const e = chartOf("Intro:\n-[Chords] Dm | G [3x]\n-[Notes] C4@1 | D4@1").error;
+  const e = chartOf("Intro:\n-[Chords] Dm | G [3x]\n-[Notation] C4@1 | D4@1").error;
   assert.match(e, /^Notation block "Intro": "\[3x\]" is no longer a repeat: write "\|: \.\.\. :\|x3" around the bars to repeat \("-\[Chords\] Dm \| G \[3x\]" becomes "-\[Chords\] \|: Dm \| G :\|x3"\)\.$/);
 });
 
 test("ADR 0017: a || line takes a repeat per row, and a repeat can't cross ||", () => {
-  const s = chartOf("Intro:\n-[Chords] |: Dm | G :|x2 || |: C :|x2\n-[Notes] C4@1 | D4@1 | E4@1");
+  const s = chartOf("Intro:\n-[Chords] |: Dm | G :|x2 || |: C :|x2\n-[Notation] C4@1 | D4@1 | E4@1");
   assert.deepEqual(plain(s.notationBlocks[0].repeats), [{ from: 0, to: 2, times: 2 }, { from: 2, to: 3, times: 2 }]);
-  assert.match(chartOf("Intro:\n-[Chords] |: Dm | G || C :|x2\n-[Notes] C4@1 | D4@1 | E4@1").error, /cross a "\|\|" row break/);
+  assert.match(chartOf("Intro:\n-[Chords] |: Dm | G || C :|x2\n-[Notation] C4@1 | D4@1 | E4@1").error, /cross a "\|\|" row break/);
 });
 
 test("(3) per-bar beat counts are a clear error in a -[Chords] line", () => {
-  assert.match(chartOf("Intro:\n-[Chords] Dm | (3) G | C\n-[Notes] C4@1").error, /per-bar beat counts such as \(3\) aren't supported in a -\[Chords\] line yet/);
+  assert.match(chartOf("Intro:\n-[Chords] Dm | (3) G | C\n-[Notation] C4@1").error, /per-bar beat counts such as \(3\) aren't supported in a -\[Chords\] line yet/);
 });
 
 test("an empty bar warns in a -[Chords] line and in a plain chord section", () => {
-  const s = chartOf("Intro:\n-[Chords] Dm | | G\n-[Notes] C4@1");
+  const s = chartOf("Intro:\n-[Chords] Dm | | G\n-[Notation] C4@1");
   assert.equal(s.warnings.filter(w => /empty bar/.test(w)).length, 1);
   assert.equal(s.sections[0].rows[0].measures.length, 2);
   const c = chartOf("Verse:\nDm | | G");
@@ -842,11 +842,11 @@ test("an empty bar warns in a -[Chords] line and in a plain chord section", () =
   assert.equal(c.sections[0].rows[0].measures.length, 2);
   // leading/trailing bar lines, row breaks and repeat signs are not empty bars
   assert.deepEqual(plain(chartOf("Verse:\n| Dm | G |\n| C || F |").warnings), []);
-  assert.deepEqual(plain(chartOf("Intro:\n-[Chords] |: Dm | G :|x2 | C\n-[Notes] C4@1").warnings), []);
+  assert.deepEqual(plain(chartOf("Intro:\n-[Chords] |: Dm | G :|x2 | C\n-[Notation] C4@1").warnings), []);
 });
 
 test("-[Chords] auto still feeds staff and chart as before", () => {
-  const s = chartOf("Auto:\n-[Notes] [C4,E4,G4]@1 [C4,E4,G4]@3 | [D4,F4,A4]@1\n-[Chords] auto");
+  const s = chartOf("Auto:\n-[Notation] [C4,E4,G4]@1 [C4,E4,G4]@3 | [D4,F4,A4]@1\n-[Chords] auto");
   assert.deepEqual(plain(chordVoice(s).map(e => `${e.pos}:${labelText(e)}`)), ["0:C", "16:D"]);
   assert.equal(s.sections[0].rows[0].measures.length, 2);
 });
@@ -881,16 +881,16 @@ test("driveNameNotice: only for a non-canonical name", () => {
 
 // ---- Bar numbers and play-from-bar ----
 const barBlock = body => blockOf(body).notationBlocks[0];
-const REPEAT_BARS = "-[Notes] C4@1 | D4@1 | |: E4@1 | F4@1 :|x3 | G4@1";
+const REPEAT_BARS = "-[Notation] C4@1 | D4@1 | |: E4@1 | F4@1 :|x3 | G4@1";
 
 test("bars are counted as written; a repeated stretch counts once", () => {
   assert.equal(notationBarCount(barBlock(REPEAT_BARS), 4), 5);
-  assert.equal(notationBarCount(barBlock("-[Notes] C4@1 | D4@1"), 4), 2);
+  assert.equal(notationBarCount(barBlock("-[Notation] C4@1 | D4@1"), 4), 2);
 });
 
 test("played bars map back to the written bar number", () => {
   assert.deepEqual(plain(notationPlayedBars(barBlock(REPEAT_BARS), 4)), [1, 2, 3, 4, 3, 4, 3, 4, 5]);
-  assert.deepEqual(plain(notationPlayedBars(barBlock("-[Notes] C4@1 | D4@1"), 4)), [1, 2]);
+  assert.deepEqual(plain(notationPlayedBars(barBlock("-[Notation] C4@1 | D4@1"), 4)), [1, 2]);
 });
 
 test("played bar count matches the expanded endPos", () => {
@@ -921,7 +921,7 @@ test("events kept from the start bar are the expanded music cut at the offset", 
 });
 
 test("two voices share one bar count (numbers drawn once per block)", () => {
-  const block = barBlock("-[Notes] C4@1 | D4@1\n-[Notes] C3@1 | D3@1");
+  const block = barBlock("-[Notation] C4@1 | D4@1\n-[Notation] C3@1 | D3@1");
   assert.equal(notationBarCount(block, 4), 2);
 });
 
@@ -971,14 +971,14 @@ test(":N works on chords and chord symbols, and a pin moves position only", () =
 });
 
 test(":N is not confused with repeat signs", () => {
-  const song = parseSongText("Title: T\nBeats: 4\n\nA:\n-[Rhythm] |: (@1 @2 @3 @4) :|x2\n-[Notes] C4 D E F\n\nB:\n-[Notes] |: C4:8 D E F G A B C5 :|x2");
+  const song = parseSongText("Title: T\nBeats: 4\n\nA:\n-[Rhythm] |: (@1 @2 @3 @4) :|x2\n-[Notation] C4 D E F\n\nB:\n-[Notation] |: C4:8 D E F G A B C5 :|x2");
   assert.deepEqual(plain(song.warnings), []);
   assert.equal(song.notationBlocks[1].repeats.length, 1);
   assert.equal(song.notationBlocks[1].voices[0].length, 8);
 });
 
 test(":N continues across an indented continuation line and a ':' line isn't zipped onto a [Rhythm] line", () => {
-  const song = parseSongText("Title: T\nBeats: 4\n\nA:\n-[Notes] C4:8 D E F G A B C5\n       | D E F G A B C D\n\nB:\n-[Rhythm] (@1 @2)\n-[Notes] C4:4 D E F");
+  const song = parseSongText("Title: T\nBeats: 4\n\nA:\n-[Notation] C4:8 D E F G A B C5\n       | D E F G A B C D\n\nB:\n-[Rhythm] (@1 @2)\n-[Notation] C4:4 D E F");
   assert.equal(song.notationBlocks[0].voices[0].length, 16);
   assert.equal(song.notationBlocks[1].voices[0].length, 4);
 });
@@ -993,7 +993,7 @@ test(":N errors say what is wrong", () => {
 });
 
 test(":N notes work beside a -[Chords] line and count bars like any other voice", () => {
-  const song = parseSongText("Title: T\nBeats: 4\n\nA:\n-[Chords] C | G\n-[Notes] C4:8 D E F G A B C5 | D E F G A B C D");
+  const song = parseSongText("Title: T\nBeats: 4\n\nA:\n-[Chords] C | G\n-[Notation] C4:8 D E F G A B C5 | D E F G A B C D");
   assert.deepEqual(plain(song.warnings), []);
   const block = song.notationBlocks[0];
   assert.equal(block.voices[1].length, 16);
@@ -1006,7 +1006,7 @@ const lyr = row => plain(row.lyrics.map(l => `${l.variant || ""}:${l.text}`));
 const blockSong = body => parseSongText(`Title: T\nArtist: A\nBeats: 4\n\n${body}`);
 
 test("block lyrics: '||' splits a verse across chart rows, one segment per row", () => {
-  const s = blockSong("Intro:\n-[Chords] C | G || F | C\n-[Notes] C4@1\n> | one | two || three\n> four");
+  const s = blockSong("Intro:\n-[Chords] C | G || F | C\n-[Notation] C4@1\n> | one | two || three\n> four");
   assert.deepEqual(plain(s.warnings), []);
   assert.equal(s.notationBlocks.length, 1);
   assert.equal(s.lyricsBlocks.length, 0);
@@ -1016,33 +1016,33 @@ test("block lyrics: '||' splits a verse across chart rows, one segment per row",
 });
 
 test("block lyrics: (V1)/(V2) tags cover every segment of the line", () => {
-  const s = blockSong("Intro:\n-[Chords] C || G\n-[Notes] C4@1\n> (V1) a || b\n> (V2) c || d");
+  const s = blockSong("Intro:\n-[Chords] C || G\n-[Notation] C4@1\n> (V1) a || b\n> (V2) c || d");
   assert.deepEqual(lyr(s.sections[0].rows[0]), ["V1:a", "V2:c"]);
   assert.deepEqual(lyr(s.sections[0].rows[1]), ["V1:b", "V2:d"]);
 });
 
 test("block lyrics: a repeated row takes one segment; repeat signs cut rows", () => {
-  const a = blockSong("Intro:\n-[Chords] |: C | G :|x2\n-[Notes] C4@1\n> once");
+  const a = blockSong("Intro:\n-[Chords] |: C | G :|x2\n-[Notation] C4@1\n> once");
   assert.equal(a.sections[0].rows[0].repeatCount, 2);
   assert.deepEqual(lyr(a.sections[0].rows[0]), [":once"]);
-  const b = blockSong("Intro:\n-[Chords] |: C :|x2 | G\n-[Notes] C4@1\n> first || second");
+  const b = blockSong("Intro:\n-[Chords] |: C :|x2 | G\n-[Notation] C4@1\n> first || second");
   assert.deepEqual(plain(b.sections[0].rows.map(r => lyr(r))), [[":first"], [":second"]]);
 });
 
 test("block lyrics: pins stay in the text and -[Chords] auto rows take lyrics", () => {
-  const s = blockSong("Intro:\n-[Notes] [C4,E4,G4]@1 [D4,F4,A4]@1\n-[Chords] auto\n> | la@1 la@3");
+  const s = blockSong("Intro:\n-[Notation] [C4,E4,G4]@1 [D4,F4,A4]@1\n-[Chords] auto\n> | la@1 la@3");
   assert.deepEqual(plain(s.warnings), []);
   assert.deepEqual(lyr(s.sections[0].rows[0]), [":| la@1 la@3"]);
 });
 
 test("block lyrics: no -[Chords] line warns and drops the lyrics", () => {
-  const s = blockSong("Intro:\n-[Notes] C4@1 | D4@1\n> words");
+  const s = blockSong("Intro:\n-[Notation] C4@1 | D4@1\n> words");
   assert.deepEqual(plain(s.warnings), [`Notation block "Intro": lyrics need a -[Chords] line to attach to, so its ">" lines are ignored — add "-[Chords] ..." or "-[Chords] auto".`]);
   assert.equal(s.notationBlocks.length, 1);
 });
 
 test("block lyrics: more segments than rows warns", () => {
-  const s = blockSong("Intro:\n-[Chords] C | G\n-[Notes] C4@1\n> a || b || c");
+  const s = blockSong("Intro:\n-[Chords] C | G\n-[Notation] C4@1\n> a || b || c");
   assert.deepEqual(plain(s.warnings), [`Notation block "Intro": a ">" lyric line has 3 row segments (split by "||") but the -[Chords] line makes only 1 chart row; the extra segments are ignored.`]);
   assert.deepEqual(lyr(s.sections[0].rows[0]), [":a"]);
 });
@@ -1124,7 +1124,7 @@ test("lyrics: old unsplit conversion keeps a first @1.1 pickup as its own segmen
 });
 
 test("lyrics: every old line is reported at once, in charts and notation blocks", () => {
-  const song = parseSongText(`Title: T\nBeats: 4\n\nV:\nC | G\n> a@1.1 b\n\nIntro:\n-[Chords] C | G\n-[Notes] C4@1\n> c@2.1`);
+  const song = parseSongText(`Title: T\nBeats: 4\n\nV:\nC | G\n> a@1.1 b\n\nIntro:\n-[Chords] C | G\n-[Notation] C4@1\n> c@2.1`);
   assert.equal(song.error.split("\n").length, 2);
   assert.match(song.error, /Section "V"/);
   assert.match(song.error, /Notation block "Intro"/);
@@ -1279,10 +1279,10 @@ test("ADR 0021: one whole-line repeat (|: ... :|x4) fills one pass per > line, w
 });
 
 test("ADR 0021: a whole-line repeat in a -[Chords] notation block fills passes too, and an unrepeated row is unchanged", () => {
-  const b = parseSongText("Title: T\nBeats: 4\n\nV:\n-[Notes] c4 d e f\n-[Chords] |: C | G :|x3\n> a\n> b\n> c");
+  const b = parseSongText("Title: T\nBeats: 4\n\nV:\n-[Notation] c4 d e f\n-[Chords] |: C | G :|x3\n> a\n> b\n> c");
   const row = b.sections[0].rows[0];
   assert.deepEqual(plain(row.lyrics.map(l => l.pass)), [0, 1, 2]);
-  const u = parseSongText("Title: T\nBeats: 4\n\nV:\n-[Notes] c4 d e f\n-[Chords] C | G\n> a\n> b");
+  const u = parseSongText("Title: T\nBeats: 4\n\nV:\n-[Notation] c4 d e f\n-[Chords] C | G\n> a\n> b");
   assert.equal(u.sections[0].rows[0].lyrics[0].pass, undefined);
 });
 
@@ -1325,61 +1325,61 @@ const voiceOf = body => blockOf(body).notationBlocks[0].voices[0].map(e => JSON.
 const sameAs = (rhythmBody, notesBody) => assert.deepEqual(voiceOf(rhythmBody), voiceOf(notesBody));
 
 test("[Rhythm] lengths splice onto the pitches like a fused notes line", () => {
-  sameAs("-[Rhythm] :8@1 @1.3 @2 | :4@1 @3\n-[Notes] C4 D4 E4 F4 G4", "-[Notes] C4:8@1 D4@1.3 E4@2 | F4:4@1 G4@3");
+  sameAs("-[Rhythm] :8@1 @1.3 @2 | :4@1 @3\n-[Notation] C4 D4 E4 F4 G4", "-[Notation] C4:8@1 D4@1.3 E4@2 | F4:4@1 G4@3");
 });
 
 test("a [Rhythm] length is sticky across pins and bars until replaced", () => {
-  const v = blockOf("-[Rhythm] :8@1 @1.3 | @1 | :4@1\n-[Notes] C4 D4 E4 F4").notationBlocks[0].voices[0];
+  const v = blockOf("-[Rhythm] :8@1 @1.3 | @1 | :4@1\n-[Notation] C4 D4 E4 F4").notationBlocks[0].voices[0];
   assert.deepEqual(plain(v.filter(e => e.pitches).map(e => e.dur)), [2, 2, 2, 4]);
 });
 
 test("before the first :N a [Rhythm] line behaves as before", () => {
-  sameAs("-[Rhythm] @1 @2 @3\n-[Notes] C4 D4 E4", "-[Notes] C4@1 D4@2 E4@3");
-  assert.deepEqual(plain(blockOf("-[Rhythm] @1 @2 @3\n-[Notes] C4 D4 E4").warnings), []);
+  sameAs("-[Rhythm] @1 @2 @3\n-[Notation] C4 D4 E4", "-[Notation] C4@1 D4@2 E4@3");
+  assert.deepEqual(plain(blockOf("-[Rhythm] @1 @2 @3\n-[Notation] C4 D4 E4").warnings), []);
 });
 
 test("an untagged :N pin line pairs with the pitch line under it", () => {
   const song = blockOf("- :8@1 @1.3\n- C4 D4");
   assert.ok(!song.error);
-  sameAs("-[Rhythm] :8@1 @1.3\n-[Notes] C4 D4", "-[Notes] C4:8@1 D4@1.3");
+  sameAs("-[Rhythm] :8@1 @1.3\n-[Notation] C4 D4", "-[Notation] C4:8@1 D4@1.3");
 });
 
 test("[Rhythm] lengths work with rests, chords and chord symbols", () => {
-  sameAs("-[Rhythm] :8@1 @1.3 @2 @2.3\n-[Notes] [C4,E4] R [Dm7] G4", "-[Notes] [C4,E4]:8@1 R@1.3 [Dm7]@2 G4@2.3");
+  sameAs("-[Rhythm] :8@1 @1.3 @2 @2.3\n-[Notation] [C4,E4] R [Dm7] G4", "-[Notation] [C4,E4]:8@1 R@1.3 [Dm7]@2 G4@2.3");
 });
 
 test("a tied chain takes the length and pin on its last link", () => {
-  sameAs("-[Rhythm] :8@1.3 @2\n-[Notes] C4-C4 D4", "-[Notes] C4-C4:8@1.3 D4@2");
+  sameAs("-[Rhythm] :8@1.3 @2\n-[Notation] C4-C4 D4", "-[Notation] C4-C4:8@1.3 D4@2");
 });
 
 test("a [Rhythm] length inside a legato group still stretches to the next note", () => {
-  sameAs("-[Rhythm] (:8@1 @1.3 @2)\n-[Notes] C4 D4 E4", "-[Notes] (C4:8@1 D4@1.3 E4@2)");
+  sameAs("-[Rhythm] (:8@1 @1.3 @2)\n-[Notation] C4 D4 E4", "-[Notation] (C4:8@1 D4@1.3 E4@2)");
 });
 
 test("a [Rhythm] length that overruns the bar is the notes-line error", () => {
-  assert.match(blockOf("-[Rhythm] :2@4\n-[Notes] C4").error, /runs past the end of bar 1/);
+  assert.match(blockOf("-[Rhythm] :2@4\n-[Notation] C4").error, /runs past the end of bar 1/);
 });
 
 test("a bad [Rhythm] length is the notes-line duration error", () => {
-  assert.match(blockOf("-[Rhythm] :3@1\n-[Notes] C4").error, /^Duration ":3"/);
+  assert.match(blockOf("-[Rhythm] :3@1\n-[Notation] C4").error, /^Duration ":3"/);
 });
 
 test("a pitch line with its own :N is not paired and warns, only when the [Rhythm] line has lengths", () => {
-  const song = blockOf("-[Rhythm] :8@1 @1.3\n-[Notes] C4:4 D4");
+  const song = blockOf("-[Rhythm] :8@1 @1.3\n-[Notation] C4:4 D4");
   assert.ok(!song.error);
   assert.deepEqual(plain(song.notationBlocks[0].voices[0].filter(e => e.pitches).map(e => `${e.pos}:${e.dur}`)), ["0:4", "4:4"]);
   assert.match(plain(song.warnings)[0], /this line has its own :N, so the \[Rhythm\] line above is not applied to it/);
-  assert.deepEqual(plain(blockOf("-[Rhythm] @1 @2\n-[Notes] C4:4 D4").warnings), []);
+  assert.deepEqual(plain(blockOf("-[Rhythm] @1 @2\n-[Notation] C4:4 D4").warnings), []);
 });
 
 test("a [Rhythm] line with a pitch in it names lengths in its error", () => {
-  assert.match(blockOf("-[Rhythm] :8@1 C4@2\n-[Notes] C4 D4").error, /note length/);
+  assert.match(blockOf("-[Rhythm] :8@1 C4@2\n-[Notation] C4 D4").error, /note length/);
 });
 
 test("|:8@1 is a bar line and a length, not a repeat sign; signs need a space after |: and around :|", () => {
-  assert.match(blockOf("-[Rhythm] :4@1 |:8@1\n-[Notes] C4 D4").error, /"\|:8@1" has a bar line stuck to it: write "\| :8@1"/);
-  assert.equal(blockOf("-[Rhythm] :4@1 | :8@1\n-[Notes] C4 D4").notationBlocks[0].repeats.length, 0);
-  const s = blockOf("-[Rhythm] |: @1 @2 :|x2\n-[Notes] C4 D4");
+  assert.match(blockOf("-[Rhythm] :4@1 |:8@1\n-[Notation] C4 D4").error, /"\|:8@1" has a bar line stuck to it: write "\| :8@1"/);
+  assert.equal(blockOf("-[Rhythm] :4@1 | :8@1\n-[Notation] C4 D4").notationBlocks[0].repeats.length, 0);
+  const s = blockOf("-[Rhythm] |: @1 @2 :|x2\n-[Notation] C4 D4");
   assert.ok(!s.error);
   assert.equal(s.notationBlocks[0].repeats.length, 1);
 });
@@ -1392,9 +1392,9 @@ test("ADR 0031: a bar line or repeat sign glued to text is an error that gives t
   assert.match(e, /Section "Chorus", line 10, bar 1: "C\|\|G" has a bar line stuck to it: write "C \|\| G"/);
 });
 
-test("ADR 0031: glued bar lines are caught in -[Chords], -[Notes] and -[Rhythm] lines, once each", () => {
-  for (const line of ["-[Chords] C|G", "-[Notes] C4@1|D4@1", "-[Rhythm] @1|@2"]) {
-    const e = blockOf(`${line}\n-[Notes] C4 D4`).error;
+test("ADR 0031: glued bar lines are caught in -[Chords], -[Notation] and -[Rhythm] lines, once each", () => {
+  for (const line of ["-[Chords] C|G", "-[Notation] C4@1|D4@1", "-[Rhythm] @1|@2"]) {
+    const e = blockOf(`${line}\n-[Notation] C4 D4`).error;
     assert.equal((e.match(/has a bar line stuck to it/g) || []).length, 1, line + "\n" + e);
   }
 });
@@ -1433,7 +1433,7 @@ test("findGluedBars gives each token's character range, and nothing for spaced t
   assert.equal(text.slice(g[0].start, g[0].end), "|Bb-7");
   assert.deepEqual([g[0].line, g[0].bar, g[0].section], [5, 1, "Verse"]);
   assert.equal(findGluedBars("Title: C\nArtist: J\n\nVerse:\n| Bb-7 C | G\n").length, 0);
-  const notation = findGluedBars("Title: C\n\nSolo:\n-[Notes] C4 |D4 | E4\n");
+  const notation = findGluedBars("Title: C\n\nSolo:\n-[Notation] C4 |D4 | E4\n");
   assert.deepEqual([notation[0].line, notation[0].bar], [4, 2]);
 });
 

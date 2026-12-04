@@ -37,7 +37,7 @@ const PARSED = Object.fromEntries(Object.entries(SONGS).map(([t, b]) => [t, spli
 const isNotation = sec => sec.lines.some(l => /^-\[/.test(l));
 const chartLines = sec => (isNotation(sec) ? [] : sec.lines.filter(l => l.trim() && !/^>/.test(l) && !/^\(\w+\)\s*$/.test(l)));
 const lyricLines = sec => (isNotation(sec) ? [] : sec.lines.filter(l => /^>/.test(l)));
-const noteLines = sec => sec.lines.filter(l => /^-\[Notes\]/.test(l));
+const noteLines = sec => sec.lines.filter(l => /^-\[Notation\]/.test(l));
 const anyLine = (pick, re) => sec => pick(sec).some(l => re.test(l));
 // a ">" line under a "-[Chords]" line is a block lyric
 const blockLyric = sec => isNotation(sec) && sec.lines.some(l => /^>/.test(l)) && sec.lines.some(l => /^-\[Chords\]/.test(l));
@@ -70,7 +70,7 @@ const SECTION_FEATURES = {
   "notation: sticky :N durations": [T3, anyLine(noteLines, /\w:\d/)],
   "notation: -[Key] signature": [T3, anyLine(sec => sec.lines, /^-\[Key\]\s+[A-G][#b]?m?\s*$/)],
   "notation: -[Key] from a scale": [T3, anyLine(sec => sec.lines, /^-\[Key\]\s+[A-G][#b]?\s+[a-z]/)],
-  "notation: repeat signs in a block": [T3, anyLine(sec => sec.lines.filter(l => /^-\[(Notes|Chords)\]/.test(l)), /\|:/)],
+  "notation: repeat signs in a block": [T3, anyLine(sec => sec.lines.filter(l => /^-\[(Notation|Chords)\]/.test(l)), /\|:/)],
   "notation: -[Chords] auto": [T3, anyLine(sec => sec.lines, /^-\[Chords\]\s+auto/)],
   "notation: -[Chords] chart grammar": [T3, anyLine(sec => sec.lines.filter(l => /^-\[Chords\]/.test(l)), /%|N\.C\.|\|\|/)],
   "notation: lyrics in a block": [T3, blockLyric],
@@ -78,7 +78,7 @@ const SECTION_FEATURES = {
   "rhythm: note lengths (:N) on -[Rhythm] pins": [T4, anyLine(sec => sec.lines, /^-\[Rhythm\].*:\d+\.?@/)],
   "rhythm: -[Perc] lines": [T4, anyLine(sec => sec.lines, /^-\[Perc\]/)],
   "rhythm: -[Time] time signature for one section": [T4, anyLine(sec => sec.lines, /^-\[Time\]\s+\d+\/\d/)],
-  "rhythm: tumbao voices and ties": [T4, anyLine(noteLines, /^-\[Notes\]\s*\(/)],
+  "rhythm: tumbao voices and ties": [T4, anyLine(noteLines, /^-\[Notation\]\s*\(/)],
 };
 const headerNotes = title => PARSED[title].header.split("\n").filter(l => /^Notes:/.test(l));
 
