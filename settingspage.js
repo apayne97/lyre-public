@@ -109,12 +109,28 @@ function effective(def) {
   return { value: def.builtin, source: "built-in" };
 }
 
+function segmented(options, value, onPick, label) {
+  const el = document.createElement("span");
+  el.className = "st-seg"; el.setAttribute("role", "group"); el.setAttribute("aria-label", label);
+  for (const [v, text] of options) {
+    const b = document.createElement("button");
+    b.type = "button"; b.textContent = text; b.dataset.v = String(v);
+    b.setAttribute("aria-pressed", String(v === value));
+    b.addEventListener("click", () => onPick(v));
+    el.appendChild(b);
+  }
+  return el;
+}
+
 function controlFor(def, value) {
   const opts = optionsFor(def);
   let el;
   if (def.type === "onoff") {
-    el = document.createElement("input"); el.type = "checkbox"; el.checked = !!value;
-    el.addEventListener("change", () => edit(def, el.checked));
+    el = segmented([[true, "On"], [false, "Off"]], !!value, (v) => edit(def, v), def.label);
+    return el;
+  } else if (def.type === "theme" || def.type === "view") {
+    el = segmented(opts, value, (v) => edit(def, v), def.label);
+    return el;
   } else if (opts) {
     el = document.createElement("select");
     const known = opts.some(o => o[0] === value);
@@ -144,6 +160,7 @@ function paintRows() {
   for (const group of ["Playback", "Song display", "Look and feel", "Editor"]) {
     const sec = document.createElement("section");
     sec.className = "st-group";
+    const list = document.createElement("div"); list.className = "st-list";
     const h = document.createElement("h2"); h.textContent = group; sec.appendChild(h);
     for (const def of SETTING_DEFS.filter(d => d.group === group)) {
       const eff = effective(def);
@@ -152,9 +169,9 @@ function paintRows() {
       const label = document.createElement("span"); label.className = "st-label"; label.textContent = def.label;
       const ctl = document.createElement("span"); ctl.className = "st-ctl";
       const control = controlFor(def, eff.value);
-      control.disabled = cantEdit;
+      if (control.tagName === "SPAN") control.querySelectorAll("button").forEach(b => { b.disabled = cantEdit; }); else control.disabled = cantEdit;
       const reset = document.createElement("button");
-      reset.type = "button"; reset.className = "st-reset"; reset.textContent = "Reset";
+      reset.type = "button"; reset.className = "st-reset"; reset.title = "Remove this line so the next layer applies"; reset.textContent = "Reset";
       reset.disabled = viewValues()[def.name] === undefined;
       reset.addEventListener("click", () => { delete viewValues()[def.name]; paintAll(); });
       ctl.append(control, reset);
@@ -169,8 +186,9 @@ function paintRows() {
         const sh = document.createElement("span"); sh.textContent = `shared: ${formatSettingValue(def, work.shared[def.name])}`; sub.appendChild(sh);
       }
       row.append(label, ctl, sub);
-      sec.appendChild(row);
+      list.appendChild(row);
     }
+    sec.appendChild(list);
     host.appendChild(sec);
   }
 }
