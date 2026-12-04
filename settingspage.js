@@ -258,7 +258,7 @@ function paintSaveBar() {
   why.textContent = can.ok ? "" : can.why;
   if (!can.ok && can.reconnect) {
     const b = document.createElement("button");
-    b.type = "button"; b.textContent = "Sign in";
+    b.type = "button"; b.className = "btn-secondary"; b.textContent = "Sign in";
     b.addEventListener("click", async () => {
       try { if (activeSource() === "drive") await ensureDriveConnected(); else await ensureLocalFileConnected(); await load(); }
       catch (e) { why.textContent = e.message; }

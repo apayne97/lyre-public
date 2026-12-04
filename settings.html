@@ -42,13 +42,8 @@
   .st-reset:hover { background: var(--bg-hover); }
   .st-reset[disabled] { visibility: hidden; }
   .st-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-  .st-btn, .st-actions button, .st-picker button, .st-savebar button { min-height: 44px; padding: 0 16px; font: inherit; font-weight: 700; color: var(--text); background: var(--bg-elevated); border: 2px solid var(--ocean-deep); border-radius: 12px; cursor: pointer; }
-  .st-btn:hover:not(:disabled), .st-actions button:hover:not(:disabled), .st-picker button:hover:not(:disabled), .st-savebar button:hover:not(:disabled) { background: var(--bg-hover); }
-  .st-card button.primary, .st-savebar button.primary { background: var(--ocean-deep); color: #fff; }
-  .st-card button.primary:hover:not(:disabled), .st-savebar button.primary:hover:not(:disabled) { background: var(--ocean-light); border-color: var(--ocean-light); }
   button.st-danger { color: var(--coral); border-color: var(--coral); background: transparent; }
   button.st-danger:hover:not(:disabled) { background: var(--coral); color: #fff; }
-  .st-actions button:disabled, .st-savebar button:disabled { opacity: 0.35; cursor: default; }
   .st-card input[type="text"] { font: inherit; color: var(--text); background: var(--bg); border: 1.5px solid var(--border); border-radius: 10px; padding: 8px 10px; min-height: 44px; box-sizing: border-box; flex: 1 1 160px; }
   .st-savebar { position: sticky; bottom: 0; z-index: 5; background: var(--bg); border-top: 1.5px solid var(--border); padding: 10px 0; margin-top: 8px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
   .st-savebar #stCount { font-weight: 700; color: var(--coral); }
@@ -125,32 +120,32 @@
     <div class="st-actions">
       <input type="text" id="stNameInput" list="stNameList" maxlength="30" placeholder="iPad" autocomplete="off" aria-label="Device name">
       <datalist id="stNameList"></datalist>
-      <button type="button" id="stNameSet">Set name</button>
+      <button type="button" id="stNameSet" class="btn-secondary">Set name</button>
     </div>
   </div>
 
   <div class="st-card hidden" id="stMigrate">
     <p id="stMigrateText"></p>
     <div class="st-actions">
-      <button type="button" id="stMigDevice" class="primary">Save this device's values</button>
-      <button type="button" id="stMigShared">Use these for every device</button>
-      <button type="button" id="stMigDefaults">Start from defaults</button>
+      <button type="button" id="stMigDevice" class="btn-primary">Save this device's values</button>
+      <button type="button" id="stMigShared" class="btn-secondary">Use these for every device</button>
+      <button type="button" id="stMigDefaults" class="btn-secondary">Start from defaults</button>
     </div>
   </div>
 
   <div class="st-picker">
     <label for="stView">Editing</label>
     <select id="stView"></select>
-    <button type="button" id="stRename" class="hidden">Rename</button>
-    <button type="button" id="stDelete" class="hidden st-danger">Delete this device</button>
+    <button type="button" id="stRename" class="btn-secondary hidden">Rename</button>
+    <button type="button" id="stDelete" class="btn-secondary hidden st-danger">Delete this device</button>
   </div>
 
   <div id="stRows"></div>
   <div class="st-warn hidden" id="stWarn"></div>
 
   <div class="st-savebar">
-    <button type="button" id="stSave" class="primary" disabled>Save</button>
-    <button type="button" id="stResetAll" class="st-danger">Reset all</button>
+    <button type="button" id="stSave" class="btn-primary" disabled>Save</button>
+    <button type="button" id="stResetAll" class="btn-secondary st-danger">Reset all</button>
     <span id="stCount"></span>
     <span class="st-why" id="stWhy"></span>
   </div>
