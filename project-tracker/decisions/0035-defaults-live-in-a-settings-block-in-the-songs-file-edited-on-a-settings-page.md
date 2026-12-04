@@ -1,6 +1,6 @@
 # 0035: Defaults live in one `Settings:` block in the songs file, edited on a Settings page; a device can override a value, and a few settings stay on the device
 
-- **Status:** accepted
+- **Status:** superseded by 0037
 - **Date:** 2026-12-03
 - **Supersedes:** (none). Extends 0024 and 0025: their precedence sentence ("a header sets the starting value; a live change on this device overrides it") gains a global layer between the song header and the built-in default, and 0024's four-step Wrap rule becomes one case of the general order below. 0028's block rules and 0034's shared save code are used as they are. Those ADRs are not edited.
 - **Review by:** (optional)

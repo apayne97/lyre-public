@@ -1,6 +1,6 @@
 # 0037: A device's settings live in the songs file too, as a `Settings: <device name>` block beside the shared one
 
-- **Status:** proposed
+- **Status:** accepted
 - **Date:** 2026-12-03
 - **Supersedes:** 0035, in full: this ADR restates it with one change, device differences kept in the file instead of in `localStorage`. Everything not listed under "Changes from 0035" is carried over unchanged. Also reverses one sentence of 0024: "Soft-wrap and Plain editor stay per-device and are never written to the file"; they are still per device, but a device's values are now kept in the file. 0024 and 0025 are extended as 0035 extended them; 0028's block rules and 0034's shared save code are used as they are. Those ADRs are not edited.
 - **Review by:** (optional)
