@@ -3209,6 +3209,26 @@ const SECTION_TEMPLATES = {
   lyrics: { label: "Chords with lyrics", text: "Chorus:\nC | F | G | C\n> | la | la | la | la" },
 };
 
+// ---- The editor's "Add..." dialog (ADR 0024 amendment): what can go in a song, in plain words ----
+// kind "header": the header block; "section": a whole named section, placed after the section the
+// cursor is in; "line": one "-[Tag]" line, placed in the cursor's section (below the notation
+// block the cursor is in, else after the section's last line). `example` is what gets inserted;
+// a test checks every one parses, so the wording here cannot drift from the grammar.
+const ADD_ENTRIES = [
+  { id: "header", kind: "header", label: "Header block", what: "The lines at the top of the file: title, artist, key, beats per bar, tempo. Only the ones that are missing are added.", example: "Title:\nArtist:\nOriginal Key: C\nBeats: 4\nBPM: 100" },
+  { id: "chords", kind: "section", label: "Chord section", what: "A named section with a row of chords. Bars are split by |.", example: "Verse:\nC | F | G | C" },
+  { id: "lyrics", kind: "section", label: "Chords with lyrics", what: "A chord row with a > line under it: one lyric per bar, or per beat slot.", example: "Chorus:\nC | F | G | C\n> | la | la | la | la" },
+  { id: "notation", kind: "section", label: "Notation block", what: "Written music: a -[Chords] line for the harmony and a -[Notes] line for the melody, bar by bar.", example: "Melody:\n-[Chords] C | F | G | C\n-[Notes] C4 E4 G4 C5 | A4 C5 F5 A4 | G4 B4 D5 G4 | E4 G4 C5 E4" },
+  { id: "notes", kind: "line", label: "-[Notes] line", what: "Melody notes with octave numbers (C4 is middle C). R is a rest, [C4,E4] a chord, :8 an eighth note.", example: "-[Notes] C4 D4 E4 F4 | G4 F4 E4 D4" },
+  { id: "chordsLine", kind: "line", label: "-[Chords] line", what: "The chords under a notation block, written like a chart.", example: "-[Chords] C | F | G | C" },
+  { id: "rhythm", kind: "line", label: "-[Rhythm] line", what: "Pins note positions (@bar-beat.sixteenth) for the pitch-only lines below it, so one rhythm can be reused.", example: "-[Rhythm] @1.1 @2.1 @3.1 @4.1 | @1.1 @2.1 @3.1 @4.1" },
+  { id: "perc", kind: "line", label: "-[Perc] line", what: "Percussion hits with no pitch: beat or beat.sixteenth, bars split by |. Keep it in a block of its own, apart from -[Notes] and -[Chords].", example: "-[Perc] 1.1 2.3 4 | 2 3" },
+  { id: "key", kind: "line", label: "-[Key] line", what: "A key signature for this section: a key, or a tonic and a scale.", example: "-[Key] C" },
+  { id: "time", kind: "line", label: "-[Time] line", what: "This section's meter, like 3/4 or 7/8.", example: "-[Time] 4/4" },
+  { id: "bpm", kind: "line", label: "-[BPM] line", what: "This section's own tempo.", example: "-[BPM] 100" },
+  { id: "tag", kind: "line", label: "-[Tag] line", what: "Show this section only in Rehearsal or only in Live view.", example: "-[Tag] rehearsal" },
+];
+
 // ---- Section transforms: transpose, change octave, clean (ADR 0024 buttons) ----
 // The section containing line `lineIdx`: from its "Name:" heading to the line
 // before the next heading. Returns { from, to } line indexes (to exclusive).

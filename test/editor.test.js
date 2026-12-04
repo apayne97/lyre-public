@@ -233,3 +233,20 @@ test("the editor has no duplicate view controls and offers Save & Continue", () 
   assert.match(html, /id="saveSettingsBtn"/);
   assert.match(html, /id="editorDirty"/);
 });
+
+test("every Add... dialog entry parses cleanly in its place", () => {
+  const { ADD_ENTRIES } = loadLyre();
+  assert.ok(ADD_ENTRIES.length >= 10);
+  for (const e of ADD_ENTRIES) {
+    assert.ok(e.label && e.what && e.example, e.id);
+    let text;
+    if (e.kind === "header") text = `${e.example}\n\nVerse:\nC | F | G | C`;
+    else if (e.kind === "section") text = `Title: T\nBeats: 4\n\nVerse:\nC | F\n\n${e.example}`;
+    else if (e.id === "chordsLine" || e.id === "notes" || e.id === "rhythm") text = song(`-[Chords] C | F | G | C\n${e.example}`);
+    else if (e.id === "perc") text = song(e.example);
+    else text = song(`${e.example}\n-[Chords] C | F | G | C\n-[Notes] C4 D4 E4 F4 | G4 F4 E4 D4`);
+    const r = parseSongText(text);
+    assert.equal(r.error, undefined, `${e.id}: ${r.error}`);
+    assert.deepEqual(plain(r.warnings || []), [], `${e.id}: ${(r.warnings || []).join(" ")}`);
+  }
+});

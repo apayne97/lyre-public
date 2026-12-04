@@ -140,7 +140,8 @@
         <span class="et-group">Octave <button type="button" id="edOctUp" title="Move every note of this section up an octave">&uarr;</button><button type="button" id="edOctDown" title="Move every note of this section down an octave">&darr;</button></span>
         <button type="button" id="edClean" title="In this section, drop octave digits and note lengths that the previous note already gives">Clean syntax</button>
         <button type="button" id="edFixSpacing" title="Put a space on each side of every bar line and repeat sign in the whole song (a glued &quot;|Bb-7&quot; becomes &quot;| Bb-7&quot;)">Fix bar spacing</button>
-        <select id="edInsert" aria-label="Insert section"><option value="">Insert section&hellip;</option></select>
+        <button type="button" id="edAdd" title="Add a section or line: each choice says what goes in it and shows the syntax">Add&hellip;</button>
+        <button type="button" id="edOrigKey" class="ed-key-btn" title="Set the song's Original Key: header on the key circle"><span class="ed-key-wheel" id="edOrigKeyWheel"></span><span id="edOrigKeyText">Original key</span></button>
       </div>
       <div class="editor-main">
         <nav class="editor-outline editor-desktop" id="editorOutline" aria-label="Song outline"></nav>
@@ -159,6 +160,11 @@ Chorus:
 F | G | Em7 | A7"></textarea>
         </div>
       </div>
+      <dialog id="addDialog" class="add-dialog" aria-label="Add to the song">
+        <div class="add-dialog-head"><strong>Add to the song</strong><button type="button" id="addDialogClose" aria-label="Close">&#10005;</button></div>
+        <div class="add-dialog-hint" id="addDialogHint"></div>
+        <div id="addDialogList" class="add-dialog-list"></div>
+      </dialog>
       <div class="song-btn-row">
         <button type="button" id="newSongBtn">New Song</button>
         <button type="button" id="loadSongBtn">Load</button>
@@ -1053,6 +1059,7 @@ function initSongEditor() {
     mirror.innerHTML = highlightSongText(ta.value, cache, findGluedBars(ta.value)); // ADR 0031: glued bar lines are painted red
     syncLayout();
     renderOutline();
+    paintOrigKey();
   }
   function scheduleRedraw() {
     if (redrawQueued) return;
@@ -1210,36 +1217,88 @@ function initSongEditor() {
     if (!r.count) { showError("No bar line or repeat sign needs spacing."); return; }
     applyNewText(r.text);
   });
-  const insertSel = document.getElementById("edInsert");
-  for (const k in SECTION_TEMPLATES) {
-    const o = document.createElement("option"); o.value = k; o.textContent = SECTION_TEMPLATES[k].label; insertSel.appendChild(o);
-  }
-  { const o = document.createElement("option"); o.value = "header"; o.textContent = "Header block"; insertSel.appendChild(o); }
-  insertSel.addEventListener("change", () => {
-    if (insertSel.value === "header") { // adds only the headers that are missing, then shows the block
-      insertSel.value = "";
-      showError("");
-      const r = addMissingHeaders(ta.value);
-      if (r.added.length) applyNewText(r.text);
-      else showError("The header block already has Title, Artist, Original Key, Beats and BPM.");
-      jumpTo(0);
-      return;
+  // ---- Add... dialog: sections and lines, each with its description and syntax (ADD_ENTRIES) ----
+  const addDialog = document.getElementById("addDialog"), addList = document.getElementById("addDialogList");
+  const groups = [["header", "Header"], ["section", "Sections"], ["line", "Lines inside the section at the cursor"]];
+  for (const [kind, title] of groups) {
+    const h = document.createElement("h4"); h.textContent = title; addList.appendChild(h);
+    for (const e of ADD_ENTRIES.filter(x => x.kind === kind)) {
+      const row = document.createElement("div"); row.className = "add-row";
+      const text = document.createElement("div"); text.className = "add-row-text";
+      const name = document.createElement("strong"); name.textContent = e.label;
+      const what = document.createElement("span"); what.textContent = e.what;
+      const code = document.createElement("code"); code.textContent = e.example;
+      text.append(name, what, code);
+      const btn = document.createElement("button"); btn.type = "button"; btn.textContent = "Insert";
+      btn.addEventListener("click", () => { addDialog.close(); addEntry(e); }); // closed first: the textarea is inert while the modal is open
+      row.append(text, btn);
+      addList.appendChild(row);
     }
-    const t = SECTION_TEMPLATES[insertSel.value];
-    insertSel.value = "";
-    if (!t) return;
+  }
+  document.getElementById("edAdd").addEventListener("click", () => {
+    const hint = document.getElementById("addDialogHint");
+    const sec = songOutline(ta.value).filter(o => o.start <= ta.selectionStart).pop();
+    hint.textContent = sec ? `The cursor is in "${sec.name}". Lines go there.` : "The cursor is above the first section; click inside a section to add lines to it.";
+    addDialog.showModal();
+  });
+  document.getElementById("addDialogClose").addEventListener("click", () => addDialog.close());
+  addDialog.addEventListener("click", (ev) => { if (ev.target === addDialog) addDialog.close(); });
+  function addEntry(e) {
     showError("");
     const text = ta.value;
     const lines = text.split("\n");
-    // After the section the cursor is in (before the next heading), with a blank line between.
-    const { to } = songSectionRange(text, lineAt(text, ta.selectionStart));
-    let at = offsetOfLine(lines, Math.min(to, lines.length));
-    if (to >= lines.length) at = text.length;
-    const before = text.slice(0, at).replace(/\n*$/, "");
-    const insertion = (before ? "\n\n" : "") + t.text + (to >= lines.length ? "" : "\n\n");
-    const pos = before.length;
-    replaceRange(pos, at, insertion);
-    jumpTo(pos + (before ? 2 : 0));
+    if (e.kind === "header") {
+      const r = addMissingHeaders(text);
+      if (!r.added.length) { showError("The header block already has Title, Artist, Original Key, Beats and BPM."); return true; }
+      applyNewText(r.text);
+      jumpTo(0);
+      return true;
+    }
+    if (e.kind === "section") {
+      // After the section the cursor is in (before the next heading), with a blank line between.
+      const { to } = songSectionRange(text, lineAt(text, ta.selectionStart));
+      let at = offsetOfLine(lines, Math.min(to, lines.length));
+      if (to >= lines.length) at = text.length;
+      const before = text.slice(0, at).replace(/\n*$/, "");
+      const insertion = (before ? "\n\n" : "") + e.example + (to >= lines.length ? "" : "\n\n");
+      const pos = before.length;
+      replaceRange(pos, at, insertion);
+      jumpTo(pos + (before ? 2 : 0));
+      return true;
+    }
+    // A line: below the notation block the cursor is on, else after the last line of its section.
+    const cur = lineAt(text, ta.selectionStart);
+    const { from, to } = songSectionRange(text, cur);
+    if (from < 0) { showError("Put the cursor inside a section first (below a \"Name:\" line)."); return false; }
+    const blk = notationBlockAt();
+    let last = blk ? blk.to : Math.min(to, lines.length) - 1;
+    while (!blk && last > from && lines[last].trim() === "") last--;
+    const at = offsetOfLine(lines, last) + lines[last].length;
+    replaceRange(at, at, "\n" + e.example);
+    const start = at + 1 + (/^-\[\w+\] ?/.exec(e.example) || [""])[0].length;
+    ta.setSelectionRange(start, at + 1 + e.example.length); // the placeholder, ready to overwrite
+    return true;
+  }
+
+  // ---- Original Key wheel: sets the Original Key: header ----
+  const keyBtn = document.getElementById("edOrigKey"), keyWheel = document.getElementById("edOrigKeyWheel"), keyText = document.getElementById("edOrigKeyText");
+  let shownKey = "";
+  function paintOrigKey() {
+    const raw = readSongHeader(ta.value, "Original Key");
+    let name = null;
+    try { name = raw ? canonicalKeyName(raw) : null; } catch (e) { name = null; }
+    if (name === shownKey) return;
+    shownKey = name;
+    keyWheel.innerHTML = name ? wheelSvg(24, wheelPitchClass(name), name.replace("#", "\u266F").replace(/^([A-G])b$/, "$1\u266D")) : "";
+    keyText.textContent = name ? "Original key" : "Original key: not set";
+  }
+  keyBtn.addEventListener("click", () => {
+    openKeyCirclePopup({
+      anchorEl: keyBtn,
+      selectedKey: shownKey || "C",
+      title: "Original key",
+      onSelect: (note) => { applyNewText(setSongHeader(ta.value, "Original Key", note)); paintOrigKey(); },
+    });
   });
 
   applyMode();
@@ -1376,7 +1435,7 @@ async function init() {
   // The song editor dialog: the close button, Esc, and a click on the backdrop shut it.
   document.getElementById("editorCloseBtn").addEventListener("click", () => setEditorOpen(false));
   document.addEventListener("keydown", (ev) => {
-    if (ev.key === "Escape" && document.body.classList.contains("editor-open") && !document.querySelector(".picker-popup, #sourcePopover:not(.hidden)")) setEditorOpen(false);
+    if (ev.key === "Escape" && document.body.classList.contains("editor-open") && !document.querySelector(".picker-popup, #sourcePopover:not(.hidden), dialog[open]")) setEditorOpen(false);
   });
   document.getElementById("editorBackdrop").addEventListener("click", () => setEditorOpen(false));
   // The visible song picker is just a display for songSel's current

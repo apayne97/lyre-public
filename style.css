@@ -2073,3 +2073,13 @@ dialog.editor-dialog { border-radius: 16px; box-shadow: 0 20px 60px rgba(0, 0, 0
 .editor-dirty { color: #b45309; font-size: 0.8rem; font-weight: 600; align-self: center; }
 .edit-song-btn.has-unsaved::after { content: " \2022"; color: #b45309; }
 .save-settings-btn { padding: 3px 8px; font-size: 0.78rem; }
+.ed-key-btn { display: inline-flex; align-items: center; gap: 4px; }
+.ed-key-wheel { display: inline-flex; width: 24px; height: 24px; }
+.add-dialog { max-width: min(640px, 94vw); width: 100%; max-height: 80vh; overflow: auto; padding: 14px 16px; border-radius: 10px; border: 1px solid var(--border, #888); background: var(--bg, #fff); color: var(--ink, inherit); }
+.add-dialog::backdrop { background: rgba(0,0,0,0.45); }
+.add-dialog-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; }
+.add-dialog-hint { font-size: 0.8rem; opacity: 0.75; margin-bottom: 8px; }
+.add-dialog h4 { margin: 12px 0 4px; font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.04em; opacity: 0.7; }
+.add-row { display: flex; gap: 10px; align-items: flex-start; justify-content: space-between; padding: 6px 0; border-top: 1px solid rgba(128,128,128,0.25); }
+.add-row-text { display: flex; flex-direction: column; gap: 2px; font-size: 0.85rem; min-width: 0; }
+.add-row-text code { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 0.78rem; opacity: 0.85; }
