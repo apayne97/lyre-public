@@ -2335,10 +2335,11 @@ function readSongBlocks(texts, addSong) {
   return { setlists, errors };
 }
 
-// ADR 0025: a song's mode on one device is remembered per song.
+// ADR 0025: a song's mode on one device is remembered per song. ADR 0036 adds a third saved
+// value, "all": neither pill pressed, nothing hidden (tagged lines and sections all show).
 const viewKey = (songKey) => `lyre-view-song:${songKey}`;
 function storedViewMode(songKey) {
-  try { const v = localStorage.getItem(viewKey(songKey)); return v === "live" || v === "rehearsal" ? v : null; } catch (e) { return null; }
+  try { const v = localStorage.getItem(viewKey(songKey)); return v === "live" || v === "rehearsal" || v === "all" ? v : null; } catch (e) { return null; }
 }
 function setStoredViewMode(songKey, mode) {
   try { localStorage.setItem(viewKey(songKey), mode); } catch (e) {}
@@ -2668,6 +2669,7 @@ function transposeNotationBlock(block, semitones, preferSharp) {
 // line does not move another into its place. A song with no tags is returned
 // as is. `viewWarnings` lists what the filter itself has to say.
 function songForView(song, mode) {
+  if (mode === "all") return song; // ADR 0036: no pill selected, nothing hidden
   const hide = v => !!v && v !== mode;
   const tagged = (song.sections || []).some(sec => sec.view || sec.rows.some(r => r.lyrics.some(l => l.view)))
     || (song.notationBlocks || []).some(b => b.view || b.voiceViews)
@@ -2708,6 +2710,7 @@ function songForView(song, mode) {
 // The song's parse warnings for display in one mode: a warning about a line
 // or section the mode hides is kept, and says so.
 function warningsForView(song, mode) {
+  if (mode === "all") return [...(song.warnings || [])];
   const label = mode === "live" ? "Live" : "Rehearsal";
   const views = song.warningViews || {};
   return [...(song.warnings || []).map(w => views[w] && views[w] !== mode ? `${w} (hidden in ${label})` : w), ...(song.viewWarnings || [])];
