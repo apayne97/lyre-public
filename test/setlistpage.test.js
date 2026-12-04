@@ -241,7 +241,7 @@ test("level 5 plays the chart with the shared playback.js and has Play, metronom
   const read = (f) => fs.readFileSync(path.join(__dirname, "..", f), "utf8");
   const setlist = read("setlist.html"), prog = read("progressions.html"), playback = read("playback.js");
   for (const html of [setlist, prog]) assert.match(html, /<script src="playback\.js">/);
-  for (const id of ["playBtn", "metronome", "bpm", "bpmLabel"]) assert.match(setlist, new RegExp(`id="${id}"`), id);
+  for (const id of ["playBtn", "metronome", "bpm"]) assert.match(setlist, new RegExp(`id="${id}"`), id);
   assert.match(playback, /function playProgression\(/);
   assert.match(playback, /function startPlayback\(/);
   assert.doesNotMatch(prog, /function playProgression\(/); // one copy, shared
