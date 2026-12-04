@@ -133,20 +133,26 @@ function closePickerPopup() {
 // `popup` to <body>, anchors it under `anchorEl`, and registers it with
 // the openPopupEl/closePickerPopup bookkeeping above.
 function mountPopup(anchorEl, popup, { above = false } = {}) {
-  document.body.appendChild(popup);
+  // A modal <dialog> sits in the browser's top layer, above anything appended to <body>, so a
+  // popup opened from inside one is mounted inside it (the dialog is its containing block).
+  const host = anchorEl.closest("dialog[open]");
+  (host || document.body).appendChild(popup);
   const rect = anchorEl.getBoundingClientRect();
-  popup.style.top = `${window.scrollY + rect.bottom + 8}px`;
-  popup.style.left = `${window.scrollX + rect.left}px`;
+  const hostRect = host ? host.getBoundingClientRect() : null;
+  const originY = host ? host.scrollTop - hostRect.top - host.clientTop : window.scrollY;
+  const originX = host ? host.scrollLeft - hostRect.left - host.clientLeft : window.scrollX;
+  popup.style.top = `${originY + rect.bottom + 8}px`;
+  popup.style.left = `${originX + rect.left}px`;
   // Opens above the anchor when asked, or when it would run off the bottom
   // of the window and there is more room above.
   const h = popup.offsetHeight;
   const roomBelow = window.innerHeight - rect.bottom, roomAbove = rect.top;
   if (above || (h + 16 > roomBelow && roomAbove > roomBelow)) {
-    popup.style.top = `${window.scrollY + Math.max(8, rect.top - h - 8)}px`;
+    popup.style.top = `${originY + Math.max(8, rect.top - h - 8)}px`;
   }
   // Keep it on-screen if the anchor is near the right edge.
   const overflowRight = rect.left + popup.offsetWidth - window.innerWidth + 16;
-  if (overflowRight > 0) popup.style.left = `${window.scrollX + rect.left - overflowRight}px`;
+  if (overflowRight > 0) popup.style.left = `${originX + rect.left - overflowRight}px`;
 
   function onDocMouseDown(e) {
     if (!popup.contains(e.target) && e.target !== anchorEl && !anchorEl.contains(e.target)) closePickerPopup();
@@ -159,6 +165,123 @@ function mountPopup(anchorEl, popup, { above = false } = {}) {
     document.removeEventListener("mousedown", onDocMouseDown, true);
     document.removeEventListener("keydown", onKeyDown);
   };
+}
+
+// A small "current value + change button" popup picker, reused for both
+// the song and instrument selectors (see songPickerBtn/instrumentPickerBtn
+// below) — a floating panel anchored under whichever button opened it,
+// with an optional search box (used for songs, skipped for the 3-item
+// instrument list). Built with createElement/textContent throughout
+// (never innerHTML with interpolated data) since song titles/artists are
+// user-supplied text from the "Add your own" editor.
+function openPickerPopup({ anchorEl, title, items, selectedValue, search, onSelect }) {
+  closePickerPopup();
+
+  const popup = document.createElement("div");
+  popup.className = "picker-popup";
+
+  const titleEl = document.createElement("div");
+  titleEl.className = "picker-popup-title";
+  titleEl.textContent = title;
+  popup.appendChild(titleEl);
+
+  let searchEl = null;
+  if (search) {
+    searchEl = document.createElement("input");
+    searchEl.className = "picker-popup-search";
+    searchEl.placeholder = "Search…";
+    popup.appendChild(searchEl);
+  }
+
+  const listEl = document.createElement("div");
+  listEl.className = "picker-popup-list";
+  popup.appendChild(listEl);
+
+  function renderList(filter) {
+    const q = (filter || "").trim().toLowerCase();
+    const filtered = q
+      ? items.filter(it => it.label.toLowerCase().includes(q) || (it.sub || "").toLowerCase().includes(q))
+      : items;
+    listEl.textContent = "";
+    if (filtered.length === 0) {
+      const empty = document.createElement("div");
+      empty.className = "picker-popup-empty";
+      empty.textContent = "No matches.";
+      listEl.appendChild(empty);
+      return;
+    }
+    // Items can carry an optional `group` label — a new one (compared to
+    // the previous item's) gets a non-clickable header row ahead of it, so
+    // e.g. songs that failed to parse can show as their own section below
+    // the normal list without a separate popup/list implementation. Absent
+    // on every other caller's items, so this is a no-op for them.
+    let lastGroup = undefined;
+    filtered.forEach(it => {
+      if (it.group !== lastGroup) {
+        lastGroup = it.group;
+        if (it.group) {
+          const header = document.createElement("div");
+          header.className = "picker-popup-group";
+          header.textContent = it.group;
+          listEl.appendChild(header);
+        }
+      }
+      const row = document.createElement("div");
+      row.className = "picker-popup-item" + (it.value === selectedValue ? " selected" : "") + (it.group ? " grouped" : "");
+      row.addEventListener("click", () => { onSelect(it.value); closePickerPopup(); });
+
+      // A grouped row (currently just "Failed to load" entries) can carry
+      // a delete button alongside its title — put those two in their own
+      // top line so the (often much longer) sub/error text still gets to
+      // wrap on its own line below instead of squeezing the row sideways.
+      const topLine = it.group ? document.createElement("div") : row;
+      if (it.group) { topLine.className = "picker-popup-item-topline"; row.appendChild(topLine); }
+      const main = document.createElement("span");
+      main.textContent = it.icon ? `${it.icon} ${it.label}` : it.label;
+      topLine.appendChild(main);
+      // Optional per-item delete (currently just the "Failed to load"
+      // group — a broken saved entry has no valid parsed song to select,
+      // so it can't go through the normal songSel + "Delete selected song"
+      // path at all otherwise) — stops propagation so it doesn't also
+      // trigger onSelect, and re-renders this same list in place rather
+      // than closing the popup, so deleting more than one in a row works.
+      if (it.onDelete) {
+        const del = document.createElement("button");
+        del.type = "button";
+        del.className = "picker-popup-item-delete";
+        del.textContent = "✕";
+        del.title = "Delete this saved entry";
+        del.addEventListener("click", async (ev) => {
+          ev.stopPropagation();
+          // onDelete (deleteSongLoadError) is async — it confirm()s and
+          // then persists the delete — so this row only comes out of the
+          // popup's own list once that's actually resolved true. Splicing
+          // it out immediately, before awaiting, would make the row vanish
+          // even if the user hit Cancel or the request failed.
+          del.disabled = true;
+          const deleted = await it.onDelete();
+          del.disabled = false;
+          if (!deleted) return;
+          const idx = items.indexOf(it);
+          if (idx !== -1) items.splice(idx, 1);
+          renderList(searchEl ? searchEl.value : "");
+        });
+        topLine.appendChild(del);
+      }
+      if (it.sub) {
+        const sub = document.createElement("span");
+        sub.className = "sub";
+        sub.textContent = it.sub;
+        row.appendChild(sub);
+      }
+      listEl.appendChild(row);
+    });
+  }
+  renderList("");
+  if (searchEl) searchEl.addEventListener("input", () => renderList(searchEl.value));
+
+  mountPopup(anchorEl, popup);
+  if (searchEl) searchEl.focus();
 }
 
 // The 12 canonical root spellings for the transpose-key circle — one per
@@ -2127,6 +2250,9 @@ function buildNotationBlockEl(block, songMeter, getBpm, wrapBars = 0, headerBpm 
   svg.setAttribute("viewBox", `0 0 ${maxX} ${totalHeight}`);
   svg.setAttribute("width", maxX);
   svg.setAttribute("height", totalHeight);
+  // Every block is drawn at the same scale (the page's notation zoom), not squeezed or stretched
+  // to its card, so a block with fewer notes is a smaller card.
+  svg.style.width = `calc(${maxX}px * var(--notation-zoom, 0.8))`;
   wrap.appendChild(svg);
   fitBarNumbers(svg, maxX, nums);
   return wrap;

@@ -2178,6 +2178,35 @@ function stepSetlist(entries, from, dir) {
   return null;
 }
 
+
+// ADR 0025 / 0034: set (view = "rehearsal" | "live") or clear (view = null) the `-[Tag]` line of
+// every section named `name` in a song's text. Returns the new text, or null if no section has
+// that name. A tag goes after the section's last line, so it never sits before a bare "(Abbr)",
+// "Key:" or "-[Time]" line, which must come first.
+function setSectionViewTag(raw, name, view) {
+  const lines = raw.split("\n");
+  const want = name.trim().toLowerCase();
+  const isHeading = (l) => { const t = l.trim(); return !t.includes("|") && !t.startsWith(">") && /^(.+):$/.test(t); };
+  const heads = [];
+  lines.forEach((l, i) => { if (isHeading(l)) heads.push(i); });
+  const bounds = heads.map((h, k) => ({ h, end: k + 1 < heads.length ? heads[k + 1] : lines.length, name: lines[h].trim().slice(0, -1).trim().toLowerCase() }));
+  const hit = bounds.filter(b => b.name === want);
+  if (!hit.length) return null;
+  // bottom-up, so earlier indexes stay valid while lines are inserted or removed
+  for (const b of hit.reverse()) {
+    let tagAt = -1;
+    for (let i = b.h + 1; i < b.end; i++) if (/^\s*-\s*\[tag\]/i.test(lines[i])) { tagAt = i; break; }
+    if (tagAt >= 0) {
+      if (view) lines[tagAt] = `-[Tag] ${view}`; else lines.splice(tagAt, 1);
+    } else if (view) {
+      let last = b.end - 1;
+      while (last > b.h && lines[last].trim() === "") last--;
+      lines.splice(last + 1, 0, `-[Tag] ${view}`);
+    }
+  }
+  return lines.join("\n");
+}
+
 // ---------- Shared by the Progressions and Setlist pages (ADR 0032) ----------
 function slugFor(title) {
   const s = "custom-" + title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "");
@@ -2239,19 +2268,32 @@ function viewModeFor(songKey, song, setDefault) {
 function setlistRowKey(song, entry) {
   const own = song && song.originalKey;
   const hasKey = !!song && song.measures.some(m => m.some(ev => !ev.rest));
-  const ownText = hasKey ? own : null;
-  if (!entry || !entry.key) {
-    return { played: hasKey ? (song.transposedKey || own) : null, own: null, shift: null, semitones: 0 };
-  }
-  if (!hasKey) return { played: entry.key.text, own: null, shift: null, semitones: 0 };
-  const semitones = semitonesBetween(own, entry.key.root);
-  if (semitones === 0) return { played: entry.key.text, own: null, shift: null, semitones: 0 };
-  return { played: entry.key.text, own: ownText, shift: semitones <= 6 ? semitones : semitones - 12, semitones };
+  // The key played in: the entry's, else the song's own Transposed Key:, else its own key.
+  const target = entry && entry.key ? { text: entry.key.text, root: entry.key.root }
+    : hasKey && song.transposedKey ? { text: song.transposedKey, root: song.transposedKey } : null;
+  if (!hasKey) return { played: entry && entry.key ? entry.key.text : null, own: null, shift: null, semitones: 0 };
+  if (!target) return { played: own, own: null, shift: null, semitones: 0 };
+  const semitones = semitonesBetween(own, target.root);
+  if (semitones === 0) return { played: target.text, own: null, shift: null, semitones: 0 };
+  return { played: target.text, own, shift: semitones <= 6 ? semitones : semitones - 12, semitones };
 }
+// "E♭" for "Eb", "F♯" for "F#" (a minor mark stays: "G♭m").
+function prettyKey(n) { return n.replace("#", "\u266F").replace(/^([A-G])b/, "$1\u266D"); }
+// Text form: "C +3\u2192 E\u266D" (own key, shift, played key), as the key tag on Progressions.
 function formatRowKey(k) {
   if (!k.played) return "\u2013";
-  if (!k.own) return k.played;
-  return `${k.played}  (${k.own}, ${k.shift > 0 ? "+" : "\u2212"}${Math.abs(k.shift)})`;
+  if (!k.own) return prettyKey(k.played);
+  return `${prettyKey(k.own)} ${k.shift > 0 ? "+" : ""}${k.shift}\u2192 ${prettyKey(k.played)}`;
+}
+
+// ADR 0033: the song as level 5 draws it for one entry: transposed the way Progressions
+// does it (to the entry's key, else to the song's own "Transposed Key:", else not at all;
+// sharps when the target is C#/F#) and cut down to one mode. Chart.js draws the result.
+function setlistShownSong(song, entry, mode) {
+  const target = entry && entry.key ? entry.key.root : song.transposedKey;
+  if (!target || !song.originalKey) return songForView(song, mode);
+  const info = noteInfoFromName(target), pc = pitchClassOf(info.letter, info.acc);
+  return songForView(transposeSong(song, semitonesBetween(song.originalKey, target), pc === 1 || pc === 6), mode);
 }
 
 // ADR 0032/0033: the structure the page lists, for one mode: the Structure: header, or the
@@ -2262,6 +2304,18 @@ function setlistStructureItems(song, mode) {
 }
 function setlistStructure(song, mode) {
   return setlistStructureItems(song, mode).map(o => o.label);
+}
+
+// ADR 0033: Prev / Next on the setlist page cycle: the next entry that matched a song,
+// wrapping from the last to the first. `from` null (nothing highlighted yet) starts at the
+// first (Next) or the last (Prev). Returns null when no entry matched.
+function cycleSetlist(entries, from, dir) {
+  const n = entries.length;
+  for (let k = 1; k <= n; k++) {
+    const i = from === null || from === undefined ? (dir > 0 ? k - 1 : n - k) : (((from + dir * k) % n) + n) % n;
+    if (entries[i] && entries[i].songKey) return i;
+  }
+  return null;
 }
 
 // A swipe is a go-to-next/previous only when it is deliberate (ADR 0028): a mostly

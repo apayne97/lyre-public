@@ -172,10 +172,10 @@ const css = fs.readFileSync(path.join(__dirname, "..", "style.css"), "utf8");
 
 test("the set strip, drawer and Prev/Next exist in progressions.html, and the script only uses ids that do", () => {
   const ids = new Set([...html.matchAll(/\bid="([^"]+)"/g)].map(m => m[1]));
-  for (const id of ["setStrip", "setName", "setPos", "setDrawerBtn", "setDrawer", "setList", "setPrevBtn", "setNextBtn", "setExitBtn", "setEditBtn", "setDeleteBtn", "setNote", "newSetlistBtn"]) {
+  for (const id of ["setStrip", "setName", "setPos", "setDrawerBtn", "setDrawer", "setList", "setPrevBtn", "setNextBtn", "setExitBtn", "setNote"]) {
     assert.ok(ids.has(id), `#${id} is in the page`);
   }
-  const wanted = new Set([...html.matchAll(/getElementById\(\s*"(set[A-Z]\w*|newSetlistBtn)"/g)].map(m => m[1]));
+  const wanted = new Set([...html.matchAll(/getElementById\(\s*"(set[A-Z]\w*)"/g)].map(m => m[1]));
   assert.deepEqual([...wanted].filter(i => !ids.has(i)), []);
 });
 

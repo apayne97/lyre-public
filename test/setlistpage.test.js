@@ -7,7 +7,7 @@ const path = require("node:path");
 const { loadLyre, plain } = require("./helpers/load-lyre.js");
 const {
   parseSongText, parseSetlistText, resolveSetlist, transposeSong, semitonesBetween, pitchClassOf, noteInfoFromName,
-  setlistRowKey, formatRowKey, setlistStructure, setlistStructureItems, readSongBlocks, registerSong, viewModeFor,
+  setlistRowKey, formatRowKey, setlistStructure, setlistStructureItems, setlistShownSong, cycleSetlist, readSongBlocks, registerSong, viewModeFor,
 } = loadLyre();
 
 const root = path.join(__dirname, "..");
@@ -83,18 +83,19 @@ test("the key shown for each entry is the key the song's own transpose ends up i
 test("the key text: played key alone, or played key with own key and signed shift", () => {
   const [autumn, bossa, nokey] = songs();
   const entry = (text) => parseSetlistText(`Setlist: S\n\nX | ${text}`).entries[0];
-  assert.equal(formatRowKey(setlistRowKey(autumn, entry("Gm"))), "Gm  (Am, −2)");
-  assert.equal(formatRowKey(setlistRowKey(autumn, entry("Cm"))), "Cm  (Am, +3)");
+  assert.equal(formatRowKey(setlistRowKey(autumn, entry("Gm"))), "Am -2\u2192 Gm");
+  assert.equal(formatRowKey(setlistRowKey(autumn, entry("Cm"))), "Am +3\u2192 Cm");
   assert.equal(formatRowKey(setlistRowKey(autumn, entry("Am"))), "Am");
-  assert.equal(formatRowKey(setlistRowKey(bossa, entry("F#"))), "F#  (C, +6)");
+  assert.equal(formatRowKey(setlistRowKey(bossa, entry("F#"))), "C +6\u2192 F\u266F");
   assert.equal(formatRowKey(setlistRowKey(autumn, { key: null, note: null })), "Am");
   assert.equal(formatRowKey(setlistRowKey(nokey, { key: null, note: null })), "–");
-  assert.equal(formatRowKey(setlistRowKey(nokey, entry("Bb"))), "Bb");
+  assert.equal(formatRowKey(setlistRowKey(nokey, entry("Bb"))), "B\u266D");
 });
 
 test("with no entry key the song's own opening key (Transposed Key: if set) is shown", () => {
   const s = parseSongText("Title: T\nArtist: A\nOriginal Key: C\nTransposed Key: D\n\nA:\n| C | G");
   assert.equal(setlistRowKey(s, null).played, "D");
+  assert.equal(formatRowKey(setlistRowKey(s, null)), "C +2\u2192 D"); // the song-level key shows as a move too
 });
 
 test("structure: the Structure: header, or the section names in file order", () => {
@@ -144,14 +145,14 @@ test("setlist.html: its ids exist, it loads the shared scripts, and no loading c
   // the 0025 control and the options bar
   assert.match(html, /data-view="rehearsal"/);
   assert.match(html, /data-view="live"/);
-  for (const c of ["key", "structure", "notes", "bpm", "time", "artist"]) assert.ok(html.includes(`data-col="${c}"`), c);
+  assert.ok(!html.includes("slOptions"), "the View options dropdown is gone (ADR 0033)");
   for (const n of [1, 2, 3, 4, 5]) assert.ok(html.includes(`data-level="${n}"`), `level ${n}`);
 });
 
-test("the view options are kept on the device and never written to the songs file; defaults per ADR 0032 and 0033", () => {
+test("the level is kept on the device and never written to the songs file; defaults per ADR 0033", () => {
   const html = read("setlist.html");
   assert.match(html, /localStorage\.setItem\(VIEW_KEY/);
-  assert.match(html, /cols: \{ key: true, structure: true, notes: true, bpm: false, time: false, artist: false \}, level: 3 }/);
+  assert.match(html, /cols: \{ key: true, structure: true, notes: true, bpm: false, time: false, artist: false \}, level: 3 \}/);
 });
 
 test("a row links to Progressions at that entry; an unmatched title is not a link", () => {
@@ -185,11 +186,93 @@ test("a minor key name (Am, Cm) is read as its root, not as a flat", () => {
   assert.deepEqual(plain(noteInfoFromName("F#m")), { letter: "F", acc: 1 });
 });
 
-test("ADR 0033: structure is shown with the nav's abbreviations; levels 1-4 are on the page and 5 waits", () => {
+test("ADR 0033: structure is shown with the nav's abbreviations; levels 1-5 are on the page", () => {
   const [autumn] = songs();
   assert.deepEqual(plain(setlistStructureItems(autumn, "rehearsal").map(o => [o.name, o.label])),
     [["Intro", "I"], ["A", "A1"], ["B", "B"], ["A", "A2"], ["Coda", "C"]]);
   const html = read("setlist.html");
-  assert.match(html, /data-level="5"[^>]*disabled/);
+  assert.match(html, /data-level="5"/);
+  assert.ok(!/data-level="5"[^>]*disabled/.test(html));
   assert.match(html, /an old saved Compact \/ Roomy maps to level 2 \/ 3/);
+});
+
+test("level 5 draws the entry as Progressions would: the entry's key, then the mode", () => {
+  const [autumn, bossa] = songs();
+  const entry = (text) => parseSetlistText(`Setlist: S\n\nX | ${text}`).entries[0];
+  const rootOf = (s) => s.measures.find(m => m.some(x => !x.rest)).find(x => !x.rest).root;
+  assert.equal(pc(rootOf(setlistShownSong(autumn, entry("Gm"), "rehearsal"))), pc("G"));
+  assert.equal(rootOf(setlistShownSong(bossa, entry("F#"), "rehearsal")), "F#"); // sharp target: sharp spelling
+  assert.equal(rootOf(setlistShownSong(bossa, entry("Gb"), "rehearsal")), "F#"); // Progressions' key circle spells it F#
+  assert.equal(rootOf(setlistShownSong(autumn, { key: null }, "rehearsal")), "A"); // no entry key: untouched
+  assert.deepEqual(plain(setlistShownSong(bossa, entry("Cm"), "live").sections.map(s => s.name)), ["A", "B"]);
+});
+
+test("chart.js holds the chart code and both pages load it; Progressions no longer defines it", () => {
+  const chart = read("chart.js");
+  for (const f of ["function renderLeadsheet", "function renderStructureNav", "function buildChordEventEl", "function getWrapBars"]) assert.ok(chart.includes(f), f);
+  for (const page of ["progressions.html", "setlist.html"]) assert.ok(read(page).includes('<script src="chart.js">'), page);
+  for (const f of ["function renderLeadsheet", "function renderStructureNav", "function buildChordEventEl", "function getWrapBars"]) assert.ok(!read("progressions.html").includes(f), f);
+  assert.ok(!read("setlist.html").includes("function renderLeadsheet"));
+});
+
+test("Prev / Next cycle through the matched entries and wrap round; unmatched ones are skipped", () => {
+  const e = (k) => ({ songKey: k });
+  const list = [e("a"), e(null), e("c"), e("d")];
+  assert.equal(cycleSetlist(list, 0, 1), 2);
+  assert.equal(cycleSetlist(list, 3, 1), 0); // wraps to the first
+  assert.equal(cycleSetlist(list, 0, -1), 3); // and back to the last
+  assert.equal(cycleSetlist(list, 2, -1), 0); // skips the unmatched one
+  assert.equal(cycleSetlist(list, null, 1), 0);
+  assert.equal(cycleSetlist(list, null, -1), 3);
+  assert.equal(cycleSetlist([e(null)], 0, 1), null);
+  assert.equal(cycleSetlist([], null, 1), null);
+});
+
+test("the setlist editor dialog has form controls and a text toggle (ADR 0034)", () => {
+  const html = require("node:fs").readFileSync(require("node:path").join(__dirname, "..", "setlist.html"), "utf8");
+  for (const id of ["setEditor", "sfName", "sfView", "sfSongs", "sfAddSel", "setEditorText", "setEditorMode", "setEditorSave", "setEditorDelete"]) {
+    assert.match(html, new RegExp(`id="${id}"`), id);
+  }
+});
+
+test("level 5 plays the chart with the shared playback.js and has Play, metronome and BPM", () => {
+  const fs = require("node:fs"), path = require("node:path");
+  const read = (f) => fs.readFileSync(path.join(__dirname, "..", f), "utf8");
+  const setlist = read("setlist.html"), prog = read("progressions.html"), playback = read("playback.js");
+  for (const html of [setlist, prog]) assert.match(html, /<script src="playback\.js">/);
+  for (const id of ["playBtn", "metronome", "bpm", "bpmLabel"]) assert.match(setlist, new RegExp(`id="${id}"`), id);
+  assert.match(playback, /function playProgression\(/);
+  assert.match(playback, /function startPlayback\(/);
+  assert.doesNotMatch(prog, /function playProgression\(/); // one copy, shared
+});
+
+test("the Rehearsal | Live section pills are Progressions-only", () => {
+  const fs = require("node:fs"), path = require("node:path");
+  const read = (f) => fs.readFileSync(path.join(__dirname, "..", f), "utf8");
+  assert.match(read("progressions.html"), /window\.pickSectionView = async/);
+  assert.doesNotMatch(read("setlist.html"), /pickSectionView/); // chart.js draws pills only where this exists
+});
+
+test("the notation size slider is on Progressions only; the Setlist page follows its saved value", () => {
+  const fs = require("node:fs"), path = require("node:path");
+  const read = (f) => fs.readFileSync(path.join(__dirname, "..", f), "utf8");
+  assert.match(read("progressions.html"), /id="notationZoom"/);
+  assert.doesNotMatch(read("setlist.html"), /id="notationZoom"/);
+  assert.match(read("chart.js"), /NOTATION_ZOOM_KEY/);
+});
+
+test("Progressions' toolbar and transport are sticky, and level 5's transport sits in the sticky header", () => {
+  const fs = require("node:fs"), path = require("node:path");
+  const read = (f) => fs.readFileSync(path.join(__dirname, "..", f), "utf8");
+  const css = read("style.css");
+  assert.match(css, /\.prog-toolbar \{ position: sticky/);
+  assert.match(css, /main > \.chord-name \{ position: sticky/);
+  const setlist = read("setlist.html");
+  assert.ok(setlist.indexOf('id="slTransport"') > setlist.indexOf('class="sl-sticky"') && setlist.indexOf('id="slTransport"') < setlist.indexOf('id="slWarning"'));
+});
+
+test("the set outline sticks below the sticky header", () => {
+  const fs = require("node:fs"), path = require("node:path");
+  assert.match(fs.readFileSync(path.join(__dirname, "..", "style.css"), "utf8"), /\.sl-outline \{[^}]*position: sticky; top: calc\(var\(--sl-sticky-top/);
+  assert.match(fs.readFileSync(path.join(__dirname, "..", "setlist.html"), "utf8"), /--sl-sticky-top/);
 });
