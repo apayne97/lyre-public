@@ -1247,12 +1247,47 @@ button.delete-song-btn:hover {
   font-weight: 600;
   color: var(--ink-faint);
 }
-.tempo input[type="range"] {
-  width: 80px;
+/* Number box with -/+ preset steppers (stepper.js). Size from the --ctl-* tokens. */
+.stepper {
+  display: inline-flex;
+  align-items: stretch;
+  height: var(--ctl-h);
+  border: var(--ctl-border) solid var(--text);
+  border-radius: var(--ctl-radius);
+  background: var(--bg-elevated);
+  overflow: hidden;
+  flex: none;
 }
-.wrap-wide .tempo input[type="range"] {
-  accent-color: var(--ocean-deep);
+.stepper input {
+  width: 3.4em;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 16px; /* under 16px makes iOS zoom the page on focus */
+  font-weight: 700;
+  text-align: center;
+  padding: 0;
+  -moz-appearance: textfield;
+  appearance: textfield;
 }
+.stepper input::-webkit-outer-spin-button,
+.stepper input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.stepper-btn {
+  width: var(--ctl-h);
+  min-width: var(--ctl-h);
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font-size: 1.3rem;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.stepper-btn:hover:not(:disabled) { background: var(--bg-hover); }
+.stepper-btn:disabled { opacity: 0.35; cursor: default; }
 svg {
   display: block;
   margin: 0 auto;
@@ -1715,7 +1750,6 @@ input.name-chord.invalid { border-color: #b00020; }
 .split-label.on[data-side="chord"] { color: var(--state-chord); }
 .play-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin-bottom: 10px; }
 .play-row .tempo { display: inline-flex; align-items: center; gap: 6px; font-size: 0.8rem; }
-.play-row .tempo input { width: 90px; }
 .chord-head .name-chord { font-size: 1.3rem; }
 
 /* Dev-only commit badge (version.js); never exists on the static site.
@@ -2056,7 +2090,6 @@ dialog.editor-dialog { border-radius: 16px; box-shadow: 0 20px 60px rgba(0, 0, 0
   .theory-header .th-controls { margin-top: 4px; gap: 2px 12px; }
   .theory-header .play-row { gap: 4px 6px; }
   .theory-header .play-btn { padding: 4px 12px; font-size: 0.85rem; }
-  .theory-header .play-row .tempo input { width: 70px; }
 }
 /* Fold buttons (chord options, Progression) */
 .rail-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }

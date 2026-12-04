@@ -126,8 +126,8 @@
         </svg>
       </label>
       <span class="tempo">
-        <label for="bpm"><span id="bpmLabel">100</span> BPM</label>
-        <input type="range" id="bpm" min="60" max="200" step="5" value="100">
+        <label for="bpm">BPM</label>
+        <input type="number" id="bpm" data-presets="40,50,60,66,72,80,90,100,110,120,132,144,160,180,200,220,240" value="100">
       </span>
     </div>
   </div>
@@ -163,6 +163,7 @@
 <script src="version.js"></script>
 <script src="theory.js"></script>
 <script src="views.js"></script>
+<script src="stepper.js"></script>
 <script src="songs.js"></script>
 <script src="drive.js"></script>
 <script src="localfile.js"></script>
@@ -415,7 +416,6 @@ function drawChart() {
   sel.value = e.songKey;
   document.getElementById("beatWidth").value = song.beatWidth || prefGet("BeatWidth") || 56;
   document.getElementById("bpm").value = song.bpm || prefGet("BPM") || 100;
-  document.getElementById("bpmLabel").textContent = document.getElementById("bpm").value;
   let size = "17";
   size = String(prefGet("LyricSize") || 17); // ADR 0037
   document.documentElement.style.setProperty("--lyric-size", `${song.lyricSize || size}px`);
@@ -542,7 +542,6 @@ loop = makeLoopController((song, bpm, startUnit) => playProgression(song, bpm, s
 document.getElementById("playBtn").addEventListener("click", () => {
   if (loop.isPlaying()) resetTransport(); else startPlayback();
 });
-document.getElementById("bpm").addEventListener("input", () => { document.getElementById("bpmLabel").textContent = document.getElementById("bpm").value; });
 document.getElementById("stepPrev").addEventListener("click", () => stepChart(-1));
 document.getElementById("stepNext").addEventListener("click", () => stepChart(1));
 document.addEventListener("keydown", (ev) => {

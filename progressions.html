@@ -271,20 +271,20 @@ F | G | Em7 | A7"></textarea>
         </svg>
       </label>
       <span class="tempo">
-        <label for="bpm"><span id="bpmLabel">100</span> BPM</label>
-        <input type="range" id="bpm" min="60" max="200" step="5" value="100">
+        <label for="bpm">BPM</label>
+        <input type="number" id="bpm" data-presets="40,50,60,66,72,80,90,100,110,120,132,144,160,180,200,220,240" value="100">
       </span>
       <span class="tempo">
-        <label for="beatWidth"><span id="beatWidthLabel">56</span> px/beat</label>
-        <input type="range" id="beatWidth" min="20" max="160" step="2" value="56">
+        <label for="beatWidth">px/beat</label>
+        <input type="number" id="beatWidth" data-presets="20,28,36,44,56,68,80,100,120,140,160" value="56">
       </span>
       <span class="tempo">
-        <label for="lyricSize"><span id="lyricSizeLabel">17</span>px lyrics</label>
-        <input type="range" id="lyricSize" min="10" max="32" step="1" value="17">
+        <label for="lyricSize">px lyrics</label>
+        <input type="number" id="lyricSize" data-presets="10,12,14,16,17,18,20,22,24,28,32" value="17">
       </span>
       <span class="tempo">
-        <label for="notationZoom"><span id="notationZoomLabel">80</span>% notation</label>
-        <input type="range" id="notationZoom" min="40" max="160" step="5" value="80">
+        <label for="notationZoom">% notation</label>
+        <input type="number" id="notationZoom" data-presets="40,50,60,70,80,90,100,120,140,160" value="80">
       </span>
       <span class="tempo" id="wrapControl">
         <label for="wrapSel">Wrap</label>
@@ -307,6 +307,7 @@ F | G | Em7 | A7"></textarea>
 <script src="version.js"></script>
 <script src="theory.js"></script>
 <script src="views.js"></script>
+<script src="stepper.js"></script>
 <script src="songs.js"></script>
 <script src="musicxml.js"></script>
 <script src="drive.js"></script>
@@ -390,10 +391,9 @@ Structure: `;
   // This script runs at the end of <body>, after the slider markup
   // above already exists in the DOM — no need to wait for DOMContentLoaded.
   document.getElementById("lyricSize").value = size;
-  document.getElementById("lyricSizeLabel").textContent = size;
   // ADR 0037: the tempo the page starts at (a song's own BPM: still wins on load) and the metronome.
   const bpm = prefGet("BPM");
-  if (bpm) { document.getElementById("bpm").value = bpm; document.getElementById("bpmLabel").textContent = document.getElementById("bpm").value; }
+  if (bpm) { document.getElementById("bpm").value = bpm; }
   const metro = prefGet("Metronome");
   if (metro !== undefined) document.getElementById("metronome").checked = metro;
 })();
@@ -604,11 +604,9 @@ function render() {
   if (song.bpm) {
     const bpmInput = document.getElementById("bpm");
     bpmInput.value = song.bpm;
-    document.getElementById("bpmLabel").textContent = bpmInput.value; // read back, in case the slider's step clamped it
   }
   const beatWidthInput = document.getElementById("beatWidth");
   beatWidthInput.value = song.beatWidth || prefGet("BeatWidth") || 56;
-  document.getElementById("beatWidthLabel").textContent = beatWidthInput.value;
   // Unlike BPM/BeatWidth, a song with no LyricSize header leaves the
   // slider alone rather than resetting to some fixed number — so it
   // stays at your own persisted preference (see the lyric-size init near
@@ -617,7 +615,6 @@ function render() {
   if (song.lyricSize) {
     const lyricSizeInput = document.getElementById("lyricSize");
     lyricSizeInput.value = song.lyricSize;
-    document.getElementById("lyricSizeLabel").textContent = lyricSizeInput.value;
     document.documentElement.style.setProperty("--lyric-size", `${lyricSizeInput.value}px`);
   }
   // song.originalKey is always set by parseSongText (the "Original Key:"
@@ -1540,14 +1537,12 @@ async function init() {
   });
 
   const bpmInput = document.getElementById("bpm");
-  bpmInput.addEventListener("input", () => { document.getElementById("bpmLabel").textContent = bpmInput.value; });
 
   // Live-only view setting — widens/narrows every bar so a crowded lyric
   // line has more room, without touching the underlying song data. The
   // number shown IS the value to paste into that song's "BeatWidth:"
   // header if you want to make it the default.
   document.getElementById("beatWidth").addEventListener("input", (e) => {
-    document.getElementById("beatWidthLabel").textContent = e.target.value;
     renderLeadsheet(applyTranspose(SONGS[songSel.value]));
   });
 
@@ -1556,7 +1551,6 @@ async function init() {
   // setting that resets on song switch — so it persists to localStorage
   // instead of being re-read from render()'s song object.
   document.getElementById("lyricSize").addEventListener("input", (e) => {
-    document.getElementById("lyricSizeLabel").textContent = e.target.value;
     document.documentElement.style.setProperty("--lyric-size", `${e.target.value}px`);
     prefSet("LyricSize", Number(e.target.value));
     fitAllLyrics();
