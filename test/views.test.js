@@ -188,7 +188,7 @@ test("page wires the control, the stored mode, the strip's DefaultView and the b
   assert.match(html, /data-view="rehearsal"/);
   assert.match(html, /data-view="live"/);
   assert.match(html, /id="liveBadge"/);
-  assert.match(html, /lyre-view-song:/);
+  assert.match(fs.readFileSync(path.join(__dirname, "..", "songs.js"), "utf8"), /lyre-view-song:/);
   assert.match(html, /DefaultView/);
   assert.match(html, /songForView\(/);
   // changing the mode stops playback before it redraws

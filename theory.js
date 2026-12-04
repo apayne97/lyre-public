@@ -665,7 +665,7 @@ function intervalStyle(semitones) {
 
 function noteInfoFromName(name) {
   const letter = name[0];
-  const acc = name.length > 1 ? (name[1] === "#" ? 1 : -1) : 0;
+  const acc = name[1] === "#" ? 1 : name[1] === "b" ? -1 : 0; // "Am" is A: a minor mark is not a flat
   return { letter, acc };
 }
 

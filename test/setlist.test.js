@@ -185,8 +185,10 @@ test("Prev/Next buttons are at least 56 px tall and sit at the bottom of the scr
   assert.match(/\.set-nav \{([^}]*)\}/.exec(css)[1], /position:\s*fixed[^}]*bottom:\s*0/s);
 });
 
-test("setlists never reach the song list: loadSavedSongs routes them to SETLISTS before parseSongText", () => {
-  const load = html.slice(html.indexOf("async function loadSavedSongs"));
-  const at = load.indexOf("isSetlistBlock(text)");
-  assert.ok(at > 0 && at < load.indexOf("parseSongText(text)"));
+test("setlists never reach the song list: readSongBlocks routes them away before parseSongText", () => {
+  const src = fs.readFileSync(path.join(__dirname, "..", "songs.js"), "utf8");
+  const body = src.slice(src.indexOf("function readSongBlocks"));
+  const at = body.indexOf("isSetlistBlock(text)");
+  assert.ok(at > 0 && at < body.indexOf("parseSongText(text)"));
+  assert.ok(html.slice(html.indexOf("async function loadSavedSongs")).includes("readSongBlocks("));
 });
