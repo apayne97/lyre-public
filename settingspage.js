@@ -166,13 +166,15 @@ function openGroup(g, open) {
   sec.querySelector(".st-head").setAttribute("aria-expanded", String(open));
 }
 
-// The sticky outline: one pill per group; a click opens the group and scrolls to it.
+// The outline rail beside the scrollbar: one pill per group; a click opens the group and scrolls to it.
 function paintOutline() {
   const nav = $("stOutline");
   nav.textContent = "";
   for (const g of GROUPS) {
     const b = document.createElement("button");
-    b.type = "button"; b.textContent = g; b.dataset.group = g;
+    b.type = "button"; b.dataset.group = g; b.title = g; b.setAttribute("aria-label", g);
+    b.innerHTML = '<span class="st-ol-full"></span><span class="st-ol-short" aria-hidden="true"></span>';
+    b.firstChild.textContent = g; b.lastChild.textContent = g[0]; // full name on wide screens, the initial on narrow ones
     b.addEventListener("click", () => { openGroup(g, true); $(groupId(g)).scrollIntoView({ behavior: "smooth", block: "start" }); });
     nav.appendChild(b);
   }
