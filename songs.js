@@ -2079,6 +2079,25 @@ function sectionAbbreviationWarnings(sections) {
 //     pick specific repeats: "Structure: B2, B1" plays the B2-lyrics
 //     pass first even though B1 is written first.
 // Returns { error } if none of the three match anything.
+// ADR 0039: the text after "Structure:" as [{ entry, note }]. Entries are split on
+// commas outside square brackets; "Verse [light, fingerpicked]" is the entry "Verse"
+// with the note "light, fingerpicked". An unclosed "[" stays part of the entry, so
+// resolving it reports it as an unknown section.
+function splitStructureEntries(text) {
+  const parts = [];
+  let depth = 0, cur = "";
+  for (const ch of text) {
+    if (ch === "[") depth++;
+    else if (ch === "]" && depth > 0) depth--;
+    if (ch === "," && depth === 0) { parts.push(cur); cur = ""; } else cur += ch;
+  }
+  parts.push(cur);
+  return parts.map(p => p.trim()).filter(Boolean).map(p => {
+    const m = /^([^\[]*?)\s*\[([^\]]*)\]$/.exec(p);
+    return m && m[1] ? { entry: m[1].trim(), note: m[2].trim() } : { entry: p, note: "" };
+  });
+}
+
 function resolveStructureEntry(entry, sections) {
   const named = sections.find(s => (s.name || "").trim().toLowerCase() === entry.toLowerCase());
   if (named) return { name: named.name, label: null };
@@ -2136,7 +2155,7 @@ function structureOccurrences(song) {
   // Counts only UNLABELED occurrences of a name, so an explicit "B2" can't
   // collide with whatever a bare "Bridge" auto-numbers to.
   const seenByName = new Map();
-  return sequence.map(({ name, label: explicitLabel }) => {
+  return sequence.map(({ name, label: explicitLabel, note }) => {
     const abbr = abbrByName.get(name) || abbreviateSectionName(name);
     let label = explicitLabel;
     if (label === null) {
@@ -2144,7 +2163,7 @@ function structureOccurrences(song) {
       seenByName.set(name, seen);
       label = (totalByName.get(name) > 1 && !/\d$/.test(abbr)) ? `${abbr}${seen}` : abbr;
     }
-    return { name, label };
+    return note ? { name, label, note } : { name, label };
   });
 }
 
@@ -2531,7 +2550,7 @@ function parseSongText(text) {
     }
     else if (mBpm) bpm = Number(mBpm[1]);
     else if (mBeatWidth) beatWidth = Number(mBeatWidth[1]);
-    else if (mStructure) structure = mStructure[1].split(",").map(s => s.trim()).filter(Boolean);
+    else if (mStructure) structure = splitStructureEntries(mStructure[1]);
     else if (mOriginalKey) originalKey = mOriginalKey[1].trim();
     else if (mTransposedKey) transposedKey = mTransposedKey[1].trim();
     else if (mScales) {
@@ -2588,10 +2607,10 @@ function parseSongText(text) {
   // B1's, even though B1 is written first in the chart.
   if (structure) {
     const resolved = [];
-    for (const entry of structure) {
+    for (const { entry, note } of structure) {
       const r = resolveStructureEntry(entry, result.sections);
       if (r.error) return { error: r.error };
-      resolved.push(r);
+      resolved.push(note ? { ...r, note } : r);
     }
     structure = resolved;
   }
@@ -2948,6 +2967,21 @@ function setSongHeader(text, key, value) {
   // The header block ends at a blank line, so make one if the chart follows directly.
   if (at + 1 < lines.length && lines[at + 1].trim() !== "") lines.splice(at + 1, 0, "");
   return lines.join("\n");
+}
+
+// ADR 0039: the entries of the text's Structure: header as [{ entry, note }] ([] when absent),
+// and the same header rewritten with new notes (one per entry, "" for none).
+function readStructureNotes(text) {
+  const v = readSongHeader(text, "Structure");
+  return v ? splitStructureEntries(v) : [];
+}
+function setStructureNotes(text, notes) {
+  const entries = readStructureNotes(text);
+  const value = entries.map((e, i) => {
+    const n = String(notes[i] || "").replace(/[\[\]\r\n]/g, " ").trim();
+    return n ? `${e.entry} [${n}]` : e.entry;
+  }).join(", ");
+  return entries.length ? setSongHeader(text, "Structure", value) : text;
 }
 
 // The main page's "Save settings" (ADR 0024, amended): writes each setting whose

@@ -758,6 +758,15 @@ select optgroup {
   text-transform: none;
   vertical-align: middle;
 }
+/* ADR 0039: a Structure: entry's note, beside the section title. */
+.section-note {
+  margin-left: 10px;
+  font-size: 0.8rem;
+  font-style: italic;
+  letter-spacing: normal;
+  text-transform: none;
+  color: var(--ink-faint);
+}
 .leadsheet-rows {
   display: flex;
   flex-direction: column;

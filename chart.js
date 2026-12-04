@@ -495,6 +495,16 @@ function renderLeadsheet(song) {
       const label = document.createElement("div");
       label.className = "section-label";
       label.textContent = section.name;
+      // ADR 0039: the Structure: note(s) of this entry, to the right of the title.
+      const noteText = occ ? ((occurrences[occ.index] || {}).note || "")
+        : (song.structure || []).filter(e => e.name === section.name && e.note).map(e => e.note).join(" / ");
+      if (noteText) {
+        const note = document.createElement("span");
+        note.className = "section-note";
+        note.textContent = noteText;
+        sectionEl.dataset.hasNote = "1";
+        label.appendChild(note);
+      }
       if (occ) {
         sectionEl.dataset.occurrence = occ.index;
         const badge = document.createElement("span");
@@ -778,12 +788,12 @@ function renderStructureNav(song) {
     nav.appendChild(mode);
   }
   const chipsByName = new Map();
-  sequence.forEach(({ name, label }, index) => {
+  sequence.forEach(({ name, label, note }, index) => {
     const chip = document.createElement("button");
     chip.type = "button";
     chip.className = "structure-chip";
     chip.textContent = label;
-    chip.title = name;
+    chip.title = note ? `${name}: ${note}` : name;
     chip.addEventListener("click", () => {
       // Clicking the already-selected chip again clears the selection —
       // back to every tagged variant shown stacked, same as before you'd
