@@ -1251,15 +1251,15 @@ button.delete-song-btn:hover {
 .stepper {
   display: inline-flex;
   align-items: stretch;
-  height: var(--ctl-h);
-  border: var(--ctl-border) solid var(--text);
+  height: var(--ctl-h-sm);
+  border: 1.5px solid var(--text);
   border-radius: var(--ctl-radius);
   background: var(--bg-elevated);
   overflow: hidden;
   flex: none;
 }
 .stepper input {
-  width: 3.4em;
+  width: 2.6em;
   min-width: 0;
   border: 0;
   background: transparent;
@@ -1275,18 +1275,20 @@ button.delete-song-btn:hover {
 .stepper input::-webkit-outer-spin-button,
 .stepper input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
 .stepper-btn {
-  width: var(--ctl-h);
-  min-width: var(--ctl-h);
+  width: var(--ctl-h-sm);
+  min-width: var(--ctl-h-sm);
   border: 0;
   background: transparent;
   color: var(--text);
-  font-size: 1.3rem;
+  font-size: 1.15rem;
   font-weight: 700;
   line-height: 1;
   cursor: pointer;
   touch-action: manipulation;
 }
 .stepper-btn:hover:not(:disabled) { background: var(--bg-hover); }
+.tempo:has(.stepper) { flex-direction: column; align-items: center; gap: 2px; }
+.tempo:has(.stepper) label { font-size: 0.7rem; line-height: 1; }
 .stepper-btn:disabled { opacity: 0.35; cursor: default; }
 svg {
   display: block;
