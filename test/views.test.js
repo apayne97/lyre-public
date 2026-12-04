@@ -64,9 +64,9 @@ test("songForView drops lyric lines tagged for the other mode, and returns an un
   assert.equal(s.sections[0].rows[0].lyrics.length, 3, "the parsed song is untouched");
 });
 
-const NOTES = "V:\n-[Chords] C | G\n-[Notes] (rehearsal) C4 D E F | G A B C5\n-[Notes] (live) C5 | G4\n-[Notes] C4 | C4";
+const NOTES = "V:\n-[Chords] C | G\n-[Notation] (rehearsal) C4 D E F | G A B C5\n-[Notation] (live) C5 | G4\n-[Notation] C4 | C4";
 
-test("a -[Notes] line takes a view tag; a legato group (D4 F4) is not a tag", () => {
+test("a -[Notation] line takes a view tag; a legato group (D4 F4) is not a tag", () => {
   const s = song(NOTES);
   const b = s.notationBlocks[0];
   assert.equal(b.voices.length, 4); // the chord labels and three note lines
@@ -74,31 +74,31 @@ test("a -[Notes] line takes a view tag; a legato group (D4 F4) is not a tag", ()
   assert.equal(songForView(s, "live").notationBlocks[0].voices.length, 3);
   deq(songForView(s, "live").notationBlocks[0].voiceViews, [null, "live", null]);
   deq(songForView(s, "rehearsal").notationBlocks[0].voiceViews, [null, "rehearsal", null]);
-  const legato = song("V:\n-[Chords] C\n-[Notes] (D4 F4) G4");
+  const legato = song("V:\n-[Chords] C\n-[Notation] (D4 F4) G4");
   assert.equal(legato.notationBlocks[0].voiceViews, undefined);
 });
 
 test("a [Rhythm] line keeps its group after a view tag", () => {
-  const s = song("V:\n-[Chords] C | G\n-[Rhythm] (live) (@1.1 @2.1) | (@1.1 @2.1)\n-[Notes] (live) (C4 D4) | (G4 A4)");
+  const s = song("V:\n-[Chords] C | G\n-[Rhythm] (live) (@1.1 @2.1) | (@1.1 @2.1)\n-[Notation] (live) (C4 D4) | (G4 A4)");
   assert.equal(s.notationBlocks[0].voices.length, 2);
   deq(s.notationBlocks[0].voiceViews, [null, "live"]);
   deq(s.warnings, []);
 });
 
 test("a hidden voice is still parsed: an error in it fails the song in both modes", () => {
-  const r = song("V:\n-[Chords] C\n-[Notes] (live) C4 H9");
+  const r = song("V:\n-[Chords] C\n-[Notation] (live) C4 H9");
   assert.ok(r.error);
 });
 
 test("a notation block with every voice hidden is dropped", () => {
-  const s = song("V:\n-[Chords] C | G\n-[Notes] (rehearsal) C4 | D4");
+  const s = song("V:\n-[Chords] C | G\n-[Notation] (rehearsal) C4 | D4");
   assert.equal(songForView(s, "live").notationBlocks.length, 1);
-  const only = song("V:\n| C | G\nM:\n-[Notes] (rehearsal) C4 | D4");
+  const only = song("V:\n| C | G\nM:\n-[Notation] (rehearsal) C4 | D4");
   assert.equal(songForView(only, "live").notationBlocks.length, 0);
 });
 
 test("-[Tag] hides a whole section in the other mode: chart rows, staff and lyrics", () => {
-  const s = song("Verse:\nC | G\n> la\n\nDrill:\n-[Tag] rehearsal\n-[Chords] Am | Dm\n-[Notes] A4 | D4\n> drill words\n\nOutro:\n| F | C");
+  const s = song("Verse:\nC | G\n> la\n\nDrill:\n-[Tag] rehearsal\n-[Chords] Am | Dm\n-[Notation] A4 | D4\n> drill words\n\nOutro:\n| F | C");
   assert.equal(s.sections.find(x => x.name === "Drill").view, "rehearsal");
   const live = songForView(s, "live"), reh = songForView(s, "rehearsal");
   deq(live.sections.map(x => x.name), ["Verse", "Outro"]);
@@ -199,7 +199,7 @@ test("page wires the control, the stored mode, the strip's DefaultView and the b
 
 // ADR 0034: the section pills write the -[Tag] line into the song text.
 const { setSectionViewTag } = loadLyre();
-const TAGGED = "Title: T\nArtist: A\n\nVerse:\n(V)\n| C | G |\n\nDrill:\n| Am | F |\n-[Tag] rehearsal\n\nMontuno:\n-[Notes] C4 D4\n";
+const TAGGED = "Title: T\nArtist: A\n\nVerse:\n(V)\n| C | G |\n\nDrill:\n| Am | F |\n-[Tag] rehearsal\n\nMontuno:\n-[Notation] C4 D4\n";
 
 test("setSectionViewTag adds a tag after the section's last line, and the result still parses", () => {
   const out = setSectionViewTag(TAGGED, "Verse", "live");
@@ -215,7 +215,7 @@ test("setSectionViewTag replaces and clears a tag, on a notation block too", () 
   assert.doesNotMatch(setSectionViewTag(TAGGED, "Drill", "live"), /-\[Tag\] rehearsal/);
   assert.doesNotMatch(setSectionViewTag(TAGGED, "drill", null), /\[Tag\]/i);
   const out = setSectionViewTag(TAGGED, "Montuno", "rehearsal");
-  assert.match(out, /Montuno:\n-\[Notes\] C4 D4\n-\[Tag\] rehearsal\n/);
+  assert.match(out, /Montuno:\n-\[Notation\] C4 D4\n-\[Tag\] rehearsal\n/);
   assert.equal(parseSongText(out).notationBlocks.find(b => b.name === "Montuno").view, "rehearsal");
 });
 

@@ -285,7 +285,7 @@ function mxBarSegments(events, barLen, shift, warn) {
 }
 
 // Bars per line when an imported voice is written out; later lines are
-// indented continuations of the first "-[Notes]" line.
+// indented continuations of the first "-[Notation]" line.
 const MX_BARS_PER_LINE = 4;
 
 function musicXmlToNotation(root) {
@@ -493,7 +493,7 @@ function musicXmlToNotation(root) {
       // One indented continuation line per MX_BARS_PER_LINE bars (ADR 0010).
       for (let i = 0; i < bars.length; i += MX_BARS_PER_LINE) {
         const upTo = Math.min(i + MX_BARS_PER_LINE, bars.length);
-        let row = i === 0 ? "-[Notes] " + (sepAt(0) === "|:" ? "|: " : "") : "  " + sepAt(i) + " ";
+        let row = i === 0 ? "-[Notation] " + (sepAt(0) === "|:" ? "|: " : "") : "  " + sepAt(i) + " ";
         for (let b = i; b < upTo; b++) row += (b > i ? " " + sepAt(b) + " " : "") + bars[b];
         if (upTo === bars.length && sepAt(upTo) !== "|") row += " " + sepAt(upTo);
         lines.push(row);
