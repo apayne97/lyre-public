@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Progressions</title>
 <link rel="icon" type="image/svg+xml" href="favicon.svg">
-<script>document.documentElement.dataset.theme="dark";try{document.documentElement.dataset.theme=localStorage.getItem("lyre-theme")||"dark";}catch(e){}</script>
+<script src="themeboot.js"></script>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Onest:wght@700&display=swap">
 <link rel="stylesheet" href="style.css">
 </head>
@@ -34,6 +34,7 @@
     <a href="theory.html">Theory</a>
     <a href="progressions.html" class="active">Progressions</a>
     <a href="setlist.html">Setlist</a>
+    <a href="settings.html">Settings</a>
   </nav>
   </div>
 
@@ -294,6 +295,7 @@ F | G | Em7 | A7"></textarea>
   </main>
 </div>
 
+<script src="settings.js"></script>
 <script src="theme.js"></script>
 <script src="version.js"></script>
 <script src="theory.js"></script>
@@ -375,14 +377,18 @@ Structure: `;
 // BeatWidth, so it's applied once here from localStorage rather than
 // re-read from each song's own render.
 (() => {
-  let size;
-  try { size = localStorage.getItem("lyre-lyric-size"); } catch (e) {}
-  size = size || "17";
+  // ADR 0037: this session's value, else this device's / the shared setting, else 17.
+  const size = String(prefGet("LyricSize") || 17);
   document.documentElement.style.setProperty("--lyric-size", `${size}px`);
   // This script runs at the end of <body>, after the slider markup
   // above already exists in the DOM — no need to wait for DOMContentLoaded.
   document.getElementById("lyricSize").value = size;
   document.getElementById("lyricSizeLabel").textContent = size;
+  // ADR 0037: the tempo the page starts at (a song's own BPM: still wins on load) and the metronome.
+  const bpm = prefGet("BPM");
+  if (bpm) { document.getElementById("bpm").value = bpm; document.getElementById("bpmLabel").textContent = document.getElementById("bpm").value; }
+  const metro = prefGet("Metronome");
+  if (metro !== undefined) document.getElementById("metronome").checked = metro;
 })();
 
 
@@ -594,7 +600,7 @@ function render() {
     document.getElementById("bpmLabel").textContent = bpmInput.value; // read back, in case the slider's step clamped it
   }
   const beatWidthInput = document.getElementById("beatWidth");
-  beatWidthInput.value = song.beatWidth || 56;
+  beatWidthInput.value = song.beatWidth || prefGet("BeatWidth") || 56;
   document.getElementById("beatWidthLabel").textContent = beatWidthInput.value;
   // Unlike BPM/BeatWidth, a song with no LyricSize header leaves the
   // slider alone rather than resetting to some fixed number — so it
@@ -1043,11 +1049,12 @@ function initSongEditor() {
   const songSel = document.getElementById("song");
   const wide = window.matchMedia("(min-width: 768px)");
   const canOverlay = !!(window.CSS && CSS.supports && CSS.supports("-webkit-text-fill-color", "transparent"));
-  const pref = (k, d) => { try { const v = localStorage.getItem(k); return v === null ? d : v === "1"; } catch (e) { return d; } };
-  const setPref = (k, v) => { try { localStorage.setItem(k, v ? "1" : "0"); } catch (e) {} };
+  // ADR 0037: the editor toggles read the layered setting (session memory, device, shared) and write the session memory.
+  const pref = (k, d) => { const v = prefGet(k); return v === undefined ? d : v; };
+  const setPref = (k, v) => prefSet(k, !!v);
   const plainBox = document.getElementById("edPlain"), softBox = document.getElementById("edSoftWrap");
-  plainBox.checked = pref("lyre-editor-plain", false);
-  softBox.checked = pref("lyre-editor-softwrap", true);
+  plainBox.checked = pref("EditorPlain", false);
+  softBox.checked = pref("EditorSoftWrap", true);
   if (!canOverlay) { plainBox.checked = true; plainBox.disabled = true; }
 
   const cache = new Map();
@@ -1090,8 +1097,8 @@ function initSongEditor() {
   if (window.ResizeObserver) new ResizeObserver(syncLayout).observe(ta);
   window.addEventListener("resize", syncLayout);
   wide.addEventListener("change", applyMode);
-  plainBox.addEventListener("change", () => { setPref("lyre-editor-plain", plainBox.checked); applyMode(); });
-  softBox.addEventListener("change", () => { setPref("lyre-editor-softwrap", softBox.checked); applyMode(); scheduleRedraw(); });
+  plainBox.addEventListener("change", () => { setPref("EditorPlain", plainBox.checked); applyMode(); });
+  softBox.addEventListener("change", () => { setPref("EditorSoftWrap", softBox.checked); applyMode(); scheduleRedraw(); });
 
   // ---- text edits (keep native undo where the browser allows it) ----
   function replaceRange(start, end, text) {
@@ -1523,7 +1530,7 @@ async function init() {
   document.getElementById("lyricSize").addEventListener("input", (e) => {
     document.getElementById("lyricSizeLabel").textContent = e.target.value;
     document.documentElement.style.setProperty("--lyric-size", `${e.target.value}px`);
-    try { localStorage.setItem("lyre-lyric-size", e.target.value); } catch (err) {}
+    prefSet("LyricSize", Number(e.target.value));
     fitAllLyrics();
   });
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(fitAllLyrics);
@@ -1648,18 +1655,16 @@ async function init() {
   // (inversions, rootless A/B), so it is greyed out for the others.
   const voicingSel = document.getElementById("voicing"), smoothBox = document.getElementById("smoothVoicing");
   VOICINGS.forEach(v => voicingSel.appendChild(new Option(v.label, v.key)));
-  try {
-    const saved = localStorage.getItem("lyre-voicing");
+  {
+    const saved = prefGet("Voicing");
     if (VOICINGS.some(v => v.key === saved)) voicingSel.value = saved;
-    smoothBox.checked = localStorage.getItem("lyre-voicing-smooth") === "1";
-  } catch (err) {}
+    smoothBox.checked = prefGet("SmoothVoicing") === true;
+  }
   const syncSmoothEnabled = () => { smoothBox.disabled = !VOICINGS.find(v => v.key === voicingSel.value).family; };
   syncSmoothEnabled();
   const onVoicingChange = () => {
-    try {
-      localStorage.setItem("lyre-voicing", voicingSel.value);
-      localStorage.setItem("lyre-voicing-smooth", smoothBox.checked ? "1" : "0");
-    } catch (err) {}
+    prefSet("Voicing", voicingSel.value);
+    prefSet("SmoothVoicing", smoothBox.checked);
     syncSmoothEnabled();
     stopPanelPlay();
     if (currentChord) showChordOnInstrument(currentChord.root, currentChord.chord, currentChord.el);

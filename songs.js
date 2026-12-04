@@ -2166,6 +2166,10 @@ function looksMarkdownMangled(text) {
 // find it either. Mirrors devserver.py's own regex-based parse_header,
 // which has always worked this way for the local-server backend.
 function parseSongHeaderTitleArtist(text) {
+  if (typeof isSettingsBlock === "function" && isSettingsBlock(text)) {
+    // ADR 0037: a settings block is keyed on its device name; the \0 prefix keeps it from ever matching a song or a set.
+    return { title: "\x00settings:" + (settingsBlockDevice(text) || "").toLowerCase(), artist: "", setlist: true };
+  }
   if (isSetlistBlock(text)) {
     // ADR 0028: a set has its own key (its name), flagged so it never matches a song.
     const m = /^Setlist:\s*(.*)$/im.exec(text.trim());
@@ -2323,6 +2327,7 @@ function registerSong(songs, parsed) {
 function readSongBlocks(texts, addSong) {
   const setlists = {}, errors = [];
   texts.forEach((text, i) => {
+    if (typeof isSettingsBlock === "function" && isSettingsBlock(text)) return; // ADR 0037: never a song, never drawn
     if (isSetlistBlock(text)) {
       const set = parseSetlistText(text);
       if (set.error) errors.push({ id: `load-err-${i}`, title: set.title, artist: "", error: set.error, rawText: text });
@@ -2347,7 +2352,9 @@ function setStoredViewMode(songKey, mode) {
 }
 // Saved mode, else (in a set) the set's DefaultView, else the song's own, else Rehearsal.
 function viewModeFor(songKey, song, setDefault) {
-  return storedViewMode(songKey) || setDefault || (song && song.defaultView) || "rehearsal";
+  // ADR 0037: below the song's own header come this device's block and the shared block.
+  const fromSettings = typeof prefGet === "function" ? prefGet("DefaultView") : undefined;
+  return storedViewMode(songKey) || setDefault || (song && song.defaultViewSet && song.defaultView) || fromSettings || "rehearsal";
 }
 
 // ADR 0032: the key a setlist row shows, from the same functions the song's transpose
@@ -2474,7 +2481,7 @@ function parseSongText(text) {
 
   let title = "Untitled", artist = "", beatsPerMeasure = 4, timeMeter = null, bpm = null, beatWidth = null, structure = null;
   let originalKey = null, transposedKey = null, lyricSize = null, wrap = null; // wrap: null = no header, 0 = off, n = bars per line
-  let defaultView = "rehearsal";
+  let defaultView = "rehearsal", defaultViewSet = false; // defaultViewSet: the song's header says it (ADR 0037)
   let scales = [];
   const scaleWarnings = [];
   let notesLines = null;
@@ -2540,7 +2547,7 @@ function parseSongText(text) {
     else if (mDefaultView) {
       // ADR 0025: the mode the song opens in. A blank value (the New Song template) means the default.
       const v = mDefaultView[1].trim().toLowerCase();
-      if (v === "rehearsal" || v === "live") defaultView = v;
+      if (v === "rehearsal" || v === "live") { defaultView = v; defaultViewSet = true; }
       else if (v !== "") scaleWarnings.push(`DefaultView: couldn't read "${mDefaultView[1].trim()}" (expected Rehearsal or Live), so Rehearsal is used.`);
     }
     else if (mWrap) {
@@ -2603,7 +2610,7 @@ function parseSongText(text) {
     originalKey = first ? first.root : "C";
   }
 
-  return { title, artist, notes: notesLines ? notesLines.join("\n") : "", beatsPerMeasure, meter, unitsPerBeat: meter.upb, bpm, beatWidth, structure, originalKey, transposedKey, scales, lyricSize, wrap, defaultView, warningViews: result.warningViews || {}, sections: result.sections, notationBlocks: result.notationBlocks, lyricsBlocks: result.lyricsBlocks, measures, warnings: [...scaleWarnings, ...sectionAbbreviationWarnings(result.sections), ...result.warnings] };
+  return { title, artist, notes: notesLines ? notesLines.join("\n") : "", beatsPerMeasure, meter, unitsPerBeat: meter.upb, bpm, beatWidth, structure, originalKey, transposedKey, scales, lyricSize, wrap, defaultView, defaultViewSet, warningViews: result.warningViews || {}, sections: result.sections, notationBlocks: result.notationBlocks, lyricsBlocks: result.lyricsBlocks, measures, warnings: [...scaleWarnings, ...sectionAbbreviationWarnings(result.sections), ...result.warnings] };
 }
 
 // A canonical single spelling per pitch class — flat-leaning by default

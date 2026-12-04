@@ -358,6 +358,7 @@ async function ensureDriveFileSeeded(fileId) {
 // What a block is saved and found under: a song by Title+Artist, a setlist (ADR 0028)
 // by its name. Returns { error } for text that won't parse.
 function blockSaveKey(chartText) {
+  if (isSettingsBlock(chartText)) return parseSongHeaderTitleArtist(chartText); // ADR 0037
   if (isSetlistBlock(chartText)) {
     const set = parseSetlistText(chartText);
     return set.error ? { error: set.error } : { title: set.name, artist: "", setlist: true };
@@ -366,21 +367,54 @@ function blockSaveKey(chartText) {
   return parsed.error ? { error: parsed.error } : { title: parsed.title, artist: parsed.artist, setlist: false };
 }
 
+// ADR 0037: Drive offers no stronger condition on a plain file update, so every save reads
+// the file with its modifiedTime, applies `change(blocks)` to the blocks, checks modifiedTime
+// again just before writing, and if it moved re-reads and re-applies once. A second miss stops.
+// Returns whatever `change` returns (e.g. whether a block was removed).
+async function driveModifiedTime(fileId) {
+  const res = await fetch(`https://www.googleapis.com/drive/v3/files/${fileId}?fields=modifiedTime`, {
+    headers: { Authorization: `Bearer ${driveAccessToken}` },
+  });
+  if (!res.ok) throw new Error(`Couldn't check the Drive file (${res.status}).`);
+  return (await res.json()).modifiedTime;
+}
+
+async function updateDriveBlocks(fileId, change) {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const before = await driveModifiedTime(fileId);
+    const blocks = splitDriveBlocks(await readDriveFile(fileId));
+    const result = change(blocks);
+    const out = Array.isArray(result.blocks) ? result.blocks : blocks;
+    if (await driveModifiedTime(fileId) === before) {
+      await writeDriveFile(fileId, joinDriveBlocks(out));
+      return result.value;
+    }
+  }
+  throw new Error("The file changed while saving; try again.");
+}
+
 // Upsert by Title+Artist (a setlist: by name), same semantics as the local Save button.
 async function saveSongToDrive(fileId, chartText) {
   const parsed = blockSaveKey(chartText);
   if (parsed.error) throw new Error(parsed.error);
-  const blocks = splitDriveBlocks(await readDriveFile(fileId));
-  const idx = blocks.findIndex(b => driveBlockMatches(b, parsed.title, parsed.artist, parsed.setlist));
-  if (idx === -1) blocks.push(chartText.trim());
-  else blocks[idx] = chartText.trim();
-  await writeDriveFile(fileId, joinDriveBlocks(blocks));
+  await updateDriveBlocks(fileId, (blocks) => {
+    const out = blocks.slice();
+    const idx = out.findIndex(b => driveBlockMatches(b, parsed.title, parsed.artist, parsed.setlist));
+    if (idx === -1) out.push(chartText.trim());
+    else out[idx] = chartText.trim();
+    return { blocks: out };
+  });
 }
 
 // Returns true if a matching song was actually found and removed.
 async function deleteSongFromDrive(fileId, title, artist, setlist = false) {
-  const blocks = splitDriveBlocks(await readDriveFile(fileId));
-  const kept = blocks.filter(b => !driveBlockMatches(b, title, artist, setlist));
-  await writeDriveFile(fileId, joinDriveBlocks(kept));
-  return kept.length !== blocks.length;
+  return updateDriveBlocks(fileId, (blocks) => {
+    const kept = blocks.filter(b => !driveBlockMatches(b, title, artist, setlist));
+    return { blocks: kept, value: kept.length !== blocks.length };
+  });
+}
+
+// ADR 0037: one write for every settings block that changed (see applySettingsChanges).
+async function saveSettingsToDrive(fileId, changes) {
+  await updateDriveBlocks(fileId, (blocks) => ({ blocks: applySettingsChanges(blocks, changes) }));
 }

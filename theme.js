@@ -9,7 +9,7 @@ function currentTheme() {
 
 function setTheme(theme) {
   document.documentElement.dataset.theme = theme;
-  try { localStorage.setItem("lyre-theme", theme); } catch (e) { /* private mode, blocked storage, etc */ }
+  prefSet("Theme", theme); // session memory when the file has settings, else the browser (ADR 0037)
   const btn = document.getElementById("themeToggle");
   if (btn) btn.textContent = theme === "dark" ? "☀" : "☽"; // sun (switch to light) / moon (switch to dark)
 }

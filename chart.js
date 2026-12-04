@@ -19,6 +19,8 @@ function getWrapBars() {
 // The old single global value (read only now — ADR 0024; it is no longer written).
 let LEGACY_WRAP = null;
 try { LEGACY_WRAP = parseWrapSetting(localStorage.getItem("lyre-wrap-bars")); } catch (e) {}
+// ADR 0037: the Wrap setting in this device's / the shared block sits where the old global value did.
+{ const w = prefGet("Wrap"); if (w !== undefined) LEGACY_WRAP = w === "off" ? 0 : w; }
 const wrapKey = (songKey) => `lyre-wrap-song:${songKey}`;
 function readSavedWrap(songKey) {
   try { return parseWrapSetting(localStorage.getItem(wrapKey(songKey))); } catch (e) { return null; }
@@ -656,7 +658,7 @@ let selectedOccurrence = null;
 // it's a viewing preference rather than per-song data. Toggled by the chip
 // at the top of the structure nav (see renderStructureNav).
 let expandStructureOn = false;
-try { expandStructureOn = localStorage.getItem("lyre-expand-structure") === "1"; } catch (err) {}
+expandStructureOn = prefGet("ExpandStructure") === true; // ADR 0037
 // { name, abbr } per structure entry, set by renderStructureNav — what
 // applyLyricVariant resolves "(V3)"-style lyric tags against.
 let structureSeq = [];
@@ -770,7 +772,7 @@ function renderStructureNav(song) {
     mode.setAttribute("aria-pressed", String(expandStructureOn));
     mode.addEventListener("click", () => {
       expandStructureOn = !expandStructureOn;
-      try { localStorage.setItem("lyre-expand-structure", expandStructureOn ? "1" : "0"); } catch (err) {}
+      prefSet("ExpandStructure", expandStructureOn);
       renderLeadsheet(applyTranspose(SONGS[document.getElementById("song").value]));
     });
     nav.appendChild(mode);
@@ -861,7 +863,7 @@ function initNotationZoom() {
   // The size is set on Progressions (the slider lives there); other pages just follow it.
   const input = document.getElementById("notationZoom");
   let pct = 80;
-  try { const v = Number(localStorage.getItem(NOTATION_ZOOM_KEY)); if (v >= 40 && v <= 160) pct = v; } catch (e) {}
+  { const v = prefGet("NotationZoom"); if (v >= 40 && v <= 160) pct = v; } // ADR 0037
   const apply = (v) => {
     document.documentElement.style.setProperty("--notation-zoom", String(v / 100));
     const label = document.getElementById("notationZoomLabel");
@@ -872,7 +874,7 @@ function initNotationZoom() {
   input.value = String(pct);
   input.addEventListener("input", () => {
     apply(Number(input.value));
-    try { localStorage.setItem(NOTATION_ZOOM_KEY, input.value); } catch (e) {}
+    prefSet("NotationZoom", Number(input.value));
   });
 }
 initNotationZoom();

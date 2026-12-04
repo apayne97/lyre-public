@@ -56,13 +56,15 @@ async function restoreLocalSource() {
 // can't be read yet (signed out) gives no blocks rather than falling back to the
 // public list. Sets localApiAvailable on the public path.
 async function fetchSongTexts() {
+  // ADR 0037: every successful read of a real file refreshes the settings cache (never the public list).
+  const cached = (texts) => { if (typeof cacheSettingsFromBlocks === "function") cacheSettingsFromBlocks(texts); return texts; };
   if (localFileHandle && !viewingPublic) {
-    return localFilePermissionGranted ? await loadSongsFromLocalFile(localFileHandle) : [];
+    return localFilePermissionGranted ? cached(await loadSongsFromLocalFile(localFileHandle)) : [];
   }
-  if (driveFileId && !viewingPublic) return await loadSongsFromDrive(driveFileId);
+  if (driveFileId && !viewingPublic) return cached(await loadSongsFromDrive(driveFileId));
   const res = await fetch("/api/songs");
   localApiAvailable = res.ok;
-  if (res.ok) return await res.json();
+  if (res.ok) return cached(await res.json());
   const staticRes = await fetch("songs-data.txt");
   return staticRes.ok ? splitDriveBlocks(await staticRes.text()) : [];
 }

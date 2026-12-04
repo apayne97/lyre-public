@@ -750,13 +750,11 @@ function wireSoundPicker() {
   };
   add("auto", "Auto (follows instrument)");
   TIMBRE_ORDER.forEach(name => add(name, TIMBRES[name].label));
-  try {
-    const saved = localStorage.getItem("lyre-sound");
+  {
+    const saved = prefGet("Sound"); // ADR 0037
     if (saved && [...sel.options].some(o => o.value === saved)) sel.value = saved;
-  } catch (e) {}
-  sel.addEventListener("change", () => {
-    try { localStorage.setItem("lyre-sound", sel.value); } catch (e) {}
-  });
+  }
+  sel.addEventListener("change", () => prefSet("Sound", sel.value));
 }
 wireSoundPicker();
 

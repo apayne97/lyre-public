@@ -66,7 +66,46 @@ def write_blocks(blocks):
         f.write((SEP.join(blocks) + "\n") if blocks else "")
 
 
+def settings_device(text):
+    """ADR 0037: for a "Settings:" block, its device name lower-cased ("" = the shared block); else None."""
+    for line in text.split("\n"):
+        if line.strip():
+            m = re.match(r"^Settings:\s*(.*)$", line.strip(), re.I)
+            return m.group(1).strip().lower() if m else None
+    return None
+
+
+def apply_settings_changes(blocks, changes):
+    """Mirror of applySettingsChanges in settings.js. Each change is {device, from, text}; text ""
+    removes the block. The shared block is added first, device blocks after the last settings block."""
+    blocks = list(blocks)
+    for ch in changes:
+        dev = ch.get("device")
+        frm = ch.get("from", dev)
+        text = (ch.get("text") or "").strip()
+        want = (frm or "").lower()
+        idx = next((i for i, b in enumerate(blocks) if settings_device(b) == want), None)
+        if idx is not None:
+            if text:
+                blocks[idx] = text
+            else:
+                del blocks[idx]
+        elif text:
+            if dev is None:
+                blocks.insert(0, text)
+            else:
+                last = max((i for i, b in enumerate(blocks) if settings_device(b) is not None), default=-1)
+                if last == -1:
+                    blocks.append(text)
+                else:
+                    blocks.insert(last + 1, text)
+    return blocks
+
+
 def parse_header(text):
+    dev = settings_device(text)
+    if dev is not None:  # ADR 0037: keyed on its device name, never a song or a set
+        return "\x00settings:" + dev, ""
     # ADR 0028: a "Setlist: name" block is keyed on its name, flagged so it never matches a song.
     for line in text.split("\n"):
         if line.strip():
@@ -126,8 +165,18 @@ class NoCacheHandler(http.server.SimpleHTTPRequestHandler):
         super().do_GET()
 
     def do_POST(self):
-        if READONLY and self.path == "/api/songs":
+        if READONLY and self.path in ("/api/songs", "/api/settings"):
             self._json(403, {"error": READONLY_MSG})
+            return
+        if self.path == "/api/settings":  # ADR 0037
+            try:
+                changes = self._read_json_body()["changes"]
+                assert isinstance(changes, list)
+            except (json.JSONDecodeError, KeyError, TypeError, ValueError, AssertionError):
+                self._json(400, {"error": "Expected JSON body {\"changes\": [...]}"})
+                return
+            write_blocks(apply_settings_changes(read_blocks(), changes))
+            self._json(200, {"ok": True})
             return
         if self.path != "/api/songs":
             self.send_response(404)

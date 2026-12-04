@@ -115,6 +115,13 @@ async function deleteSongFromLocalFile(handle, title, artist, setlist = false) {
   return kept.length !== blocks.length;
 }
 
+// ADR 0037: one write for every settings block that changed. A local file has a single
+// writer on one machine, so the fresh read here is all the guard it needs.
+async function saveSettingsToLocalFile(handle, changes) {
+  const blocks = splitDriveBlocks(await readLocalFile(handle));
+  await writeLocalFile(handle, joinDriveBlocks(applySettingsChanges(blocks, changes)));
+}
+
 // ---------- IndexedDB persistence for the handle across reloads ----------
 const LOCAL_FILE_DB = "lyre-local-file", LOCAL_FILE_STORE = "handle", LOCAL_FILE_KEY = "handle";
 

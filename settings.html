@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Settings</title>
+<link rel="icon" type="image/svg+xml" href="favicon.svg">
+<script src="themeboot.js"></script>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Onest:wght@700&display=swap">
+<link rel="stylesheet" href="style.css">
+<style>
+  /* Same look as the Setlist page and the editors: ocean borders, rounded cards, pill segments. */
+  .st-page { max-width: 680px; }
+  .st-source { display: flex; justify-content: center; margin: 0 0 14px; }
+  .st-card { border: 1.5px solid var(--border); border-radius: 12px; background: var(--bg-elevated); padding: 12px 14px; margin: 0 0 12px; }
+  .st-card p { margin: 0 0 10px; }
+  .st-card .st-actions { margin-top: 4px; }
+  .st-picker { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 0 0 14px; }
+  .st-picker label { font-weight: 700; }
+  .st-picker select { flex: 1 1 200px; min-height: 44px; padding: 6px 10px; font: inherit; font-weight: 700; color: var(--text); background: var(--bg-elevated); border: 2px solid var(--ocean-deep); border-radius: 10px; }
+  .st-group { margin: 0 0 16px; }
+  .st-group h2 { margin: 0; font-size: inherit; }
+  .st-list { border: 1.5px solid var(--border); border-radius: 12px; background: var(--bg-elevated); overflow: hidden; }
+  .st-row { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; align-items: center; min-height: 52px; padding: 8px 14px; border-bottom: 1px solid var(--border); }
+  .st-row:last-child { border-bottom: 0; }
+  .st-label { font-weight: 700; }
+  .st-ctl { display: flex; align-items: center; gap: 8px; justify-content: flex-end; }
+  .st-ctl input[type="number"], .st-ctl input[type="text"], .st-ctl select { font: inherit; color: var(--text); background: var(--bg); border: 1.5px solid var(--border); border-radius: 10px; padding: 6px 10px; min-height: 38px; box-sizing: border-box; width: 11em; max-width: 100%; }
+  .st-ctl select { width: auto; max-width: min(15em, 48vw); }
+  .st-row > * { min-width: 0; }
+  .st-ctl input:focus-visible, .st-ctl select:focus-visible, .st-seg button:focus-visible, .st-card button:focus-visible, .st-savebar button:focus-visible { outline: 2px solid var(--ocean-light); outline-offset: 1px; }
+  .st-seg { display: inline-flex; }
+  .st-seg button { min-height: 38px; padding: 4px 16px; border: 2px solid var(--ocean-deep); background: var(--bg); color: var(--text); font: inherit; font-size: 0.9rem; font-weight: 700; cursor: pointer; }
+  .st-seg button:first-child { border-radius: 999px 0 0 999px; margin-right: -2px; }
+  .st-seg button:last-child { border-radius: 0 999px 999px 0; }
+  .st-seg button[aria-pressed="true"] { background: var(--ocean-deep); color: #fff; }
+  .st-seg button[data-v="live"]::before { content: ""; display: inline-block; width: 0.6em; height: 0.6em; margin-right: 0.45em; border-radius: 50%; background: #e53935; box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.55); }
+  .st-sub { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; font-size: 0.78rem; opacity: 0.85; }
+  .st-tag { border: 1px solid var(--border); border-radius: 999px; padding: 0 8px; }
+  .st-tag.mine { border-color: var(--coral); color: var(--coral); }
+  .st-reset { min-height: 32px; padding: 0 10px; border: 1.5px solid var(--border); border-radius: 10px; background: transparent; color: var(--text); font: inherit; font-size: 0.8rem; font-weight: 600; cursor: pointer; }
+  .st-reset:hover { background: var(--bg-hover); }
+  .st-reset[disabled] { visibility: hidden; }
+  .st-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .st-btn, .st-actions button, .st-picker button, .st-savebar button { min-height: 44px; padding: 0 16px; font: inherit; font-weight: 700; color: var(--text); background: var(--bg-elevated); border: 2px solid var(--ocean-deep); border-radius: 12px; cursor: pointer; }
+  .st-btn:hover:not(:disabled), .st-actions button:hover:not(:disabled), .st-picker button:hover:not(:disabled), .st-savebar button:hover:not(:disabled) { background: var(--bg-hover); }
+  .st-card button.primary, .st-savebar button.primary { background: var(--ocean-deep); color: #fff; }
+  .st-card button.primary:hover:not(:disabled), .st-savebar button.primary:hover:not(:disabled) { background: var(--ocean-light); border-color: var(--ocean-light); }
+  button.st-danger { color: var(--coral); border-color: var(--coral); background: transparent; }
+  button.st-danger:hover:not(:disabled) { background: var(--coral); color: #fff; }
+  .st-actions button:disabled, .st-savebar button:disabled { opacity: 0.35; cursor: default; }
+  .st-card input[type="text"] { font: inherit; color: var(--text); background: var(--bg); border: 1.5px solid var(--border); border-radius: 10px; padding: 8px 10px; min-height: 44px; box-sizing: border-box; flex: 1 1 160px; }
+  .st-savebar { position: sticky; bottom: 0; z-index: 5; background: var(--bg); border-top: 1.5px solid var(--border); padding: 10px 0; margin-top: 8px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .st-savebar #stCount { font-weight: 700; color: var(--coral); }
+  .st-savebar .st-why { flex: 1 1 100%; font-size: 0.85rem; }
+  .st-warn { font-size: 0.82rem; font-weight: 600; color: #8a5a00; margin: 0 0 12px; }
+  .st-footer { margin: 20px 0 0; font-size: 0.9rem; }
+  .st-footer dt { font-weight: 700; margin-top: 8px; opacity: 0.7; font-size: 0.72rem; text-transform: uppercase; letter-spacing: .05em; }
+  .st-footer dd { margin: 2px 0 0; }
+  .st-row input[type="checkbox"] { accent-color: var(--ocean-deep); }
+  /* The outline is a rail fixed to the right edge, beside the scrollbar. */
+  .st-outline { position: fixed; right: 14px; top: 50%; transform: translateY(-50%); z-index: 6; display: flex; flex-direction: column; align-items: stretch; gap: 6px; padding: 8px; border: 1.5px solid var(--border); border-radius: 14px; background: var(--bg-elevated); }
+  .st-outline button { min-height: 36px; padding: 0 12px; border: 2px solid var(--ocean-deep); border-radius: 999px; background: var(--bg); color: var(--text); font: inherit; font-size: 0.82rem; font-weight: 700; cursor: pointer; text-align: left; white-space: nowrap; }
+  .st-outline button:hover { background: var(--bg-hover); }
+  .st-outline button.current { background: var(--ocean-deep); color: #fff; }
+  .st-outline .st-ol-short { display: none; }
+  @media (max-width: 900px) {
+    .st-outline { right: 6px; padding: 5px; gap: 5px; }
+    .st-outline button { width: 36px; padding: 0; text-align: center; }
+    .st-outline .st-ol-full { display: none; }
+    .st-outline .st-ol-short { display: inline; }
+    .st-page { padding-right: 52px; }
+  }
+  .st-outline button:focus-visible, .st-head:focus-visible { outline: 2px solid var(--ocean-light); outline-offset: 1px; }
+  .st-group { scroll-margin-top: 12px; }
+  .st-head { display: flex; align-items: center; gap: 6px; width: 100%; margin: 0 0 6px; padding: 4px 2px; border: 0; background: none; color: var(--coral); font: inherit; font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; cursor: pointer; text-align: left; }
+  .st-head .st-caret { display: inline-block; transition: transform 0.15s; }
+  .st-group.collapsed .st-caret { transform: rotate(-90deg); }
+  .st-group.collapsed .st-list { display: none; }
+  .st-group.collapsed { margin-bottom: 8px; }
+</style>
+</head>
+<body>
+<div class="wrap st-page">
+  <div class="app-header">
+    <div class="ah-row">
+    <a class="brand" href="progressions.html">
+  <svg class="brand-mark" viewBox="0 0 600 600" aria-hidden="true">
+    <circle cx="300" cy="300" r="240" fill="#04223a" stroke="var(--border)" stroke-width="6"/>
+    <path d="M 208.80 275.56 Q 238.80 163.60 300.00 60.00" fill="none" stroke="#046997" stroke-width="56" stroke-linecap="round"/>
+    <path d="M 431.90 223.85 Q 483.87 313.85 507.85 420.00" fill="none" stroke="#60dd8e" stroke-width="56" stroke-linecap="round"/>
+    <path d="M 352.29 495.13 Q 270.32 517.10 180.00 507.85" fill="none" stroke="#4DBEDF" stroke-width="56" stroke-linecap="round"/>
+    <path d="M 300.00 60.00 Q 379.94 133.84 431.90 223.85" fill="none" stroke="#60dd8e" stroke-width="56" stroke-linecap="round"/>
+    <path d="M 507.85 420.00 Q 434.25 473.17 352.29 495.13" fill="none" stroke="#4DBEDF" stroke-width="56" stroke-linecap="round"/>
+    <path d="M 180.00 507.85 Q 178.80 387.52 208.80 275.56" fill="none" stroke="#046997" stroke-width="56" stroke-linecap="round"/>
+  </svg>
+  <span class="brand-text">Lyre</span>
+</a>
+    <h1>Settings</h1>
+    <div class="ah-actions">
+    <button type="button" class="theme-toggle" id="themeToggle" title="Toggle light/dark"></button>
+    </div>
+    </div>
+    <nav class="page-switch">
+    <a href="theory.html">Theory</a>
+    <a href="progressions.html">Progressions</a>
+    <a href="setlist.html">Setlist</a>
+    <a href="settings.html" class="active">Settings</a>
+  </nav>
+  </div>
+
+  <div class="st-source">
+    <button type="button" class="source-chip" id="sourceChipBtn" title="Where your songs and settings live. Change it on the Progressions page.">
+      <span class="source-dot" id="sourceChipDot"></span>
+      <span class="source-chip-icon" id="sourceChipIcon">&#127760;</span>
+      <span class="source-chip-label" id="sourceChipLabel">Public songs</span>
+      <span class="source-chip-file" id="sourceChipFile"></span>
+    </button>
+  </div>
+
+  <nav class="st-outline" id="stOutline" aria-label="Settings sections"></nav>
+
+  <div class="st-card hidden" id="stName">
+    <p><strong>What do you call this device?</strong> Settings can differ per device (a phone, an iPad, a laptop). Two browsers with the same name share a block.</p>
+    <div class="st-actions">
+      <input type="text" id="stNameInput" list="stNameList" maxlength="30" placeholder="iPad" autocomplete="off" aria-label="Device name">
+      <datalist id="stNameList"></datalist>
+      <button type="button" id="stNameSet">Set name</button>
+    </div>
+  </div>
+
+  <div class="st-card hidden" id="stMigrate">
+    <p id="stMigrateText"></p>
+    <div class="st-actions">
+      <button type="button" id="stMigDevice" class="primary">Save this device's values</button>
+      <button type="button" id="stMigShared">Use these for every device</button>
+      <button type="button" id="stMigDefaults">Start from defaults</button>
+    </div>
+  </div>
+
+  <div class="st-picker">
+    <label for="stView">Editing</label>
+    <select id="stView"></select>
+    <button type="button" id="stRename" class="hidden">Rename</button>
+    <button type="button" id="stDelete" class="hidden st-danger">Delete this device</button>
+  </div>
+
+  <div id="stRows"></div>
+  <div class="st-warn hidden" id="stWarn"></div>
+
+  <div class="st-savebar">
+    <button type="button" id="stSave" class="primary" disabled>Save</button>
+    <button type="button" id="stResetAll" class="st-danger">Reset all</button>
+    <span id="stCount"></span>
+    <span class="st-why" id="stWhy"></span>
+  </div>
+
+  <dl class="st-footer">
+    <dt>This device</dt>
+    <dd id="stFootDevice"></dd>
+    <dt>Songs file</dt>
+    <dd id="stFootFile"></dd>
+  </dl>
+</div>
+<script src="theory.js"></script>
+<script src="settings.js"></script>
+<script src="theme.js"></script>
+<script src="songs.js"></script>
+<script src="drive.js"></script>
+<script src="localfile.js"></script>
+<script src="songsource.js"></script>
+<script src="songstore.js"></script>
+<script src="settingspage.js"></script>
+</body>
+</html>
