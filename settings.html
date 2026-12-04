@@ -81,7 +81,10 @@
 </style>
 </head>
 <body>
-<a class="brand" href="progressions.html">
+<div class="wrap st-page">
+  <div class="app-header">
+    <div class="ah-row">
+    <a class="brand" href="progressions.html">
   <svg class="brand-mark" viewBox="0 0 600 600" aria-hidden="true">
     <circle cx="300" cy="300" r="240" fill="#04223a" stroke="var(--border)" stroke-width="6"/>
     <path d="M 208.80 275.56 Q 238.80 163.60 300.00 60.00" fill="none" stroke="#046997" stroke-width="56" stroke-linecap="round"/>
@@ -93,15 +96,18 @@
   </svg>
   <span class="brand-text">Lyre</span>
 </a>
-<button type="button" class="theme-toggle" id="themeToggle" title="Toggle light/dark"></button>
-<div class="wrap st-page">
-  <h1>Settings</h1>
-  <nav class="page-switch">
+    <h1>Settings</h1>
+    <div class="ah-actions">
+    <button type="button" class="theme-toggle" id="themeToggle" title="Toggle light/dark"></button>
+    </div>
+    </div>
+    <nav class="page-switch">
     <a href="theory.html">Theory</a>
     <a href="progressions.html">Progressions</a>
     <a href="setlist.html">Setlist</a>
     <a href="settings.html" class="active">Settings</a>
   </nav>
+  </div>
 
   <div class="st-source">
     <button type="button" class="source-chip" id="sourceChipBtn" title="Where your songs and settings live. Change it on the Progressions page.">

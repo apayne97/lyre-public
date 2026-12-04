@@ -10,18 +10,6 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<a class="brand" href="progressions.html">
-  <svg class="brand-mark" viewBox="0 0 600 600" aria-hidden="true">
-    <circle cx="300" cy="300" r="240" fill="#04223a" stroke="var(--border)" stroke-width="6"/>
-    <path d="M 208.80 275.56 Q 238.80 163.60 300.00 60.00" fill="none" stroke="#046997" stroke-width="56" stroke-linecap="round"/>
-    <path d="M 431.90 223.85 Q 483.87 313.85 507.85 420.00" fill="none" stroke="#60dd8e" stroke-width="56" stroke-linecap="round"/>
-    <path d="M 352.29 495.13 Q 270.32 517.10 180.00 507.85" fill="none" stroke="#4DBEDF" stroke-width="56" stroke-linecap="round"/>
-    <path d="M 300.00 60.00 Q 379.94 133.84 431.90 223.85" fill="none" stroke="#60dd8e" stroke-width="56" stroke-linecap="round"/>
-    <path d="M 507.85 420.00 Q 434.25 473.17 352.29 495.13" fill="none" stroke="#4DBEDF" stroke-width="56" stroke-linecap="round"/>
-    <path d="M 180.00 507.85 Q 178.80 387.52 208.80 275.56" fill="none" stroke="#046997" stroke-width="56" stroke-linecap="round"/>
-  </svg>
-  <span class="brand-text">Lyre</span>
-</a>
 
 <dialog class="editor-dialog" id="setEditor" aria-labelledby="setEditorTitle">
   <form method="dialog" id="setEditorForm" class="editor-dialog-body">
@@ -60,15 +48,33 @@
     </div>
   </form>
 </dialog>
-<button type="button" class="theme-toggle" id="themeToggle" title="Toggle light/dark"></button>
 <div class="wrap wrap-wide sl-page">
-  <h1>Setlist</h1>
-  <nav class="page-switch">
+  <div class="app-header">
+    <div class="ah-row">
+    <a class="brand" href="progressions.html">
+  <svg class="brand-mark" viewBox="0 0 600 600" aria-hidden="true">
+    <circle cx="300" cy="300" r="240" fill="#04223a" stroke="var(--border)" stroke-width="6"/>
+    <path d="M 208.80 275.56 Q 238.80 163.60 300.00 60.00" fill="none" stroke="#046997" stroke-width="56" stroke-linecap="round"/>
+    <path d="M 431.90 223.85 Q 483.87 313.85 507.85 420.00" fill="none" stroke="#60dd8e" stroke-width="56" stroke-linecap="round"/>
+    <path d="M 352.29 495.13 Q 270.32 517.10 180.00 507.85" fill="none" stroke="#4DBEDF" stroke-width="56" stroke-linecap="round"/>
+    <path d="M 300.00 60.00 Q 379.94 133.84 431.90 223.85" fill="none" stroke="#60dd8e" stroke-width="56" stroke-linecap="round"/>
+    <path d="M 507.85 420.00 Q 434.25 473.17 352.29 495.13" fill="none" stroke="#4DBEDF" stroke-width="56" stroke-linecap="round"/>
+    <path d="M 180.00 507.85 Q 178.80 387.52 208.80 275.56" fill="none" stroke="#046997" stroke-width="56" stroke-linecap="round"/>
+  </svg>
+  <span class="brand-text">Lyre</span>
+</a>
+    <h1>Setlist</h1>
+    <div class="ah-actions">
+    <button type="button" class="theme-toggle" id="themeToggle" title="Toggle light/dark"></button>
+    </div>
+    </div>
+    <nav class="page-switch">
     <a href="theory.html">Theory</a>
     <a href="progressions.html">Progressions</a>
     <a href="setlist.html" class="active">Setlist</a>
     <a href="settings.html">Settings</a>
   </nav>
+  </div>
 
   <div class="sl-sticky">
   <div class="sl-top">
@@ -151,7 +157,6 @@
     </div>
   </section>
 </div>
-<button type="button" class="theme-toggle" id="themeToggle" title="Toggle light/dark"></button>
 
 <script src="settings.js"></script>
 <script src="theme.js"></script>

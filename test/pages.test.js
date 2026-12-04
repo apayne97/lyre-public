@@ -153,3 +153,15 @@ test("Progressions: the toolbar is never stacked above the open song editor", ()
   }
   assert.match(css, /body\.editor-open \.prog-toolbar \{/);
 });
+
+test("all three pages share one app-header: brand, h1, theme toggle, nav pills; no absolute header buttons", () => {
+  const css = read("style.css");
+  for (const f of ["theory.html", "progressions.html", "setlist.html"]) {
+    const html = read(f);
+    const hdr = html.slice(html.indexOf('<div class="app-header"'), html.indexOf('<nav class="page-switch">'));
+    for (const piece of ['class="brand"', "<h1>", 'id="themeToggle"', 'class="ah-actions"']) assert.ok(hdr.includes(piece), `${f} header has ${piece}`);
+    assert.equal(html.split('id="themeToggle"').length - 1, 1, `${f} has exactly one theme toggle`);
+  }
+  assert.match(css, /--ctl-h: 44px/);
+  assert.doesNotMatch(css, /\.(theme-toggle|back-btn|share-icon|brand) \{[^}]*position: absolute/);
+});
