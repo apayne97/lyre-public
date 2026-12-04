@@ -134,7 +134,7 @@ function applySettingsChanges(blocks, changes) {
     && (settingsBlockDevice(b) === null) === (name === null);
   for (const ch of changes) {
     const from = ch.from !== undefined ? ch.from : ch.device;
-    const text = serializeSettings(ch.device, ch.values);
+    const text = ch.text !== undefined ? ch.text : serializeSettings(ch.device, ch.values);
     const idx = out.findIndex(b => same(b, from));
     if (idx !== -1) {
       if (text) out[idx] = text; else out.splice(idx, 1);
@@ -148,6 +148,29 @@ function applySettingsChanges(blocks, changes) {
     }
   }
   return out;
+}
+
+// ---------- What a Save would write (ADR 0037 section 4) ----------
+// A model is { shared: values, devices: [{ name, from, values }] }; `from` is the name the block
+// has in the file (null for a device added on the page). Returns { changes, count }: the
+// changes for applySettingsChanges, and how many lines (plus renames and removals) differ.
+function settingsModelChanges(original, work) {
+  const changes = [];
+  let count = 0;
+  const diff = (a, b) => SETTING_DEFS.filter(d => JSON.stringify(a[d.name]) !== JSON.stringify(b[d.name])).length;
+  const sd = diff(original.shared, work.shared);
+  if (sd) { changes.push({ device: null, values: work.shared }); count += sd; }
+  const kept = new Set();
+  for (const w of work.devices) {
+    const o = w.from === null ? null : original.devices.find(x => x.name.toLowerCase() === w.from.toLowerCase());
+    if (o) kept.add(o);
+    const dd = diff(o ? o.values : {}, w.values);
+    const renamed = !!o && o.name !== w.name;
+    if (!o && !dd) continue; // a new device with nothing set writes nothing
+    if (dd || renamed) { changes.push({ device: w.name, from: o ? o.name : w.name, values: w.values }); count += dd + (renamed ? 1 : 0); }
+  }
+  for (const o of original.devices) if (!kept.has(o)) { changes.push({ device: o.name, values: {} }); count += 1; }
+  return { changes, count };
 }
 
 // ---------- Precedence (ADR 0037 section 3) ----------
@@ -188,6 +211,7 @@ function cacheSettingsFromBlocks(texts) {
     shared: s.shared ? serializeSettings(null, s.shared) : null,
     device: dev ? serializeSettings(dev.name, dev.values) : null,
     deviceName: name,
+    active: texts.some(t => isSettingsBlock(t)), // any settings block, even a comment-only one
   }));
   return s;
 }
@@ -196,7 +220,7 @@ function cacheSettingsFromBlocks(texts) {
 // settings were ever read from a file (then today's localStorage preferences apply, ADR 0037 s6).
 function savedSettingLayers() {
   const c = readSettingsCache();
-  if (!c || (!c.shared && !c.device)) return null;
+  if (!c || !c.active) return null;
   return {
     shared: c.shared ? parseSettingsText(c.shared).values : {},
     device: c.device && c.deviceName === getDeviceName() ? parseSettingsText(c.device).values : {},

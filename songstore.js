@@ -60,7 +60,7 @@ async function storeSaveSettings(changes) {
     await saveSettingsToDrive(driveFileId, changes);
     repaintSource();
   } else {
-    const res = await fetch("/api/settings", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ changes: changes.map(c => ({ device: c.device, from: c.from !== undefined ? c.from : c.device, text: serializeSettings(c.device, c.values) })) }) });
+    const res = await fetch("/api/settings", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ changes: changes.map(c => ({ device: c.device, from: c.from !== undefined ? c.from : c.device, text: c.text !== undefined ? c.text : serializeSettings(c.device, c.values) })) }) });
     if (!res.ok) {
       const body = await res.json().catch(() => ({}));
       throw new Error(res.status === 403 && body.error ? body.error : "save failed");

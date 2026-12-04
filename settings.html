@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Settings</title>
+<link rel="icon" type="image/svg+xml" href="favicon.svg">
+<script src="themeboot.js"></script>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Onest:wght@700&display=swap">
+<link rel="stylesheet" href="style.css">
+<style>
+  .st-page { max-width: 640px; }
+  .st-source { display: flex; justify-content: center; margin: 0 0 12px; }
+  .st-picker { display: flex; align-items: center; gap: 8px; margin: 0 0 12px; }
+  .st-picker select { flex: 1; min-height: 44px; }
+  .st-notice { border: 1.5px solid var(--border); border-radius: 10px; background: var(--bg-elevated); padding: 12px; margin: 0 0 12px; }
+  .st-notice p { margin: 0 0 8px; }
+  .st-notice .st-actions { margin-top: 8px; }
+  .st-group { margin: 16px 0 0; }
+  .st-group h2 { font-size: 1rem; margin: 0 0 4px; }
+  .st-row { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; align-items: center; min-height: 44px; padding: 6px 0; border-bottom: 1px solid var(--border); }
+  .st-label { font-weight: 600; }
+  .st-ctl { display: flex; align-items: center; gap: 8px; justify-content: flex-end; }
+  .st-ctl input[type="number"], .st-ctl input[type="text"], .st-ctl select { min-height: 36px; width: 9.5em; }
+  .st-ctl input[type="checkbox"] { width: 22px; height: 22px; }
+  .st-sub { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; font-size: 0.8rem; opacity: 0.85; }
+  .st-tag { border: 1px solid var(--border); border-radius: 999px; padding: 0 8px; }
+  .st-tag.mine { border-color: var(--terracotta); }
+  .st-reset { min-height: 32px; font-size: 0.8rem; }
+  .st-reset[disabled] { visibility: hidden; }
+  .st-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+  .st-actions button, .st-picker button { min-height: 44px; }
+  .st-savebar { position: sticky; bottom: 0; background: var(--bg); border-top: 1.5px solid var(--border); padding: 10px 0; margin-top: 16px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .st-savebar .st-why { flex: 1 1 100%; font-size: 0.85rem; }
+  .st-warn { font-size: 0.85rem; color: #c77d00; margin: 8px 0 0; }
+  .st-footer { margin-top: 20px; font-size: 0.9rem; }
+  .st-footer dt { font-weight: 600; margin-top: 8px; }
+  .st-footer dd { margin: 0; }
+</style>
+</head>
+<body>
+<a class="brand" href="progressions.html">
+  <svg class="brand-mark" viewBox="0 0 600 600" aria-hidden="true">
+    <circle cx="300" cy="300" r="240" fill="#04223a" stroke="var(--border)" stroke-width="6"/>
+    <path d="M 208.80 275.56 Q 238.80 163.60 300.00 60.00" fill="none" stroke="#046997" stroke-width="56" stroke-linecap="round"/>
+    <path d="M 431.90 223.85 Q 483.87 313.85 507.85 420.00" fill="none" stroke="#60dd8e" stroke-width="56" stroke-linecap="round"/>
+    <path d="M 352.29 495.13 Q 270.32 517.10 180.00 507.85" fill="none" stroke="#4DBEDF" stroke-width="56" stroke-linecap="round"/>
+    <path d="M 300.00 60.00 Q 379.94 133.84 431.90 223.85" fill="none" stroke="#60dd8e" stroke-width="56" stroke-linecap="round"/>
+    <path d="M 507.85 420.00 Q 434.25 473.17 352.29 495.13" fill="none" stroke="#4DBEDF" stroke-width="56" stroke-linecap="round"/>
+    <path d="M 180.00 507.85 Q 178.80 387.52 208.80 275.56" fill="none" stroke="#046997" stroke-width="56" stroke-linecap="round"/>
+  </svg>
+  <span class="brand-text">Lyre</span>
+</a>
+<button type="button" class="theme-toggle" id="themeToggle" title="Toggle light/dark"></button>
+<div class="wrap st-page">
+  <h1>Settings</h1>
+  <nav class="page-switch">
+    <a href="theory.html">Theory</a>
+    <a href="progressions.html">Progressions</a>
+    <a href="setlist.html">Setlist</a>
+    <a href="settings.html" class="active">Settings</a>
+  </nav>
+
+  <div class="st-source">
+    <button type="button" class="source-chip" id="sourceChipBtn" title="Where your songs and settings live. Change it on the Progressions page.">
+      <span class="source-dot" id="sourceChipDot"></span>
+      <span class="source-chip-icon" id="sourceChipIcon">&#127760;</span>
+      <span class="source-chip-label" id="sourceChipLabel">Public songs</span>
+      <span class="source-chip-file" id="sourceChipFile"></span>
+    </button>
+  </div>
+
+  <div class="st-notice hidden" id="stName">
+    <p><strong>What do you call this device?</strong> Settings can differ per device (a phone, an iPad, a laptop). Two browsers with the same name share a block.</p>
+    <div class="st-actions">
+      <input type="text" id="stNameInput" list="stNameList" maxlength="30" placeholder="iPad" autocomplete="off" aria-label="Device name">
+      <datalist id="stNameList"></datalist>
+      <button type="button" id="stNameSet">Set name</button>
+    </div>
+  </div>
+
+  <div class="st-notice hidden" id="stMigrate">
+    <p id="stMigrateText"></p>
+    <div class="st-actions">
+      <button type="button" id="stMigDevice" class="primary">Save this device's values</button>
+      <button type="button" id="stMigShared">Use these for every device</button>
+      <button type="button" id="stMigDefaults">Start from defaults</button>
+    </div>
+  </div>
+
+  <div class="st-picker">
+    <label for="stView">Editing</label>
+    <select id="stView"></select>
+    <button type="button" id="stRename" class="hidden">Rename</button>
+    <button type="button" id="stDelete" class="hidden">Delete this device</button>
+  </div>
+
+  <div id="stRows"></div>
+  <div class="st-warn hidden" id="stWarn"></div>
+
+  <div class="st-savebar">
+    <button type="button" id="stSave" class="primary" disabled>Save</button>
+    <button type="button" id="stResetAll">Reset all</button>
+    <span id="stCount"></span>
+    <span class="st-why" id="stWhy"></span>
+  </div>
+
+  <dl class="st-footer">
+    <dt>This device</dt>
+    <dd id="stFootDevice"></dd>
+    <dt>Songs file</dt>
+    <dd id="stFootFile"></dd>
+  </dl>
+</div>
+<script src="theory.js"></script>
+<script src="settings.js"></script>
+<script src="theme.js"></script>
+<script src="songs.js"></script>
+<script src="drive.js"></script>
+<script src="localfile.js"></script>
+<script src="songsource.js"></script>
+<script src="songstore.js"></script>
+<script src="settingspage.js"></script>
+</body>
+</html>
