@@ -1662,10 +1662,12 @@ svg .lit { filter: brightness(1.4) drop-shadow(0 0 5px var(--ink)); stroke: var(
 input.name-chord { flex: 1; min-width: 0; padding: 4px 10px; border: 1.5px solid var(--border); border-radius: 8px; background: var(--bg); }
 input.name-chord:focus { outline: none; border-color: var(--state-chord); }
 input.name-chord.invalid { border-color: #b00020; }
-/* Faint tints that tie each rail section to its colour on the circle. */
+/* Solid tints (pale in light mode, deep in dark) that tie each rail section to its colour on the circle. */
 .scale-panel, .chord-panel { padding: 10px; border-radius: 10px; }
-.scale-panel { margin-bottom: 10px; background: rgba(77, 190, 223, 0.12); }
-.chord-panel { background: rgba(247, 69, 152, 0.10); border-top: 0; }
+.scale-panel { margin-bottom: 10px; background: #cdeaf4; }
+.chord-panel { background: #fbd5e5; border-top: 0; }
+:root[data-theme="dark"] .scale-panel { background: #1a6482; }
+:root[data-theme="dark"] .chord-panel { background: #7a2a55; }
 .rail-row { display: flex; align-items: center; gap: 8px; }
 .rail-row select { flex: 1; min-width: 0; font: inherit; font-size: 0.9rem; }
 .view-select { display: inline-flex; align-items: center; gap: 8px; font-size: 0.85rem; font-weight: 700; }
