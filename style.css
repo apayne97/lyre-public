@@ -645,15 +645,13 @@ select optgroup {
 .hl-barlen { color: #9a6ad0; font-weight: 600; }
 .hl-dur { color: var(--terracotta); }
 .editor-strip, .editor-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin-bottom: 8px; font-size: 0.8rem; }
-.editor-strip .vs-ctl, .editor-tools .et-group { display: inline-flex; align-items: center; gap: 4px; }
+.editor-tools .et-group { display: inline-flex; align-items: center; gap: 4px; }
 .editor-strip input[type=number], .editor-strip input[type=text], .editor-tools input[type=number] {
   width: 4.2em; padding: 3px 4px; border: 1.5px solid var(--border); border-radius: 5px;
   background: var(--bg); color: var(--text); font: inherit;
 }
 .editor-strip input[type=text] { width: 3.2em; }
 .editor-strip button, .editor-tools button, .editor-tools select { padding: 3px 8px; font-size: 0.78rem; }
-.editor-strip .vs-write:disabled { opacity: 0.4; cursor: default; }
-.vs-mark { color: var(--ocean-deep); font-size: 0.72rem; font-weight: 600; }
 .vs-toggle { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
 .enharmonic-row .vs-toggle input[type="checkbox"] { appearance: auto; -webkit-appearance: checkbox; width: 14px; height: 14px; opacity: 1; position: static; pointer-events: auto; }
 .editor-outline {
@@ -2077,3 +2075,16 @@ dialog.editor-dialog { border-radius: 16px; box-shadow: 0 20px 60px rgba(0, 0, 0
   .page-switch { gap: 4px; }
   .page-switch a { padding: 6px 11px; font-size: 0.8rem; }
 }
+.editor-dirty { color: #b45309; font-size: 0.8rem; font-weight: 600; align-self: center; }
+.edit-song-btn.has-unsaved::after { content: " \2022"; color: #b45309; }
+.save-settings-btn { padding: 3px 8px; font-size: 0.78rem; }
+.ed-key-btn { display: inline-flex; align-items: center; gap: 4px; }
+.ed-key-wheel { display: inline-flex; width: 24px; height: 24px; }
+.add-dialog { max-width: min(640px, 94vw); width: 100%; max-height: 80vh; overflow: auto; padding: 14px 16px; border-radius: 10px; border: 1px solid var(--border, #888); background: var(--bg, #fff); color: var(--ink, inherit); }
+.add-dialog::backdrop { background: rgba(0,0,0,0.45); }
+.add-dialog-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; }
+.add-dialog-hint { font-size: 0.8rem; opacity: 0.75; margin-bottom: 8px; }
+.add-dialog h4 { margin: 12px 0 4px; font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.04em; opacity: 0.7; }
+.add-row { display: flex; gap: 10px; align-items: flex-start; justify-content: space-between; padding: 6px 0; border-top: 1px solid rgba(128,128,128,0.25); }
+.add-row-text { display: flex; flex-direction: column; gap: 2px; font-size: 0.85rem; min-width: 0; }
+.add-row-text code { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 0.78rem; opacity: 0.85; }
