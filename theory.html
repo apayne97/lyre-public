@@ -55,6 +55,7 @@
         <button id="playChordBtn" class="play-btn hidden" type="button">&#9654; Play chord</button>
         <span class="tempo"><label for="tempo">Speed</label><input type="range" id="tempo" min="0.5" max="2" step="0.25" value="1"></span>
       </div>
+      <div class="scale-panel">
       <div class="name-block">
         <div class="name-scale" id="scaleName"></div>
       </div>
@@ -63,11 +64,12 @@
         <select id="scale" aria-label="Scale"></select>
         <span id="enharmonicPicker"></span>
       </div>
+      </div>
       <div class="chord-panel hidden" id="overlayControls">
         <h3 class="rail-title">Chord</h3>
       <div class="rail-row chord-head">
         <select id="chordRoot"></select>
-        <div class="name-chord" id="chordName"></div>
+        <input type="text" class="name-chord" id="chordName" aria-label="Chord symbol: type one, e.g. Dm7, then press Enter" title="Type a chord, e.g. Dm7 or Bb7#9, then press Enter" autocomplete="off" autocapitalize="off" spellcheck="false">
       </div>
       <div id="chordButtons"></div>
       <div class="hidden" id="chordSelects">
@@ -327,7 +329,7 @@ function render() {
       // as hollow rings, so you can see where the chord sits within it.
       renderCircle(chordToneIdx, enabledGroups, wrap, toneIdx, tones, undefined, chord.tones);
       overlayView = buildOverlayView(rootName, tones, chordRootName, chord.tones);
-      chordNameEl.textContent = `${chordRootName}${chord.symbol}`;
+      chordNameEl.value = `${chordRootName}${chord.symbol}`;
     } else {
       // Chord by itself: the circle is the plain chord circle (dark dots with
       // degree numbers), and the instrument / notation marks are coloured by
@@ -338,7 +340,7 @@ function render() {
         rootName: chordRootName, tones: chord.tones, toneIdx: chordToneIdx,
         styles: chord.tones.map((t, i) => ({ ...OVERLAY_STYLES.chord, fill: toneColor(chordToneIdx, i) })),
       };
-      chordNameEl.textContent = `${chordRootName}${chord.symbol}`;
+      chordNameEl.value = `${chordRootName}${chord.symbol}`;
     }
     chordNameEl.classList.remove("hidden");
     currentChordRootName = chordRootName;
@@ -588,12 +590,7 @@ function init() {
       localStorage.setItem("lyre-chord-set-active", activeSetName && activeSetName !== "__shared__" ? activeSetName : "");
     } catch (e) {}
   }
-  function loadChip(i) {
-    const set = activeSet();
-    if (!set || !set.chords[i]) return;
-    const f = chordSymbolToFields(set.chords[i]);
-    if (!f) return;
-    setPos = i;
+  function applyChordFields(f) {
     for (const id of CHORD_FIELDS) {
       const el = $(id);
       if (el.value !== f[id] && [...el.options].some(o => o.value === f[id])) el.value = f[id];
@@ -601,6 +598,22 @@ function init() {
     }
     render();
   }
+  function loadChip(i) {
+    const set = activeSet();
+    if (!set || !set.chords[i]) return;
+    const f = chordSymbolToFields(set.chords[i]);
+    if (!f) return;
+    setPos = i;
+    applyChordFields(f);
+  }
+  // The chord name box: type a chord symbol and the picker follows.
+  const chordNameBox = $("chordName");
+  chordNameBox.addEventListener("change", () => {
+    const f = chordSymbolToFields(chordNameBox.value.trim().replace(/\u266d/g, "b").replace(/\u266f/g, "#"));
+    if (f) { setPos = -1; applyChordFields(f); renderChordSets(); }
+    else { chordNameBox.classList.add("invalid"); setTimeout(() => chordNameBox.classList.remove("invalid"), 1200); render(); }
+  });
+  chordNameBox.addEventListener("keydown", e => { if (e.key === "Enter") chordNameBox.blur(); });
   function renderChordSets() {
     const sel = $("chordSetSelect");
     sel.innerHTML = "";
