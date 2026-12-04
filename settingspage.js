@@ -53,6 +53,7 @@ function paintAll() {
   paintPicker();
   paintNotices();
   paintRows();
+  paintOutline();
   paintSaveBar();
   paintFooter();
 }
@@ -153,15 +154,56 @@ function controlFor(def, value) {
   return el;
 }
 
+// Which groups are folded away, kept for this page visit only (ADR 0037 lists the browser's keys exhaustively).
+const collapsed = new Set();
+const GROUPS = ["Playback", "Song display", "Look and feel", "Editor"];
+const groupId = (g) => "st-sec-" + g.toLowerCase().replace(/[^a-z]+/g, "-");
+
+function openGroup(g, open) {
+  if (open) collapsed.delete(g); else collapsed.add(g);
+  const sec = $(groupId(g));
+  sec.classList.toggle("collapsed", !open);
+  sec.querySelector(".st-head").setAttribute("aria-expanded", String(open));
+}
+
+// The sticky outline: one pill per group; a click opens the group and scrolls to it.
+function paintOutline() {
+  const nav = $("stOutline");
+  nav.textContent = "";
+  for (const g of GROUPS) {
+    const b = document.createElement("button");
+    b.type = "button"; b.textContent = g; b.dataset.group = g;
+    b.addEventListener("click", () => { openGroup(g, true); $(groupId(g)).scrollIntoView({ behavior: "smooth", block: "start" }); });
+    nav.appendChild(b);
+  }
+  markCurrentGroup();
+}
+// The pill of the group at the top of the page is highlighted.
+function markCurrentGroup() {
+  let cur = GROUPS[0];
+  for (const g of GROUPS) { const el = $(groupId(g)); if (el && el.getBoundingClientRect().top <= 90) cur = g; }
+  if (window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 2) cur = GROUPS[GROUPS.length - 1]; // at the bottom, the last group
+  $("stOutline").querySelectorAll("button").forEach(b => b.classList.toggle("current", b.dataset.group === cur));
+}
+window.addEventListener("scroll", markCurrentGroup, { passive: true });
+
 function paintRows() {
   const host = $("stRows");
   host.textContent = "";
   const cantEdit = shownKey !== "shared" && !viewDevice();
-  for (const group of ["Playback", "Song display", "Look and feel", "Editor"]) {
+  for (const group of GROUPS) {
     const sec = document.createElement("section");
-    sec.className = "st-group";
-    const list = document.createElement("div"); list.className = "st-list";
-    const h = document.createElement("h2"); h.textContent = group; sec.appendChild(h);
+    sec.className = "st-group" + (collapsed.has(group) ? " collapsed" : "");
+    sec.id = groupId(group);
+    const list = document.createElement("div"); list.className = "st-list"; list.id = sec.id + "-list";
+    const h = document.createElement("h2");
+    const head = document.createElement("button");
+    head.type = "button"; head.className = "st-head";
+    head.setAttribute("aria-expanded", String(!collapsed.has(group))); head.setAttribute("aria-controls", sec.id + "-list");
+    head.innerHTML = '<span class="st-caret" aria-hidden="true">\u25BE</span>';
+    head.append(group);
+    head.addEventListener("click", () => openGroup(group, collapsed.has(group)));
+    h.appendChild(head); sec.appendChild(h);
     for (const def of SETTING_DEFS.filter(d => d.group === group)) {
       const eff = effective(def);
       const row = document.createElement("div");

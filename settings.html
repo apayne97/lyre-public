@@ -19,7 +19,7 @@
   .st-picker label { font-weight: 700; }
   .st-picker select { flex: 1 1 200px; min-height: 44px; padding: 6px 10px; font: inherit; font-weight: 700; color: var(--text); background: var(--bg-elevated); border: 2px solid var(--ocean-deep); border-radius: 10px; }
   .st-group { margin: 0 0 16px; }
-  .st-group h2 { margin: 0 0 6px 2px; font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--coral); }
+  .st-group h2 { margin: 0; font-size: inherit; }
   .st-list { border: 1.5px solid var(--border); border-radius: 12px; background: var(--bg-elevated); overflow: hidden; }
   .st-row { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; align-items: center; min-height: 52px; padding: 8px 14px; border-bottom: 1px solid var(--border); }
   .st-row:last-child { border-bottom: 0; }
@@ -57,6 +57,17 @@
   .st-footer dt { font-weight: 700; margin-top: 8px; opacity: 0.7; font-size: 0.72rem; text-transform: uppercase; letter-spacing: .05em; }
   .st-footer dd { margin: 2px 0 0; }
   .st-row input[type="checkbox"] { accent-color: var(--ocean-deep); }
+  .st-outline { position: sticky; top: 0; z-index: 6; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; padding: 8px 0; margin: 0 0 10px; background: var(--bg); border-bottom: 1px solid var(--border); }
+  .st-outline button { min-height: 36px; padding: 0 14px; border: 2px solid var(--ocean-deep); border-radius: 999px; background: var(--bg-elevated); color: var(--text); font: inherit; font-size: 0.85rem; font-weight: 700; cursor: pointer; }
+  .st-outline button:hover { background: var(--bg-hover); }
+  .st-outline button.current { background: var(--ocean-deep); color: #fff; }
+  .st-outline button:focus-visible, .st-head:focus-visible { outline: 2px solid var(--ocean-light); outline-offset: 1px; }
+  .st-group { scroll-margin-top: 64px; }
+  .st-head { display: flex; align-items: center; gap: 6px; width: 100%; margin: 0 0 6px; padding: 4px 2px; border: 0; background: none; color: var(--coral); font: inherit; font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; cursor: pointer; text-align: left; }
+  .st-head .st-caret { display: inline-block; transition: transform 0.15s; }
+  .st-group.collapsed .st-caret { transform: rotate(-90deg); }
+  .st-group.collapsed .st-list { display: none; }
+  .st-group.collapsed { margin-bottom: 8px; }
 </style>
 </head>
 <body>
@@ -90,6 +101,8 @@
       <span class="source-chip-file" id="sourceChipFile"></span>
     </button>
   </div>
+
+  <nav class="st-outline" id="stOutline" aria-label="Settings sections"></nav>
 
   <div class="st-card hidden" id="stName">
     <p><strong>What do you call this device?</strong> Settings can differ per device (a phone, an iPad, a laptop). Two browsers with the same name share a block.</p>
