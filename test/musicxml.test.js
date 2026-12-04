@@ -90,9 +90,9 @@ test("fallback XML parser handles entities, CDATA, DOCTYPE and self-closing tags
 
 test("an imported voice is written as one indented continuation line per 4 bars", async () => {
   const { result, song } = await importAndParse("simple.musicxml");
-  const melody = result.text.split("\n").filter(l => l.startsWith("-[Notes]") || /^\s+\| \(/.test(l));
+  const melody = result.text.split("\n").filter(l => l.startsWith("-[Notation]") || /^\s+\| \(/.test(l));
   assert.equal(melody.length, 2, "5 bars -> 4 + 1");
-  assert.match(melody[0], /^-\[Notes\] /);
+  assert.match(melody[0], /^-\[Notation\] /);
   assert.match(melody[1], /^ {2}\| \(/);
   assert.equal(melody[0].split(" | ").length, 4);
   assert.equal(song.notationBlocks[0].voices.length, 1);
@@ -121,16 +121,16 @@ async function importXml(xml) {
 test("plain repeats import as |: and :| (ADR 0009), with the count and no warning", async () => {
   const { result, song } = await importXml(barsXml(4, { 2: { left: FWD }, 3: { right: back(3) } }));
   assert.deepEqual(plain(result.warnings), []);
-  assert.equal(result.text, "Melody:\n-[Notes] (C5@1-) |: (C5@1-) | (C5@1-) :|x3 (C5@1-)");
+  assert.equal(result.text, "Melody:\n-[Notation] (C5@1-) |: (C5@1-) | (C5@1-) :|x3 (C5@1-)");
   assert.deepEqual(plain(song.notationBlocks[0].repeats), [{ from: 1, to: 3, times: 3 }]);
 });
 
 test("a backward repeat with no opener repeats from the first bar; :|: joins two repeats", async () => {
   const a = await importXml(barsXml(3, { 2: { right: back() } }));
-  assert.equal(a.result.text, "Melody:\n-[Notes] (C5@1-) | (C5@1-) :| (C5@1-)");
+  assert.equal(a.result.text, "Melody:\n-[Notation] (C5@1-) | (C5@1-) :| (C5@1-)");
   assert.deepEqual(plain(a.song.notationBlocks[0].repeats), [{ from: 0, to: 2, times: 2 }]);
   const b = await importXml(barsXml(4, { 1: { left: FWD }, 2: { right: back() }, 3: { left: FWD }, 4: { right: back(4) } }));
-  assert.equal(b.result.text, "Melody:\n-[Notes] |: (C5@1-) | (C5@1-) :|: (C5@1-) | (C5@1-) :|x4");
+  assert.equal(b.result.text, "Melody:\n-[Notation] |: (C5@1-) | (C5@1-) :|: (C5@1-) | (C5@1-) :|x4");
   assert.deepEqual(plain(b.song.notationBlocks[0].repeats), [{ from: 0, to: 2, times: 2 }, { from: 2, to: 4, times: 4 }]);
 });
 

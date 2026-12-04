@@ -125,13 +125,13 @@ test("a percussion voice uses units per beat too", () => {
 });
 
 test("notation helpers use the block's meter", () => {
-  const s = parseSongText("Title: T\nTime: 7/8\n\nMel:\n-[Notes] C4@1 | D4@1 | E4@1 | F4@1");
+  const s = parseSongText("Title: T\nTime: 7/8\n\nMel:\n-[Notation] C4@1 | D4@1 | E4@1 | F4@1");
   const block = s.notationBlocks[0];
   assert.equal(block.meter.beats, 7);
   assert.equal(notationBarCount(block), 4);
   assert.equal(notationPlayPlan(block, undefined, 3).offset, 28);
   assert.equal(expandNotationRepeats(block).endPos, 56);
-  const rep = parseSongText("Title: T\nTime: 6/8\n\nMel:\n-[Notes] |: C4@1 | D4@1 :|x3");
+  const rep = parseSongText("Title: T\nTime: 6/8\n\nMel:\n-[Notation] |: C4@1 | D4@1 :|x3");
   assert.equal(expandNotationRepeats(rep.notationBlocks[0]).endPos, 3 * 2 * 12);
 });
 
@@ -146,7 +146,7 @@ test("-[Time] changes one section; the next goes back to the header", () => {
 });
 
 test("-[Time] with explicit groups, on a notation block, and its errors", () => {
-  const n = parseSongText("Title: T\n\nMel:\n-[Time] 7/8 3+2+2\n-[Notes] C4@1 D4@4");
+  const n = parseSongText("Title: T\n\nMel:\n-[Time] 7/8 3+2+2\n-[Notation] C4@1 D4@4");
   assert.ok(!n.error, n.error);
   assert.deepEqual(plain(n.notationBlocks[0].meter.groups), [3, 2, 2]);
   assert.equal(n.notationBlocks[0].meter.beats, 7);
@@ -182,7 +182,7 @@ test("a (7/8) bar's pins use eighth beats while its neighbours use quarters", ()
 });
 
 test("copy rhythm writes pins in the block's own beats", () => {
-  const r = copyRhythmLines(["-[Notes] C4@1 D4@5 E4@7.2"], parseTimeSpec("7/8").meter, { lengths: false });
+  const r = copyRhythmLines(["-[Notation] C4@1 D4@5 E4@7.2"], parseTimeSpec("7/8").meter, { lengths: false });
   assert.equal(r.lines[0], "-[Rhythm] @1 @5 @7.2");
 });
 
@@ -267,13 +267,13 @@ test("playbackBars: a per-bar override changes that bar's length, not the sectio
 });
 
 test("meterAtLine: the nearest -[Time] in the section, else the header", () => {
-  const text = "Title: T\nTime: 6/8\n\nA:\n-[Notes] C4@1\n\nB:\n-[Time] 7/8\n-[Notes] C4@1\n\nC:\n-[Notes] C4@1";
+  const text = "Title: T\nTime: 6/8\n\nA:\n-[Notation] C4@1\n\nB:\n-[Time] 7/8\n-[Notation] C4@1\n\nC:\n-[Notation] C4@1";
   const lines = text.split("\n");
   const at = (i) => meterAtLine(text, i).beats;
-  assert.equal(at(lines.indexOf("-[Notes] C4@1")), 6);
+  assert.equal(at(lines.indexOf("-[Notation] C4@1")), 6);
   assert.equal(at(lines.indexOf("-[Time] 7/8") + 1), 7);
   assert.equal(at(lines.length - 1), 6, "the next section goes back to the header");
-  assert.equal(meterAtLine("Title: T\nBeats: 3\n\nA:\n-[Notes] C4@1", 4).beats, 3);
+  assert.equal(meterAtLine("Title: T\nBeats: 3\n\nA:\n-[Notation] C4@1", 4).beats, 3);
 });
 
 test("the editor highlighter knows Time:, -[Time] and a bar's (n/d) prefix", () => {

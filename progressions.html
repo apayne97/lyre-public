@@ -134,12 +134,13 @@
         <label class="vs-toggle" title="Show the text box as ordinary text, without the colouring (this device only)"><input type="checkbox" id="edPlain"> Plain editor</label>
       </div>
       <div class="editor-tools editor-desktop" id="editorTools">
-        <button type="button" id="edCopyRhythm" title="On a -[Notes] line: add a -[Rhythm] line below it with the same note positions">Copy rhythm</button>
+        <button type="button" id="edCopyRhythm" title="On a -[Notation] line: add a -[Rhythm] line below it with the same note positions">Copy rhythm</button>
         <span class="et-group"><button type="button" id="edWrapLines" title="Wrap the -[...] line under the cursor into lines of this many bars">Wrap line at</button><input type="number" id="edWrapN" min="1" max="32" value="4" aria-label="Bars per line"> bars</span>
         <span class="et-group"><button type="button" id="edTranspose" title="Transpose the chords and notes of the section under the cursor by this many semitones (negative = down)">Transpose section</button><input type="number" id="edSemis" min="-11" max="11" value="2" aria-label="Semitones"> semitones</span>
         <span class="et-group">Octave <button type="button" id="edOctUp" title="Move every note of this section up an octave">&uarr;</button><button type="button" id="edOctDown" title="Move every note of this section down an octave">&darr;</button></span>
         <button type="button" id="edClean" title="In this section, drop octave digits and note lengths that the previous note already gives">Clean syntax</button>
         <button type="button" id="edFixSpacing" title="Put a space on each side of every bar line and repeat sign in the whole song (a glued &quot;|Bb-7&quot; becomes &quot;| Bb-7&quot;)">Fix bar spacing</button>
+        <button type="button" id="edMigrateNotes" title="Rename the deprecated -[Notes] lines of the whole song to -[Notation]">Notes &rarr; Notation</button>
         <button type="button" id="edAdd" title="Add a section or line: each choice says what goes in it and shows the syntax">Add&hellip;</button>
         <button type="button" id="edOrigKey" class="ed-key-btn" title="Set the song's Original Key: header on the key circle"><span class="ed-key-wheel" id="edOrigKeyWheel"></span><span id="edOrigKeyText">Original key</span></button>
       </div>
@@ -1211,6 +1212,12 @@ function initSongEditor() {
   document.getElementById("edOctUp").addEventListener("click", () => sectionTransform("octave", 1));
   document.getElementById("edOctDown").addEventListener("click", () => sectionTransform("octave", -1));
   document.getElementById("edClean").addEventListener("click", () => sectionTransform("clean", 0));
+  document.getElementById("edMigrateNotes").addEventListener("click", () => {
+    showError("");
+    const r = migrateNotesTag(ta.value);
+    if (!r.count) { showError("No -[Notes] line to rename."); return; }
+    applyNewText(r.text);
+  });
   document.getElementById("edFixSpacing").addEventListener("click", () => {
     showError("");
     const r = fixBarSpacing(ta.value);

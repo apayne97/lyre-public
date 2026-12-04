@@ -94,38 +94,38 @@ BeatWidth: 70
 Original Key: C
 
 Ode to Joy:
--[Notes] [E4,G4]@1.1 [E,G] [F,A] [G,B] | [G,B] [F,A] [E,G] [D,F]
--[Notes] C4@1.1 B3 A G | F E D G
+-[Notation] [E4,G4]@1.1 [E,G] [F,A] [G,B] | [G,B] [F,A] [E,G] [D,F]
+-[Notation] C4@1.1 B3 A G | F E D G
 -[Chords] C | G
 
 Note durations (C4:8 sets an eighth, and it sticks):
--[Notes] C4:8 D E F G A B C5 | R:4 E4:8 G E:4 D:8 C | C4:8. D:16 E:4 F G
+-[Notation] C4:8 D E F G A B C5 | R:4 E4:8 G E:4 D:8 C | C4:8. D:16 E:4 F G
 
 Key signature (add a -[Key] line):
 -[Key] Ab
--[Notes] Ab4@1.1 C5 Eb5 C5 | Db5@2.1 Bb4 Ab4 Eb4 | [Ab4,C5]@3.1
+-[Notation] Ab4@1.1 C5 Eb5 C5 | Db5@2.1 Bb4 Ab4 Eb4 | [Ab4,C5]@3.1
 -[Chords] Ab | Db | Ab
 
 Key signature from a scale (-[Key] <tonic> <scale>):
 -[Key] E byzantine
--[Notes] E4@1.1 F4 G#4 A4 | B4@2.1 C5 D#5 E5 | [E4,G#4,B4]@3.1
+-[Notation] E4@1.1 F4 G#4 A4 | B4@2.1 C5 D#5 E5 | [E4,G#4,B4]@3.1
 -[Chords] E | E | E
 
 Block repeats:
--[Notes] |: C4 D4 E4 F4 | G4 F4 E4 D4 :|x3 | C4@1
+-[Notation] |: C4 D4 E4 F4 | G4 F4 E4 D4 :|x3 | C4@1
 
 Auto Chords:
--[Notes] [E4,G4] [F4,A4] [E4,G4] [D4,F4,B4]
--[Notes] C4 D4 C3 G3
+-[Notation] [E4,G4] [F4,A4] [E4,G4] [D4,F4,B4]
+-[Notation] C4 D4 C3 G3
 -[Chords] auto
 
 Chart grammar in a block (-[Chords] reads like a chart):
 -[Chords] C Am | %1 || |: F G | C :|x2 | N.C. | -
--[Notes] C4@1 | A3@1 | F3@1 | G3@1 | C4@1 | r@1 | C4@1
+-[Notation] C4@1 | A3@1 | F3@1 | G3@1 | C4@1 | r@1 | C4@1
 
 Lyrics in a block (">" lines fill the chart rows):
 -[Chords] C Am | F || G | C
--[Notes] C4@1 | A3@1 | F3@1 | G3@1 | C4@1
+-[Notation] C4@1 | A3@1 | F3@1 | G3@1 | C4@1
 > | a lyric line | with a pin@3.1 || a second row
 > (V2) | second verse | words || more words
 
@@ -140,21 +140,21 @@ Notes: Load this song in the editor (Edit) to see the text behind each example.
 
 Montuno (click a bar number to play from there):
 -[Rhythm] (@1.1 @2.1 @2.3 @3.3 @4.3) | (@1.3 @2.3 @3.1 @4) | (@1.1 @2.1 @2.3 @3.3 @4.3) | (@1.3 @2.3 @3.1 @4)
--[Notes] [G3,G4] [C4,Eb4] [Ab3,Ab4] [C4,Eb4] [G3,G4] [C4,Eb4] [Ab3,Ab4] [Ab3,Ab4] [C4,Eb4] [G3,G4] [B3,D4] [F3,F4] [F#3,F#4] [G3,G4] [B3,D4] [G3,G4] B3 D4
+-[Notation] [G3,G4] [C4,Eb4] [Ab3,Ab4] [C4,Eb4] [G3,G4] [C4,Eb4] [Ab3,Ab4] [Ab3,Ab4] [C4,Eb4] [G3,G4] [B3,D4] [F3,F4] [F#3,F#4] [G3,G4] [B3,D4] [G3,G4] B3 D4
 
 Rhythm with note lengths (:N before the @ pin, sticky until changed):
 -[Rhythm] (:8@1.1 @1.3 @2.1 @2.3) :4@3 @4
--[Notes] C4 D4 E4 F4 G4 E4
+-[Notation] C4 D4 E4 F4 G4 E4
 
 Tumbao (a rhythm and a tie, see Edit):
--[Notes] (C4@1 F3@2.3 G3@4) | D4@2.3-C4@4
+-[Notation] (C4@1 F3@2.3 G3@4) | D4@2.3-C4@4
 
 Clave (-[Perc] hits have no pitch):
 -[Perc] 1.1 2.3 4 | 2 3
 
 Seven-eight (-[Time] 7/8: a beat is an eighth, so @5 is the fifth eighth):
 -[Time] 7/8
--[Notes] C4@1 Eb4@3 G4@5 C5@7 | Bb4@1-
+-[Notation] C4@1 Eb4@3 G4@5 C5@7 | Bb4@1-
 
 Six-eight:
 -[Time] 6/8
@@ -241,10 +241,10 @@ Structure:
 Montuno:
 -[Key] Cm
 -[Rhythm] (@1.1 @2.1 @2.3 @3.3 @4.3) | (@1.3 @2.3 @3.1 @4) | (@1.1 @2.1 @2.3 @3.3 @4.3) | (@1.3 @2.3 @3.1 @4)
--[Notes] [G3,G4] [C4,Eb4] [Ab3,Ab4] [C4,Eb4] [G3,G4] [C4,Eb4] [Ab3,Ab4] [Ab3,Ab4] [C4,Eb4] [G3,G4] [B3,D4] [F3,F4] [F#3,F#4] [G3,G4] [B3,D4] [G3,G4] B3 D4
+-[Notation] [G3,G4] [C4,Eb4] [Ab3,Ab4] [C4,Eb4] [G3,G4] [C4,Eb4] [Ab3,Ab4] [Ab3,Ab4] [C4,Eb4] [G3,G4] [B3,D4] [F3,F4] [F#3,F#4] [G3,G4] [B3,D4] [G3,G4] B3 D4
 
 Tumbao:
--[Notes] (C4@1 F3@2.3 G3@4) | D4@2.3-C4@4
+-[Notation] (C4@1 F3@2.3 G3@4) | D4@2.3-C4@4
 
 Clave:
 -[Perc] 1.1 2.3 4 | 2 3
