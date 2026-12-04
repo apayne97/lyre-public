@@ -112,23 +112,21 @@
       </div>
       <div class="sub-wheels" id="subWheels"></div>
       <div class="chord-set" id="chordSetTray">
-        <h3 class="rail-title">Chord set</h3>
+        <h3 class="rail-title">Progression</h3>
         <div class="rail-row">
-          <select id="chordSetSelect" aria-label="Chord set"></select>
-          <button type="button" id="chordSetRename" class="cb-btn cs-icon" title="Rename this set" aria-label="Rename set">&#9998;</button>
-          <button type="button" id="chordSetDelete" class="cb-btn cs-icon" title="Delete this set" aria-label="Delete set">&#10005;</button>
+          <select id="chordSetSelect" aria-label="Progression"></select>
+          <button type="button" id="chordSetRename" class="cb-btn cs-icon" title="Rename this progression" aria-label="Rename progression">&#9998;</button>
+          <button type="button" id="chordSetDelete" class="cb-btn cs-icon" title="Delete this progression" aria-label="Delete progression">&#10005;</button>
         </div>
         <div class="chord-set-chips" id="chordSetChips"></div>
-        <button type="button" id="chordSetAdd" class="src-btn primary cs-add" title="Add the chord shown above to the end of the set">+ Add this chord</button>
+        <button type="button" id="chordSetAdd" class="src-btn primary cs-add" title="Add the chord shown above to the end of the progression">+ Add current chord</button>
         <div class="cs-step">
-          <button type="button" id="chordSetPrev" class="cb-btn" title="Previous chord in the set">&#9664; Prev</button>
-          <button type="button" id="chordSetPlay" class="play-btn">&#9654; Play set</button>
-          <button type="button" id="chordSetNext" class="cb-btn" title="Next chord in the set">Next &#9654;</button>
+          <button type="button" id="chordSetPrev" class="cb-btn" title="Previous chord in the progression">&#9664; Prev</button>
+          <button type="button" id="chordSetPlay" class="play-btn">&#9654; Play</button>
+          <button type="button" id="chordSetNext" class="cb-btn" title="Next chord in the progression">Next &#9654;</button>
         </div>
-        <div class="cs-foot">
-          <button type="button" id="chordSetCopy" class="src-link" title="Copy the set as text: Name: Dm7 G7 Cmaj7">Copy text</button>
-          <button type="button" id="chordSetPaste" class="src-link" title="Add a set from text: Name: Dm7 G7 Cmaj7">Paste&hellip;</button>
-        </div>
+        <input type="text" id="chordSetEdit" class="cs-edit" placeholder="Type chords: Dm7 G7 Cmaj7" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Edit the progression as text (Enter to apply)" title="The chords as text. Edit or paste, then press Enter.">
+        <button type="button" id="chordSetCopy" class="src-btn cs-copy" title="Copy the progression as text: Name: Dm7 G7 Cmaj7">Copy progression</button>
         <div class="hint" id="chordSetMsg" role="status"></div>
       </div>
       </div>
@@ -623,7 +621,7 @@ function init() {
     const chips = $("chordSetChips");
     chips.innerHTML = "";
     if (!set) {
-      chips.textContent = "No chord set yet: add this chord to start one.";
+      chips.textContent = "No progression yet: add the current chord or type chords below.";
     } else {
       set.chords.forEach((sym, i) => {
         const chip = document.createElement("span");
@@ -655,9 +653,10 @@ function init() {
         });
         chips.appendChild(chip);
       });
-      if (!set.chords.length) chips.textContent = "Empty: add this chord.";
+      if (!set.chords.length) chips.textContent = "Empty: add the current chord or type chords below.";
     }
     const n = set ? set.chords.length : 0;
+    $("chordSetEdit").value = set ? set.chords.join(" ") : "";
     for (const id of ["chordSetPrev", "chordSetNext", "chordSetPlay", "chordSetCopy"]) $(id).disabled = n === 0;
     $("chordSetRename").disabled = !set;
     $("chordSetRename").title = set === sharedSet ? "Save this shared set under a name" : "Rename this set";
@@ -677,11 +676,11 @@ function init() {
   $("chordSetAdd").addEventListener("click", () => {
     setMsg("");
     const symbol = savableChordSymbol(chordFieldValues());
-    if (!symbol) { setMsg("This chord can't be written in the chart grammar (a flat/sharp 5th triad, a minor with a sharp 5th, or +\u0394), so it can't go in a set."); return; }
+    if (!symbol) { setMsg("This chord can't be written in the chart grammar (a flat/sharp 5th triad, a minor with a sharp 5th, or +\u0394), so it can't go in a progression."); return; }
     if (sharedSet && activeSetName === "__shared__") saveShared();
     let set = activeSet();
-    if (!set) { const name = uniqueChordSetName(chordSets, "Chord set"); set = { name, chords: [] }; chordSets.push(set); activeSetName = name; }
-    if (set.chords.length >= CHORD_SET_MAX_CHORDS) { setMsg(`A set holds at most ${CHORD_SET_MAX_CHORDS} chords.`); return; }
+    if (!set) { const name = uniqueChordSetName(chordSets, "Progression"); set = { name, chords: [] }; chordSets.push(set); activeSetName = name; }
+    if (set.chords.length >= CHORD_SET_MAX_CHORDS) { setMsg(`A progression holds at most ${CHORD_SET_MAX_CHORDS} chords.`); return; }
     set.chords.push(symbol);
     setPos = set.chords.length - 1;
     persistSets(); renderChordSets();
@@ -689,7 +688,7 @@ function init() {
   $("chordSetRename").addEventListener("click", () => {
     let set = activeSet();
     if (!set) return;
-    const wanted = prompt("Name for this set:", set.name);
+    const wanted = prompt("Name for this progression:", set.name);
     if (wanted === null || !wanted.trim()) return;
     if (set === sharedSet) { saveShared(); set = activeSet(); }
     if (wanted.trim() === set.name) { persistSets(); renderChordSets(); return; }
@@ -702,7 +701,7 @@ function init() {
     if (!set) return;
     if (set === sharedSet) { sharedSet = null; activeSetName = null; }
     else {
-      if (!confirm(`Delete the set "${set.name}"?`)) return;
+      if (!confirm(`Delete the progression "${set.name}"?`)) return;
       chordSets = chordSets.filter(s => s !== set); activeSetName = null;
     }
     setPos = -1; persistSets(); renderChordSets();
@@ -724,7 +723,7 @@ function init() {
     return playTones(currentChordRootName, currentChordTones, tempo());
   });
   const setPlayBtn = $("chordSetPlay");
-  const stopSetPlay = () => { if (setLoop.isPlaying()) { setLoop.stop(); } setPlayBtn.textContent = "\u25b6 Play set"; };
+  const stopSetPlay = () => { if (setLoop.isPlaying()) { setLoop.stop(); } setPlayBtn.textContent = "\u25b6 Play"; };
   setPlayBtn.addEventListener("click", () => {
     if (setLoop.isPlaying()) { stopSetPlay(); return; }
     for (const [loop, btn] of [[scaleLoop, playBtn], [chordLoop, playChordBtn]]) if (loop.isPlaying()) { loop.stop(); btn.textContent = btn.dataset.idle; }
@@ -739,18 +738,27 @@ function init() {
     if (!set) return;
     const text = serializeChordSet(set);
     try { await navigator.clipboard.writeText(text); setMsg("Copied: " + text); }
-    catch (e) { prompt("Copy this set:", text); }
+    catch (e) { prompt("Copy this progression:", text); }
   });
-  $("chordSetPaste").addEventListener("click", () => {
-    const text = prompt("Paste a set, e.g.  ii-V-I in C: Dm7 G7 Cmaj7");
-    if (text === null) return;
-    const parsed = parseChordSetLine(text);
-    if (!parsed) { setMsg("Couldn't read that: use  Name: Dm7 G7 Cmaj7"); return; }
-    const name = uniqueChordSetName(chordSets, parsed.name);
-    chordSets.push({ name, chords: parsed.chords });
-    activeSetName = name; sharedSet = null; setPos = -1;
+  // The entry box: the progression as text. Enter (or leaving the box) replaces
+  // the chords with what was typed or pasted; "Name: Dm7 G7" also works.
+  $("chordSetEdit").addEventListener("change", e => {
+    let text = e.target.value.trim();
+    const named = /^\s*(.+?)\s*:\s+(.*)$/.exec(text);
+    const wantedName = named ? named[1] : "Progression";
+    if (named) text = named[2];
+    const { chords, skipped } = parseChordList(text);
+    if (text && !chords.length) { setMsg("Couldn't read any chords: use  Dm7 G7 Cmaj7"); return; }
+    if (sharedSet && activeSetName === "__shared__") saveShared();
+    let set = activeSet();
+    if (!set) {
+      if (!chords.length) return;
+      set = { name: uniqueChordSetName(chordSets, wantedName), chords: [] };
+      chordSets.push(set); activeSetName = set.name;
+    }
+    set.chords = chords; setPos = -1;
     persistSets(); renderChordSets();
-    setMsg(parsed.skipped.length ? `Added; skipped: ${parsed.skipped.join(" ")}` : "");
+    setMsg(skipped.length ? `Skipped: ${skipped.join(" ")}` : "");
   });
   // A share link carries the set as chordset=Name: Dm7 G7 ... and opens it as an unsaved set.
   const chordSetFromHash = () => {

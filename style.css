@@ -1760,8 +1760,10 @@ svg .lit { filter: brightness(1.4) drop-shadow(0 0 5px var(--ink)); stroke: var(
 .chord-set .cs-step { display: grid; grid-template-columns: 1fr 1.4fr 1fr; gap: 6px; margin-bottom: 8px; }
 .chord-set .cs-step .cb-btn, .chord-set .cs-step .play-btn { text-align: center; padding: 6px 4px; }
 .chord-set .cs-step .play-btn:disabled { opacity: 0.35; cursor: default; }
-.chord-set .cs-foot { display: flex; justify-content: center; gap: 14px; font-size: 0.8rem; }
-.chord-set .src-link:disabled { opacity: 0.35; cursor: default; text-decoration: none; }
+.chord-set .cs-edit { width: 100%; box-sizing: border-box; margin-bottom: 8px; padding: 5px 8px; font: inherit; font-size: 0.85rem; border: 1.5px solid var(--border); border-radius: 8px; background: var(--bg); color: var(--text); }
+.chord-set .cs-edit:focus { outline: none; border-color: var(--ocean-deep); }
+.chord-set .cs-copy { width: 100%; padding: 6px 11px; font-size: 0.85rem; }
+.chord-set .cs-copy:disabled { opacity: 0.35; cursor: default; }
 .chord-set .hint { font-size: 12px; opacity: .8; min-height: 1em; }
 
 /* ADR 0025: the Rehearsal | Live switch. Its own row under the toolbar (not
