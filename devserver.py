@@ -5,6 +5,7 @@ tiny JSON API for saving custom chord progressions to songs-data.txt, so
 instead of living only in an in-page JS object. Saving is an upsert keyed
 on Title+Artist (case-insensitive) — re-saving the same song edits it in
 place instead of piling up duplicates."""
+import gzip
 import http.server
 import json
 import os
@@ -136,12 +137,60 @@ def same_song(a_title, a_artist, b_title, b_artist):
         and a_artist.lower() == b_artist.lower()
 
 
+_gzip_cache = {}  # (path, mtime_ns, size) -> gzipped bytes; stale keys are dropped on change
+GZIP_TYPES = ("text/", "application/javascript", "application/json", "image/svg+xml")
+
+
 class NoCacheHandler(http.server.SimpleHTTPRequestHandler):
+    # HTTP/1.1 keeps one connection for a page's ~15 files instead of one each. Every
+    # response must therefore carry a Content-Length (see _empty below).
+    protocol_version = "HTTP/1.1"
+
     def end_headers(self):
-        self.send_header("Cache-Control", "no-store, no-cache, must-revalidate")
-        self.send_header("Pragma", "no-cache")
-        self.send_header("Expires", "0")
+        # "no-cache" = always revalidate, so an edit shows on reload, but an unchanged file
+        # answers 304 (see _serve_static) instead of being sent again.
+        self.send_header("Cache-Control", "no-cache")
         super().end_headers()
+
+    def _empty(self, status):
+        self.send_response(status)
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
+    def _serve_static(self):
+        """Files only: ETag + 304, and gzip for text. Anything else (directories, missing
+        files) falls through to SimpleHTTPRequestHandler. Returns True if it answered."""
+        path = self.translate_path(self.path)
+        if not os.path.isfile(path):
+            return False
+        st = os.stat(path)
+        etag = '"%x-%x"' % (st.st_mtime_ns, st.st_size)
+        ctype = self.guess_type(path)
+        if self.headers.get("If-None-Match") == etag:
+            self.send_response(304)
+            self.send_header("ETag", etag)
+            self.end_headers()
+            return True
+        with open(path, "rb") as f:
+            body = f.read()
+        gz = "gzip" in self.headers.get("Accept-Encoding", "") and ctype.startswith(GZIP_TYPES)
+        if gz:
+            key = (path, st.st_mtime_ns, st.st_size)
+            if key not in _gzip_cache:
+                for k in [k for k in _gzip_cache if k[0] == path]:
+                    del _gzip_cache[k]
+                _gzip_cache[key] = gzip.compress(body, 6)
+            body = _gzip_cache[key]
+        self.send_response(200)
+        self.send_header("Content-Type", ctype)
+        self.send_header("ETag", etag)
+        self.send_header("Vary", "Accept-Encoding")
+        if gz:
+            self.send_header("Content-Encoding", "gzip")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+        return True
 
     def _json(self, status, obj):
         body = json.dumps(obj).encode("utf-8")
@@ -162,7 +211,8 @@ class NoCacheHandler(http.server.SimpleHTTPRequestHandler):
         if self.path.split("?")[0] == "/api/version":
             self._json(200, read_version())
             return
-        super().do_GET()
+        if not self._serve_static():
+            super().do_GET()
 
     def do_POST(self):
         if READONLY and self.path in ("/api/songs", "/api/settings"):
@@ -179,8 +229,7 @@ class NoCacheHandler(http.server.SimpleHTTPRequestHandler):
             self._json(200, {"ok": True})
             return
         if self.path != "/api/songs":
-            self.send_response(404)
-            self.end_headers()
+            self._empty(404)
             return
         try:
             text = self._read_json_body()["text"].strip()
@@ -210,8 +259,7 @@ class NoCacheHandler(http.server.SimpleHTTPRequestHandler):
             self._json(403, {"error": READONLY_MSG})
             return
         if self.path != "/api/songs":
-            self.send_response(404)
-            self.end_headers()
+            self._empty(404)
             return
         try:
             payload = self._read_json_body()
@@ -237,4 +285,4 @@ class NoCacheHandler(http.server.SimpleHTTPRequestHandler):
 
 
 if __name__ == "__main__":
-    http.server.test(HandlerClass=NoCacheHandler, port=PORT)
+    http.server.test(HandlerClass=NoCacheHandler, port=PORT, protocol="HTTP/1.1")
