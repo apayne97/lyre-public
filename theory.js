@@ -770,6 +770,49 @@ function romanNumeral(scaleRootName, chordRootName, quality) {
   return numeral;
 }
 
+// ---- Theory page: key from the circle of fifths, Roman-numeral chord bar ----
+// Root names of the circle's wedges, in wheel order (C at the top, fifths
+// clockwise); the outer ring is the major keys, the inner ring their relative
+// minors. All are ROOT_OPTIONS spellings, so they can be set on the root select.
+const FIFTHS_ROOTS = {
+  major: ["C", "G", "D", "A", "E", "B", "F#", "Db", "Ab", "Eb", "Bb", "F"],
+  minor: ["A", "E", "B", "F#", "C#", "G#", "Eb", "Bb", "F", "C", "G", "D"],
+};
+
+// The triad quality built on each degree of a 7-note scale, as
+// [{ degree, rootName, quality, numeral }] (quality and numeral are null where
+// the stacked thirds are not a major / minor / diminished / augmented triad,
+// e.g. a sus-like degree). Scales that do not have 7 notes give null: the bar
+// has no obvious one-chord-per-degree reading there.
+function scaleChords(rootName, scaleKey) {
+  const s = SCALES[scaleKey];
+  if (!s || s.intervals.length !== 7) return null;
+  const iv = s.intervals;
+  const gap = (a, b) => ((iv[b % 7] - iv[a % 7]) % 12 + 12) % 12;
+  return iv.map((interval, i) => {
+    const sp = spellDegree(rootName, interval, s.letterSteps[i]);
+    const spelled = sp.letter + (sp.acc === 1 ? "#" : sp.acc === -1 ? "b" : "");
+    // Double accidentals / E# style names are not root-select options: use the
+    // first option with the same pitch class.
+    const name = ROOT_OPTIONS.includes(spelled) ? spelled : ROOT_OPTIONS.find(n => { const x = noteInfoFromName(n); return pitchClassOf(x.letter, x.acc) === sp.pitchClass; });
+    const third = gap(i, i + 2), fifth = gap(i, i + 4);
+    const quality = third === 4 && fifth === 7 ? "major" : third === 3 && fifth === 7 ? "minor"
+      : third === 3 && fifth === 6 ? "diminished" : third === 4 && fifth === 8 ? "augmented" : null;
+    return { degree: i + 1, rootName: name, quality, numeral: quality ? romanNumeral(rootName, name, quality) : null };
+  });
+}
+
+// What clicking a circle-of-fifths wedge does: the page's key becomes that
+// key (the outer ring is the major key, the inner ring the minor key on the
+// same wedge) and the chord becomes the first one in it (I or i, as a triad).
+// Returns { root, scale, chordRoot, chordQuality }.
+function fifthsPick(index, ring) {
+  const root = FIFTHS_ROOTS[ring][index];
+  const scale = ring === "minor" ? "minor" : "major";
+  const first = scaleChords(root, scale)[0];
+  return { root, scale, chordRoot: first.rootName, chordQuality: first.quality };
+}
+
 // ---------- Playback note sequences (Instrument panel's Play button) ----------
 // Pure: which MIDI notes sound, and when. Times are seconds at normal speed;
 // the player divides by a speed factor. Kept apart from the Web Audio code
