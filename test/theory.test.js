@@ -2,7 +2,7 @@ const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const { loadLyre, plain } = require("./helpers/load-lyre.js");
 
-const { chordLightSteps, scaleLightSteps, pushHistory, arcPitchClasses, viewModeFlags, legacyViewMode, VIEW_MODES, overlayState, shortestSemitoneShift, chordSubstitutions, chordPickerPress, chordPickerActive, chordPickerEnabled, buildChord, buildScale, SCALES, buildIntervalSet, INTERVAL_ORDER, INTERVAL_DEFS } = loadLyre();
+const { chordLightSteps, scaleLightSteps, marksToLight, pushHistory, arcPitchClasses, viewModeFlags, legacyViewMode, VIEW_MODES, overlayState, shortestSemitoneShift, chordSubstitutions, chordPickerPress, chordPickerActive, chordPickerEnabled, buildChord, buildScale, SCALES, buildIntervalSet, INTERVAL_ORDER, INTERVAL_DEFS } = loadLyre();
 
 test("chord extension naming: altered top extension falls back to the last natural rung", () => {
   // The exact bug fixed 2026-09-23 — a flatted/sharped extension must never
@@ -432,6 +432,20 @@ test("playback steps: chord arpeggio then all together; scale up and down", () =
   // A scale: up through the closing octave, then back down without repeating it.
   const sc = plain(scaleLightSteps(0, buildScale("major").tones, 1));
   assert.deepEqual(sc.map(s => s.pcs[0]), [0, 2, 4, 5, 7, 9, 11, 0, 11, 9, 7, 5, 4, 2, 0]);
+});
+
+test("playback lights one mark per note: low and octave C never glow together", () => {
+  const major = buildScale("major").tones; // 0 2 4 5 7 9 11 12
+  const marks = major.map(t => ({ pc: t.interval % 12, offset: t.interval }));
+  const steps = plain(scaleLightSteps(0, major, 1));
+  // First step (root) lights only the low C; the closing C only the high one.
+  assert.deepEqual(plain(marksToLight(marks, steps[0])), [0]);
+  assert.deepEqual(plain(marksToLight(marks, steps[7])), [7]);
+  assert.deepEqual(plain(marksToLight(marks, steps[14])), [0]); // back down to the low C
+  // Chords: each pitch class lights once, on its lowest mark (C major: C E G).
+  const chordSteps = plain(chordLightSteps(0, buildChord({ quality: "major", size: "5th" }).tones, 1));
+  const all = plain(marksToLight(marks, chordSteps[chordSteps.length - 1])).map(i => marks[i].offset);
+  assert.deepEqual(all, [0, 4, 7]);
 });
 
 // ---- Wrap bars helpers ----

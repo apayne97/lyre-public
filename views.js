@@ -716,15 +716,28 @@ function chordFreqsFor(rootName, tones) {
 // off-timer fires, so each off-timer only clears its own step.
 const PLAYBACK_SVGS = ["wheel", "piano", "fret", "staff"];
 let litToken = 0;
-function lightPitchClasses(pcs) {
-  for (const id of PLAYBACK_SVGS) if (document.getElementById(id)) setLit(id, "data-pc", pcs);
+// Marks that carry data-note-offset (piano keys, staff heads) can repeat a
+// pitch class an octave apart, so those are picked by marksToLight (one
+// highlight per note); the wheel and fretboard just match data-pc.
+function lightPitchClasses(pcs, step) {
+  for (const id of PLAYBACK_SVGS) {
+    const svg = document.getElementById(id);
+    if (!svg) continue;
+    const marks = [...svg.querySelectorAll("[data-note-offset]")];
+    if (!step || !marks.length) { setLit(id, "data-pc", pcs); continue; }
+    svg.querySelectorAll(".lit").forEach(e => e.classList.remove("lit"));
+    marksToLight(marks.map(m => ({ pc: +m.dataset.pc, offset: +m.dataset.noteOffset })), step)
+      .forEach(i => marks[i].classList.add("lit"));
+    // Wheel/fret marks have no offset: still light by pitch class.
+    svg.querySelectorAll("[data-pc]:not([data-note-offset])").forEach(e => { if (pcs.includes(+e.dataset.pc)) e.classList.add("lit"); });
+  }
 }
 function clearLit() { litToken++; lightPitchClasses([]); }
 function schedulePlaybackLights(steps) {
   steps.forEach(s => {
     scheduleTimeout(() => {
       const mine = ++litToken;
-      lightPitchClasses(s.pcs);
+      lightPitchClasses(s.pcs, s);
       scheduleTimeout(() => { if (litToken === mine) lightPitchClasses([]); }, s.len * 1000);
     }, s.at * 1000);
   });
@@ -1439,7 +1452,7 @@ function renderNotation(rootName, tones, toneIdx, toneColors, styles) {
       })).textContent = symbol;
     }
 
-    const head = { cx: x, cy: y, rx: 13, ry: 10, fill: st ? stateFill(svg, st.fill) : color, "data-pc": toneIdx[i] };
+    const head = { cx: x, cy: y, rx: 13, ry: 10, fill: st ? stateFill(svg, st.fill) : color, "data-pc": toneIdx[i], "data-note-offset": tone.interval };
     if (st && st.ring) { head.stroke = st.ring; head["stroke-width"] = st.ringWidth; }
     svg.appendChild(el("ellipse", head));
     // Bare letter only — the accidental is already conveyed by the symbol
