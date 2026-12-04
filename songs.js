@@ -406,17 +406,105 @@ const BAR_SIGN_RE = /^(?:\|\|?|\|:|:\||:\|x\d+|:\|:)$/;
 function spaceBarLines(text) {
   if (!text.includes("|")) return { text, glued: [] };
   const glued = [];
+  let pos = 0; // where the token starts in `text`
   const fixed = text.split(/(\s+)/).map(tok => {
+    const at = pos;
+    pos += tok.length;
     if (!tok.includes("|") || BAR_SIGN_RE.test(tok)) return tok;
     const fix = tok.replace(/\|:(?=\d)/g, "| :")
       .replace(/:\|:|:\|x\d+|:\||\|\|:?|\|:?/g, m => ` ${m} `)
       .trim().replace(/\s+/g, " ");
-    glued.push({ token: tok, fix });
+    glued.push({ token: tok, fix, at });
     return fix;
   }).join("");
   return { text: fixed, glued };
 }
 const gluedBarMessage = (where, g) => `${where}: "${g.token}" has a bar line stuck to it: write "${g.fix}" (a bar line or repeat sign needs a space on each side).`;
+
+// Where the ADR 0031 glued tokens of a song's text are, in the editor's own terms: its line (1-based),
+// the bar on that line (the number the editor draws above the bar, which restarts on every line), the
+// section it is in ("" before the first heading), and its character range in `text` (what the editor
+// paints red). Lyric (">") lines, headings and the header block are not bar-line text and are skipped.
+const SIGN_PREFIX_RE = /^(?:\|\||\|:|:\|:|:\|x\d+|:\||\|)+/;
+function chartStartOffset(text) {
+  const trimmed = text.trim();
+  const lead = text.length - text.trimStart().length;
+  const blankIdx = trimmed.search(/\n\s*\n/);
+  if (blankIdx === -1) return lead;
+  const rest = trimmed.slice(blankIdx);
+  return lead + blankIdx + (rest.length - rest.trimStart().length);
+}
+function findGluedBars(text) {
+  const found = [];
+  const chartStart = chartStartOffset(text);
+  let section = "", offset = 0;
+  text.split("\n").forEach((line, i) => {
+    const lineStart = offset;
+    offset += line.length + 1;
+    if (lineStart < chartStart) return;
+    const t = line.trim();
+    if (t === "" || /^\s*>/.test(line)) return;
+    const heading = !t.includes("|") && /^(.+):$/.exec(t);
+    if (heading) { section = heading[1].trim(); return; }
+    const sp = spaceBarLines(line);
+    if (!sp.glued.length) return;
+    // The editor's own bar split (see highlightSongLine): the "-" / "-[Tag]" marker is not a bar.
+    const marker = /^(\s*-\s*\[[^\]]*\])/.exec(line) || /^(\s*-)/.exec(line);
+    const from = marker ? marker[0].length : 0;
+    const bars = []; // [start, end) of each non-blank piece between bar signs
+    let p = from;
+    for (const part of line.slice(from).split(/(:\|:|\|:|:\|(?:x\d+)?|\|\||\|)/)) {
+      if (part.trim() !== "" && !BAR_SIGN_RE.test(part)) bars.push([p, p + part.length]);
+      p += part.length;
+    }
+    for (const g of sp.glued) {
+      const content = g.at + (SIGN_PREFIX_RE.exec(g.token) || [""])[0].length;
+      let bar = bars.findIndex(([a, b]) => content >= a && content < b) + 1;
+      if (bar === 0) bar = bars.length + 1;
+      found.push({ line: i + 1, bar, section, token: g.token, fix: g.fix, start: lineStart + g.at, end: lineStart + g.at + g.token.length });
+    }
+  });
+  return found;
+}
+// "Section "Verse", line 3, bar 1" / "Line 3, bar 1" (no section name to show before the first heading).
+function barLocation(g, kind) {
+  const at = `line ${g.line}, bar ${g.bar}`;
+  if (g.section) return `${kind || "Section"} "${g.section}", ${at}`;
+  return at.charAt(0).toUpperCase() + at.slice(1);
+}
+// The parse error with each glued-token message (written where the section's lines are read, which no
+// longer know their line) given its line and bar, and no empty `Section ""` anywhere.
+function locateGluedErrors(error, text) {
+  const glued = findGluedBars(text);
+  const used = new Set();
+  const out = error.split("\n").map(msg => {
+    const m = /"((?:[^"\\]|\\.)*)" has a bar line stuck to it/.exec(msg);
+    if (!m) return msg;
+    const gi = glued.findIndex((g, k) => !used.has(k) && g.token === m[1]);
+    if (gi < 0) return msg;
+    used.add(gi);
+    const prefix = msg.slice(0, m.index);
+    const p = /^(Section|Notation block) "[^"]*"(.*)$/.exec(prefix);
+    if (!p) return msg;
+    const rest = p[2].replace(/^: ?$/, "");
+    return barLocation(glued[gi], p[1]) + (rest ? rest : ": ") + msg.slice(m.index);
+  }).join("\n");
+  return out.replace(/Section "": /g, "").replace(/Section ""/g, "The part before the first section");
+}
+
+// The editor's "Fix bar spacing" button: rewrite every glued bar line or repeat sign in a song's
+// text with the spacing the ADR 0031 error asks for ("|Bb-7" -> "| Bb-7"). Lyric lines (">") and
+// the Title/Artist lines are left alone. Returns { text, count } (count = tokens fixed).
+function fixBarSpacing(text) {
+  let count = 0;
+  const out = text.split("\n").map(line => {
+    if (/^\s*>/.test(line) || /^\s*(?:Title|Artist):/i.test(line)) return line;
+    const sp = spaceBarLines(line);
+    count += sp.glued.length;
+    return sp.text;
+  }).join("\n");
+  return { text: out, count };
+}
 
 // An inline "(V1)"/"(V2)" right after a ">" — e.g. "> (V1) first verse" —
 // ties that one lyric line to one specific occurrence of a repeated
@@ -2473,7 +2561,7 @@ function parseSongText(text) {
   // Title/artist ride along even on error — callers that surface a batch of
   // saved songs (loadSavedSongs) need SOME label for a chart that fails to
   // parse, since the chart itself never made it to a SONGS entry.
-  if (result.error) return { error: result.error, title, artist };
+  if (result.error) return { error: locateGluedErrors(result.error, text), title, artist };
 
   // "Structure:" is a roadmap for PLAYBACK order only — e.g. a chart with
   // one "Verse" section and one "Chorus" section can still be played
@@ -2932,18 +3020,51 @@ function highlightDurations(s) {
   return escapeHtml(s).replace(/:(?:1|2|4|8|16)\.?(?![0-9A-Za-z])/g, m => `<span class="hl-dur">${m}</span>`);
 }
 
+// Wrap columns [a, b) of one highlighted line (its text, not its tags) in <span class="hl-err">.
+// The span is closed and reopened around the highlight's own tags so the HTML stays well nested;
+// no characters are added, so the mirror still lines up with the textarea.
+function markHtmlRange(html, a, b) {
+  let out = "", pos = 0, open = false, i = 0;
+  while (i < html.length) {
+    if (html[i] === "<") {
+      const j = html.indexOf(">", i) + 1;
+      if (open) out += "</span>" + html.slice(i, j) + '<span class="hl-err">';
+      else out += html.slice(i, j);
+      i = j;
+      continue;
+    }
+    const len = html[i] === "&" ? html.indexOf(";", i) + 1 - i : 1; // an entity is one character
+    if (pos === a) { out += '<span class="hl-err">'; open = true; }
+    if (pos === b && open) { out += "</span>"; open = false; }
+    out += html.slice(i, i + len);
+    i += len; pos++;
+  }
+  if (open) out += "</span>";
+  return out.replace(/<span class="hl-err"><\/span>/g, "");
+}
+
 // The whole text -> mirror HTML. `cache` (a Map, optional) remembers per-line
-// results so a long song only re-highlights the lines that changed.
-function highlightSongText(text, cache) {
+// results so a long song only re-highlights the lines that changed. `marks`
+// (optional, [{start, end}] character ranges in `text`, e.g. findGluedBars) are painted red.
+function highlightSongText(text, cache, marks) {
   const lines = text.split("\n");
   const { start, end } = songHeaderRange(lines);
   const useCache = cache && lines.length > 300;
+  let offset = 0;
   const html = lines.map((line, i) => {
+    const lineStart = offset;
+    offset += line.length + 1;
     const inHeader = i >= start && i < end;
-    if (!useCache) return highlightSongLine(line, inHeader);
-    const key = (inHeader ? "h" : "b") + line;
-    let h = cache.get(key);
-    if (h === undefined) { h = highlightSongLine(line, inHeader); cache.set(key, h); if (cache.size > 5000) cache.clear(); }
+    let h;
+    if (!useCache) h = highlightSongLine(line, inHeader);
+    else {
+      const key = (inHeader ? "h" : "b") + line;
+      h = cache.get(key);
+      if (h === undefined) { h = highlightSongLine(line, inHeader); cache.set(key, h); if (cache.size > 5000) cache.clear(); }
+    }
+    if (marks) for (const m of marks) {
+      if (m.end > lineStart && m.start < lineStart + line.length + 1) h = markHtmlRange(h, Math.max(m.start - lineStart, 0), Math.min(m.end - lineStart, line.length));
+    }
     return h;
   }).join("\n");
   // A final empty line needs a character to take up height in a <pre>.

@@ -36,3 +36,6 @@ C || G                        C||G                (write "C || G")
 - A song file with unspaced bar lines (including songs in Drive) fails to parse until edited; the error lists every occurrence. Check the public songs file and tutorials before the parser change ships.
 - A future token that touches a bar line must stay compatible with this rule.
 - Suggested follow-up, not part of this ADR: a dated note on 0017 pointing here.
+
+## Update 2026-12-04
+The error also names where the token is, in the editor's own numbering (ADR 0024): `Section "Verse", line 5, bar 1: "C|G" has a bar line stuck to it: write "C | G".` Lines count from the first line of the text; bars restart on every line, as the numbers above the bars do. Before the first heading there is no section name to show, so the message starts `Line 5, bar 1: ...` (never `Section ""`). The editor paints each glued token red. The rule itself is unchanged; the editor's "Fix bar spacing" button rewrites every glued token in the song.

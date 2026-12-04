@@ -161,6 +161,7 @@
         <span class="et-group"><button type="button" id="edTranspose" title="Transpose the chords and notes of the section under the cursor by this many semitones (negative = down)">Transpose section</button><input type="number" id="edSemis" min="-11" max="11" value="2" aria-label="Semitones"> semitones</span>
         <span class="et-group">Octave <button type="button" id="edOctUp" title="Move every note of this section up an octave">&uarr;</button><button type="button" id="edOctDown" title="Move every note of this section down an octave">&darr;</button></span>
         <button type="button" id="edClean" title="In this section, drop octave digits and note lengths that the previous note already gives">Clean syntax</button>
+        <button type="button" id="edFixSpacing" title="Put a space on each side of every bar line and repeat sign in the whole song (a glued &quot;|Bb-7&quot; becomes &quot;| Bb-7&quot;)">Fix bar spacing</button>
         <select id="edInsert" aria-label="Insert section"><option value="">Insert section&hellip;</option></select>
       </div>
       <div class="editor-main">
@@ -1073,7 +1074,7 @@ function initSongEditor() {
   }
   function redraw() {
     redrawQueued = false;
-    mirror.innerHTML = highlightSongText(ta.value, cache);
+    mirror.innerHTML = highlightSongText(ta.value, cache, findGluedBars(ta.value)); // ADR 0031: glued bar lines are painted red
     syncLayout();
     renderOutline();
     refreshMarks();
@@ -1268,6 +1269,12 @@ function initSongEditor() {
   document.getElementById("edOctUp").addEventListener("click", () => sectionTransform("octave", 1));
   document.getElementById("edOctDown").addEventListener("click", () => sectionTransform("octave", -1));
   document.getElementById("edClean").addEventListener("click", () => sectionTransform("clean", 0));
+  document.getElementById("edFixSpacing").addEventListener("click", () => {
+    showError("");
+    const r = fixBarSpacing(ta.value);
+    if (!r.count) { showError("No bar line or repeat sign needs spacing."); return; }
+    applyNewText(r.text);
+  });
   const insertSel = document.getElementById("edInsert");
   for (const k in SECTION_TEMPLATES) {
     const o = document.createElement("option"); o.value = k; o.textContent = SECTION_TEMPLATES[k].label; insertSel.appendChild(o);

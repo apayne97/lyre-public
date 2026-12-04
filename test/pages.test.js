@@ -138,3 +138,18 @@ test("the Scales page is now Theory: nav on every page, old scales.html redirect
   assert.match(stub, /location\.replace\("theory\.html" \+ location\.search \+ location\.hash\)/);
   assert.match(stub, /http-equiv="refresh"/);
 });
+
+// Progressions' song editor is a fixed dialog (z-index 95) over a backdrop (90). The sticky
+// toolbar holds #sourcePopover, so it must not be raised above the dialog while the editor is
+// open (that painted the whole toolbar over the dialog); it goes static so the popover's own
+// z-index (300) applies against the page instead of inside the toolbar.
+test("Progressions: the toolbar is never stacked above the open song editor", () => {
+  const css = read("style.css");
+  const dialogZ = Number(/body\.editor-open #addSongRow \{[^}]*z-index:\s*(\d+)/.exec(css)[1]);
+  for (const m of css.matchAll(/body\.editor-open \.prog-toolbar \{([^}]*)\}/g)) {
+    const z = /z-index:\s*(\d+)/.exec(m[1]);
+    assert.ok(!z || Number(z[1]) < dialogZ, `toolbar z-index ${z && z[1]} would sit above the dialog (${dialogZ})`);
+    assert.match(m[1], /position:\s*static/, "the toolbar must leave its sticky stacking context while the editor is open");
+  }
+  assert.match(css, /body\.editor-open \.prog-toolbar \{/);
+});

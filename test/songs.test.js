@@ -14,7 +14,7 @@ const {
   parseKeySignature, abbreviateSectionName, resolveStructureEntry, occurrenceIndexForTag, structureOccurrences, sectionAbbreviationWarnings,
   expandNotationRepeats, notationBarCount, notationPlayedBars, notationPlayPlan,
   isSetlistBlock, parseSetlistText,
-  SONG_TEXTS, setNotesInRawText, splitLyricSegments, lyricLineShape, fitLyricFragments, parseSongHeaderTitleArtist, looksMarkdownMangled,
+  SONG_TEXTS, fixBarSpacing, findGluedBars, highlightSongText, setNotesInRawText, splitLyricSegments, lyricLineShape, fitLyricFragments, parseSongHeaderTitleArtist, looksMarkdownMangled,
 } = loadLyre();
 
 test("basic chart: sections, bars, and beat count parse", () => {
@@ -1386,10 +1386,10 @@ test("|:8@1 is a bar line and a length, not a repeat sign; signs need a space af
 
 test("ADR 0031: a bar line or repeat sign glued to text is an error that gives the spacing", () => {
   const e = chartOf("Verse:\nC|G | Am\n\nChorus:\n|:C | G:|x2\nC||G").error;
-  assert.match(e, /Section "Verse": "C\|G" has a bar line stuck to it: write "C \| G"/);
-  assert.match(e, /Section "Chorus": "\|:C" has a bar line stuck to it: write "\|: C"/);
-  assert.match(e, /Section "Chorus": "G:\|x2" has a bar line stuck to it: write "G :\|x2"/);
-  assert.match(e, /Section "Chorus": "C\|\|G" has a bar line stuck to it: write "C \|\| G"/);
+  assert.match(e, /Section "Verse", line 6, bar 1: "C\|G" has a bar line stuck to it: write "C \| G"/);
+  assert.match(e, /Section "Chorus", line 9, bar 1: "\|:C" has a bar line stuck to it: write "\|: C"/);
+  assert.match(e, /Section "Chorus", line 9, bar 2: "G:\|x2" has a bar line stuck to it: write "G :\|x2"/);
+  assert.match(e, /Section "Chorus", line 10, bar 1: "C\|\|G" has a bar line stuck to it: write "C \|\| G"/);
 });
 
 test("ADR 0031: glued bar lines are caught in -[Chords], -[Notes] and -[Rhythm] lines, once each", () => {
@@ -1401,4 +1401,50 @@ test("ADR 0031: glued bar lines are caught in -[Chords], -[Notes] and -[Rhythm] 
 
 test("ADR 0031: spaced bar lines and signs, and a line start or end, are fine", () => {
   assert.ok(!chartOf("V:\n|: C | G :|x2 | Am |\nC || G").error);
+});
+
+test("fixBarSpacing spaces glued bar lines and signs song-wide, leaving lyric and header lines alone", () => {
+  const raw = "Title: A|B\nArtist: Me\nBeats: 4\n\nVerse:\n|Bb-7 C-7@3 | Eb7b9@2.3 | -\n|:C G:|x2\n> la|la | la\n";
+  const r = fixBarSpacing(raw);
+  assert.equal(r.count, 3);
+  assert.equal(r.text, "Title: A|B\nArtist: Me\nBeats: 4\n\nVerse:\n| Bb-7 C-7@3 | Eb7b9@2.3 | -\n|: C G :|x2\n> la|la | la\n");
+  assert.ok(!parseSongText(r.text).error, "the fixed text parses");
+  assert.equal(fixBarSpacing(r.text).count, 0);
+});
+
+test("a glued token's error gives its line and bar as the editor numbers them", () => {
+  const e = parseSongText("Title: C\nArtist: J\n\nVerse:\n|Bb-7 C-7@3 | F | G|Am | -\nC | D").error;
+  assert.match(e, /^Section "Verse", line 5, bar 1: "\|Bb-7" has a bar line stuck to it: write "\| Bb-7"/);
+  assert.match(e, /\nSection "Verse", line 5, bar 3: "G\|Am" has a bar line stuck to it: write "G \| Am"/);
+  const second = parseSongText("Title: C\nArtist: J\nBeats: 4\n\nVerse:\nC | G\n|Bb-7 | -").error;
+  assert.match(second, /^Section "Verse", line 7, bar 1: "\|Bb-7"/);
+});
+
+test("a glued token before the first section never shows an empty section name", () => {
+  const e = parseSongText("Title: C\nArtist: J\nBeats: 4\n\n|Bb-7 C-7@3 | Eb7b9@2.3 | -").error;
+  assert.match(e, /^Line 5, bar 1: "\|Bb-7" has a bar line stuck to it: write "\| Bb-7"/);
+  assert.ok(!e.includes('Section ""'));
+});
+
+test("findGluedBars gives each token's character range, and nothing for spaced text or lyric lines", () => {
+  const text = "Title: C\nArtist: J\n\nVerse:\n|Bb-7 C | G\n> la|la\n";
+  const g = findGluedBars(text);
+  assert.equal(g.length, 1);
+  assert.equal(text.slice(g[0].start, g[0].end), "|Bb-7");
+  assert.deepEqual([g[0].line, g[0].bar, g[0].section], [5, 1, "Verse"]);
+  assert.equal(findGluedBars("Title: C\nArtist: J\n\nVerse:\n| Bb-7 C | G\n").length, 0);
+  const notation = findGluedBars("Title: C\n\nSolo:\n-[Notes] C4 |D4 | E4\n");
+  assert.deepEqual([notation[0].line, notation[0].bar], [4, 2]);
+});
+
+test("highlightSongText paints marked ranges red without adding or losing text", () => {
+  const text = "Title: C\nArtist: J\n\nVerse:\n|Bb-7 C-7@3 | G\n";
+  const marks = findGluedBars(text);
+  const html = highlightSongText(text, null, marks);
+  assert.ok(html.includes('<span class="hl-err">'));
+  const strip = h => h.replace(/<[^>]*>/g, "").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
+  assert.equal(strip(html), text + " "); // the final empty line's placeholder space
+  const errText = [...html.matchAll(/<span class="hl-err">(.*?)<\/span>/g)].map(m => strip(m[1])).join("");
+  assert.equal(errText, "|Bb-7");
+  assert.ok(!highlightSongText("Verse:\n| C | G\n", null, findGluedBars("Verse:\n| C | G\n")).includes("hl-err"));
 });
