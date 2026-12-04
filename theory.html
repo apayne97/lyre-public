@@ -115,19 +115,19 @@
         <h3 class="rail-title">Chord set</h3>
         <div class="rail-row">
           <select id="chordSetSelect" aria-label="Chord set"></select>
-          <button type="button" id="chordSetRename" title="Rename this set" aria-label="Rename set">&#9998;</button>
-          <button type="button" id="chordSetDelete" title="Delete this set" aria-label="Delete set">&#10005;</button>
+          <button type="button" id="chordSetRename" class="cb-btn cs-icon" title="Rename this set" aria-label="Rename set">&#9998;</button>
+          <button type="button" id="chordSetDelete" class="cb-btn cs-icon" title="Delete this set" aria-label="Delete set">&#10005;</button>
         </div>
         <div class="chord-set-chips" id="chordSetChips"></div>
-        <div class="rail-row">
-          <button type="button" id="chordSetAdd" title="Add the chord shown above to the end of the set">+ Add this chord</button>
-          <button type="button" id="chordSetPrev" title="Previous chord in the set">&#9664; Prev</button>
-          <button type="button" id="chordSetNext" title="Next chord in the set">Next &#9654;</button>
-        </div>
-        <div class="rail-row">
+        <button type="button" id="chordSetAdd" class="src-btn primary cs-add" title="Add the chord shown above to the end of the set">+ Add this chord</button>
+        <div class="cs-step">
+          <button type="button" id="chordSetPrev" class="cb-btn" title="Previous chord in the set">&#9664; Prev</button>
           <button type="button" id="chordSetPlay" class="play-btn">&#9654; Play set</button>
-          <button type="button" id="chordSetCopy" title="Copy the set as text: Name: Dm7 G7 Cmaj7">Copy text</button>
-          <button type="button" id="chordSetPaste" title="Add a set from text: Name: Dm7 G7 Cmaj7">Paste&hellip;</button>
+          <button type="button" id="chordSetNext" class="cb-btn" title="Next chord in the set">Next &#9654;</button>
+        </div>
+        <div class="cs-foot">
+          <button type="button" id="chordSetCopy" class="src-link" title="Copy the set as text: Name: Dm7 G7 Cmaj7">Copy text</button>
+          <button type="button" id="chordSetPaste" class="src-link" title="Add a set from text: Name: Dm7 G7 Cmaj7">Paste&hellip;</button>
         </div>
         <div class="hint" id="chordSetMsg" role="status"></div>
       </div>

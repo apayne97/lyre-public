@@ -1755,6 +1755,13 @@ svg .lit { filter: brightness(1.4) drop-shadow(0 0 5px var(--ink)); stroke: var(
 .chord-chip button { border: 0; background: none; color: var(--text); font: inherit; cursor: pointer; padding: 3px 4px; }
 .chord-chip .chip-label { font-weight: 700; padding-left: 10px; }
 .chord-chip .chip-x { opacity: .6; padding-right: 8px; }
+.chord-set .cs-icon { width: 30px; height: 30px; padding: 0; display: inline-flex; align-items: center; justify-content: center; flex: none; }
+.chord-set .cs-add { width: 100%; margin-bottom: 8px; padding: 6px 11px; font-size: 0.85rem; }
+.chord-set .cs-step { display: grid; grid-template-columns: 1fr 1.4fr 1fr; gap: 6px; margin-bottom: 8px; }
+.chord-set .cs-step .cb-btn, .chord-set .cs-step .play-btn { text-align: center; padding: 6px 4px; }
+.chord-set .cs-step .play-btn:disabled { opacity: 0.35; cursor: default; }
+.chord-set .cs-foot { display: flex; justify-content: center; gap: 14px; font-size: 0.8rem; }
+.chord-set .src-link:disabled { opacity: 0.35; cursor: default; text-decoration: none; }
 .chord-set .hint { font-size: 12px; opacity: .8; min-height: 1em; }
 
 /* ADR 0025: the Rehearsal | Live switch. Its own row under the toolbar (not
