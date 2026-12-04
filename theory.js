@@ -259,7 +259,31 @@ function scaleLightSteps(rootPC, tones, rate) {
   const up = tones.map(t => (rootPC + t.interval) % 12);
   const seq = up.concat(up.slice(0, -1).reverse());
   const gap = 0.28 / rate, len = 0.5 / rate;
-  return seq.map((pc, i) => ({ at: i * gap, len, pcs: [pc] }));
+  // offsets: the semitones above the root of the exact tone sounding, so the
+  // closing octave (offset 12) lights its own mark, not the root's (offset 0).
+  const offs = tones.map(t => t.interval);
+  const seqOff = offs.concat(offs.slice(0, -1).reverse());
+  return seq.map((pc, i) => ({ at: i * gap, len, pcs: [pc], offsets: [seqOff[i]] }));
+}
+
+// Which of a display's note marks light for one playback step. `marks` are
+// {pc, offset} (a mark per displayed note: offset = semitones above the
+// display's root, so C and the octave C are two marks with the same pc).
+// A step that names its exact offsets (scales) lights just those. Otherwise
+// (chords) each pitch class lights once, on its lowest mark, so an octave
+// never glows twice at the same moment. Returns indexes into `marks`.
+function marksToLight(marks, step) {
+  const out = [];
+  if (step.offsets) {
+    marks.forEach((m, i) => { if (step.offsets.includes(m.offset)) out.push(i); });
+    if (out.length) return out;
+  }
+  for (const pc of step.pcs) {
+    let best = -1;
+    marks.forEach((m, i) => { if (m.pc === pc && (best < 0 || m.offset < marks[best].offset)) best = i; });
+    if (best >= 0) out.push(best);
+  }
+  return out;
 }
 
 // Which of the overlay's three marked states a pitch class is in: in both
