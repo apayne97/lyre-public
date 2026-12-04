@@ -43,9 +43,18 @@
     <select id="setSel" class="sl-select" aria-label="Setlist"></select>
   </div>
 
-  <div class="view-mode" id="viewMode" role="group" aria-label="View mode (ADR 0025)">
-    <button type="button" class="view-seg" data-view="rehearsal" aria-pressed="true" title="Rehearsal: show everything">Rehearsal</button>
-    <button type="button" class="view-seg" data-view="live" aria-pressed="false" title="Live: leave out the sections tagged (rehearsal)">Live</button>
+  <div class="sl-controls">
+    <div class="view-mode" id="viewMode" role="group" aria-label="View mode (ADR 0025)">
+      <button type="button" class="view-seg" data-view="rehearsal" aria-pressed="true" title="Rehearsal: show everything">Rehearsal</button>
+      <button type="button" class="view-seg" data-view="live" aria-pressed="false" title="Live: leave out the sections tagged (rehearsal)">Live</button>
+    </div>
+    <div class="level-pill" id="levelPill" role="group" aria-label="Detail level (ADR 0033)">
+      <button type="button" data-level="1" aria-pressed="false" title="1: number, title, key">1</button>
+      <button type="button" data-level="2" aria-pressed="false" title="2: table with the structure">2</button>
+      <button type="button" data-level="3" aria-pressed="true" title="3: a card per song">3</button>
+      <button type="button" data-level="4" aria-pressed="false" title="4: card with the structure listed by section">4</button>
+      <button type="button" data-level="5" aria-pressed="false" disabled title="5: the chart on this page (not built yet)">5</button>
+    </div>
   </div>
 
   <details class="sl-options" id="slOptions">
@@ -58,10 +67,6 @@
       <label><input type="checkbox" data-col="bpm"> BPM</label>
       <label><input type="checkbox" data-col="time"> Time</label>
       <label><input type="checkbox" data-col="artist"> Artist</label>
-    </div>
-    <div class="sl-density" role="group" aria-label="Layout">
-      <button type="button" data-density="compact" aria-pressed="false">Compact</button>
-      <button type="button" data-density="roomy" aria-pressed="true">Roomy</button>
     </div>
     </div>
   </details>
@@ -86,7 +91,7 @@
 const SETLISTS = {};
 let setEntries = []; // the open set's entries, resolved against SONGS
 const VIEW_KEY = "lyre-setlist-view", LAST_SET_KEY = "lyre-setlist-last";
-const DEFAULT_OPTS = { cols: { key: true, structure: true, notes: true, bpm: false, time: false, artist: false }, density: "roomy" };
+const DEFAULT_OPTS = { cols: { key: true, structure: true, notes: true, bpm: false, time: false, artist: false }, level: 3 };
 let opts = loadOpts();
 
 function loadOpts() {
@@ -94,7 +99,8 @@ function loadOpts() {
   try { saved = JSON.parse(localStorage.getItem(VIEW_KEY)); } catch (e) {}
   return {
     cols: { ...DEFAULT_OPTS.cols, ...((saved && saved.cols) || {}) },
-    density: saved && saved.density === "compact" ? "compact" : "roomy",
+    // ADR 0033: an old saved Compact / Roomy maps to level 2 / 3
+    level: saved && saved.level >= 1 && saved.level <= 4 ? saved.level : saved && saved.density === "compact" ? 2 : 3,
   };
 }
 function saveOpts() { try { localStorage.setItem(VIEW_KEY, JSON.stringify(opts)); } catch (e) {} }
@@ -105,8 +111,10 @@ const modeOf = (e) => viewModeFor(e.songKey, SONGS[e.songKey], setDefault());
 
 function paintOptions() {
   document.querySelectorAll("#slOptions [data-col]").forEach(cb => { cb.checked = !!opts.cols[cb.dataset.col]; });
-  document.querySelectorAll("#slOptions [data-density]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.density === opts.density)));
-  document.getElementById("slList").classList.toggle("compact", opts.density === "compact");
+  document.querySelectorAll("#levelPill [data-level]").forEach(b => b.setAttribute("aria-pressed", String(Number(b.dataset.level) === opts.level)));
+  const l = document.getElementById("slList");
+  l.classList.toggle("compact", opts.level <= 2);
+  l.classList.toggle("vertical", opts.level === 4);
 }
 
 // The page's Rehearsal | Live control: pressed when every song in the set is in that mode
@@ -127,7 +135,8 @@ function cell(cls, text) {
 // Compact: one line per song, as a table. Every shown column has a cell in every row,
 // so each column lines up down the page, and a header row names them.
 const COMPACT_COLS = [["key", "Key"], ["bpm", "BPM"], ["time", "Time"], ["structure", "Structure"], ["notes", "Notes"]];
-function compactColumns() { return COMPACT_COLS.filter(([c]) => opts.cols[c]).map(([c]) => c); }
+// Level 1 is always # / title / key; level 2 follows the column options.
+function compactColumns() { return opts.level === 1 ? ["key"] : COMPACT_COLS.filter(([c]) => opts.cols[c]).map(([c]) => c); }
 function compactRow(li, e, i, song, rec, showArtist, cols) {
   li.classList.add("sl-crow");
   li.appendChild(cell("sl-num", String(i + 1)));
@@ -143,7 +152,7 @@ function compactRow(li, e, i, song, rec, showArtist, cols) {
     if (c === "key") li.appendChild(cell("sl-key", formatRowKey(setlistRowKey(song, e))));
     else if (c === "bpm") li.appendChild(cell("sl-bpm", song.bpm ? String(song.bpm) : ""));
     else if (c === "time") li.appendChild(cell("sl-time", song.meter ? `${song.meter.beats}/${song.meter.unit}` : ""));
-    else if (c === "structure") li.appendChild(cell("sl-structure", setlistStructure(song, mode).join(", ")));
+    else if (c === "structure") li.appendChild(structureCell(setlistStructureItems(song, mode), false));
     else if (e.note) li.appendChild(noteButton(e.note));
     else li.appendChild(cell("sl-note-empty", ""));
   }
@@ -159,6 +168,27 @@ function noteButton(text) {
     note.setAttribute("aria-expanded", String(open));
   });
   return note;
+}
+// The structure with the Progressions nav's abbreviations (full name on hover).
+// Vertical (level 4): one section per line, abbreviation then full name.
+function structureCell(items, vertical) {
+  const d = document.createElement("div");
+  d.className = "sl-cell sl-structure";
+  items.forEach((it, n) => {
+    const span = document.createElement("span");
+    span.className = "sl-sec";
+    span.title = it.name;
+    if (vertical) {
+      const ab = document.createElement("b"); ab.textContent = it.label;
+      span.append(ab, ` ${it.name}`);
+      d.appendChild(span);
+    } else {
+      span.textContent = it.label;
+      d.appendChild(span);
+      if (n < items.length - 1) d.append(", ");
+    }
+  });
+  return d;
 }
 function compactHeader(showArtist, cols) {
   const li = document.createElement("li");
@@ -184,7 +214,7 @@ function paintList() {
   warnEl.textContent = warnings.join(" ");
   warnEl.classList.toggle("hidden", warnings.length === 0);
 
-  const compact = opts.density === "compact", ccols = compactColumns();
+  const compact = opts.level <= 2, ccols = compactColumns();
   const anyArtist = opts.cols.artist || setEntries.some(e => e.songKey && titleCount.get(SONGS[e.songKey].title.toLowerCase()) > 1);
   const tmpl = ["var(--sl-num)", "minmax(0,1.7fr)", ...(anyArtist ? ["minmax(0,.8fr)"] : []), ...ccols.map(c => ({ key: "8em", bpm: "3.5em", time: "3em", structure: "minmax(0,1.6fr)", notes: "minmax(0,1fr)" }[c]))];
   list.style.setProperty("--sl-cols", tmpl.join(" "));
@@ -218,8 +248,8 @@ function paintList() {
     if (opts.cols.time && song.meter) meta.appendChild(cell("sl-time", `${song.meter.beats}/${song.meter.unit}`));
     if (meta.childElementCount) li.appendChild(meta);
     if (opts.cols.structure) {
-      const names = setlistStructure(song, mode);
-      if (names.length) li.appendChild(cell("sl-structure", names.join(", ")));
+      const items = setlistStructureItems(song, mode);
+      if (items.length) li.appendChild(structureCell(items, opts.level === 4));
     }
     if (opts.cols.notes && e.note) {
       const note = noteButton(e.note);
@@ -280,8 +310,8 @@ document.querySelectorAll("#viewMode .view-seg").forEach(b => b.addEventListener
 document.querySelectorAll("#slOptions [data-col]").forEach(cb => cb.addEventListener("change", () => {
   opts.cols[cb.dataset.col] = cb.checked; saveOpts(); paintList();
 }));
-document.querySelectorAll("#slOptions [data-density]").forEach(b => b.addEventListener("click", () => {
-  opts.density = b.dataset.density; saveOpts(); paintOptions(); paintList();
+document.querySelectorAll("#levelPill [data-level]").forEach(b => b.addEventListener("click", () => {
+  opts.level = Number(b.dataset.level); saveOpts(); paintOptions(); paintList();
 }));
 // A signed-out source: the chip is how to sign back in (the other changes are on Progressions).
 document.getElementById("sourceChipBtn").addEventListener("click", async () => {

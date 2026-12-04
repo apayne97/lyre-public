@@ -2254,12 +2254,14 @@ function formatRowKey(k) {
   return `${k.played}  (${k.own}, ${k.shift > 0 ? "+" : "\u2212"}${Math.abs(k.shift)})`;
 }
 
-// ADR 0032: the structure the page lists, for one mode: the Structure: header, or the
-// section names in file order, without sections the mode hides (songForView does it).
+// ADR 0032/0033: the structure the page lists, for one mode: the Structure: header, or the
+// section names in file order, without sections the mode hides (songForView does it),
+// with the abbreviations of the Progressions structure nav.
+function setlistStructureItems(song, mode) {
+  return structureOccurrences(songForView(song, mode)); // [{ name, label }], label = the nav's abbreviation
+}
 function setlistStructure(song, mode) {
-  const shown = songForView(song, mode);
-  if (shown.structure && shown.structure.length > 0) return shown.structure.map(e => e.label || e.name);
-  return shown.sections.map(s => s.name).filter(Boolean);
+  return setlistStructureItems(song, mode).map(o => o.label);
 }
 
 // A swipe is a go-to-next/previous only when it is deliberate (ADR 0028): a mostly

@@ -1842,6 +1842,21 @@ html.set-mode body { padding-bottom: 84px; }
 
 /* ---- Setlist page (ADR 0032) ---- */
 .sl-page { max-width: 760px; }
+/* iPad landscape is the show device (ADR 0033): use the width. */
+@media (min-width: 900px) {
+  .sl-page { max-width: 1180px; }
+  .sl-list:not(.compact) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+}
+.sl-controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px 22px; margin-bottom: 16px; }
+.sl-controls .view-mode { margin-bottom: 0; }
+.level-pill { display: inline-flex; }
+.level-pill button { min-height: 44px; min-width: 44px; padding: 0 10px; border: 2px solid var(--ocean-deep); background: var(--bg-elevated); color: var(--text); font: inherit; font-weight: 700; cursor: pointer; margin-left: -2px; }
+.level-pill button:first-child { border-radius: 999px 0 0 999px; margin-left: 0; padding-left: 16px; }
+.level-pill button:last-child { border-radius: 0 999px 999px 0; padding-right: 16px; }
+.level-pill button[aria-pressed="true"] { background: var(--ocean-deep); color: #fff; }
+.level-pill button:disabled { opacity: 0.4; cursor: default; }
+.sl-list.vertical .sl-structure { display: flex; flex-direction: column; gap: 2px; }
+.sl-list.vertical .sl-sec b { display: inline-block; min-width: 6.5em; }
 .sl-top { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 12px; }
 .sl-select { flex: 1 1 160px; min-height: 44px; padding: 6px 10px; font: inherit; font-weight: 700; color: var(--text); background: var(--bg-elevated); border: 2px solid var(--ocean-deep); border-radius: 10px; }
 .sl-options { position: relative; margin-bottom: 14px; }

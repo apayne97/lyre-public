@@ -7,7 +7,7 @@ const path = require("node:path");
 const { loadLyre, plain } = require("./helpers/load-lyre.js");
 const {
   parseSongText, parseSetlistText, resolveSetlist, transposeSong, semitonesBetween, pitchClassOf, noteInfoFromName,
-  setlistRowKey, formatRowKey, setlistStructure, readSongBlocks, registerSong, viewModeFor,
+  setlistRowKey, formatRowKey, setlistStructure, setlistStructureItems, readSongBlocks, registerSong, viewModeFor,
 } = loadLyre();
 
 const root = path.join(__dirname, "..");
@@ -99,16 +99,16 @@ test("with no entry key the song's own opening key (Transposed Key: if set) is s
 
 test("structure: the Structure: header, or the section names in file order", () => {
   const [autumn, bossa] = songs();
-  assert.deepEqual(plain(setlistStructure(autumn, "rehearsal")), ["Intro", "A", "B", "A", "Coda"]);
-  assert.deepEqual(plain(setlistStructure(bossa, "rehearsal")), ["A", "Drill", "B"]);
+  assert.deepEqual(plain(setlistStructure(autumn, "rehearsal")), ["I", "A1", "B", "A2", "C"]);
+  assert.deepEqual(plain(setlistStructure(bossa, "rehearsal")), ["A", "D", "B"]);
 });
 
 test("structure follows the mode: Live leaves out rehearsal sections, Rehearsal leaves out live ones", () => {
   const [, bossa] = songs();
   assert.deepEqual(plain(setlistStructure(bossa, "live")), ["A", "B"]);
   const withHeader = parseSongText("Title: T\nArtist: A\nStructure: A, Drill, B, Show\n\nA:\n| C\n\nDrill:\n-[Tag] rehearsal\n| D\n\nB:\n| E\n\nShow:\n-[Tag] live\n| F");
-  assert.deepEqual(plain(setlistStructure(withHeader, "live")), ["A", "B", "Show"]);
-  assert.deepEqual(plain(setlistStructure(withHeader, "rehearsal")), ["A", "Drill", "B"]);
+  assert.deepEqual(plain(setlistStructure(withHeader, "live")), ["A", "B", "S"]);
+  assert.deepEqual(plain(setlistStructure(withHeader, "rehearsal")), ["A", "D", "B"]);
 });
 
 test("a song's mode: saved, else the set's DefaultView, else the song's, else Rehearsal", () => {
@@ -145,14 +145,13 @@ test("setlist.html: its ids exist, it loads the shared scripts, and no loading c
   assert.match(html, /data-view="rehearsal"/);
   assert.match(html, /data-view="live"/);
   for (const c of ["key", "structure", "notes", "bpm", "time", "artist"]) assert.ok(html.includes(`data-col="${c}"`), c);
-  assert.match(html, /data-density="compact"/);
-  assert.match(html, /data-density="roomy"/);
+  for (const n of [1, 2, 3, 4, 5]) assert.ok(html.includes(`data-level="${n}"`), `level ${n}`);
 });
 
-test("the view options are kept on the device and never written to the songs file; defaults per ADR 0032", () => {
+test("the view options are kept on the device and never written to the songs file; defaults per ADR 0032 and 0033", () => {
   const html = read("setlist.html");
   assert.match(html, /localStorage\.setItem\(VIEW_KEY/);
-  assert.match(html, /cols: \{ key: true, structure: true, notes: true, bpm: false, time: false, artist: false \}, density: "roomy"/);
+  assert.match(html, /cols: \{ key: true, structure: true, notes: true, bpm: false, time: false, artist: false \}, level: 3 }/);
 });
 
 test("a row links to Progressions at that entry; an unmatched title is not a link", () => {
@@ -184,4 +183,13 @@ test("a minor key name (Am, Cm) is read as its root, not as a flat", () => {
   assert.deepEqual(plain(noteInfoFromName("Am")), { letter: "A", acc: 0 });
   assert.deepEqual(plain(noteInfoFromName("Bbm")), { letter: "B", acc: -1 });
   assert.deepEqual(plain(noteInfoFromName("F#m")), { letter: "F", acc: 1 });
+});
+
+test("ADR 0033: structure is shown with the nav's abbreviations; levels 1-4 are on the page and 5 waits", () => {
+  const [autumn] = songs();
+  assert.deepEqual(plain(setlistStructureItems(autumn, "rehearsal").map(o => [o.name, o.label])),
+    [["Intro", "I"], ["A", "A1"], ["B", "B"], ["A", "A2"], ["Coda", "C"]]);
+  const html = read("setlist.html");
+  assert.match(html, /data-level="5"[^>]*disabled/);
+  assert.match(html, /an old saved Compact \/ Roomy maps to level 2 \/ 3/);
 });
