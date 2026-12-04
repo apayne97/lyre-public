@@ -3,13 +3,13 @@
 // the {interval, letterStep}[] shape produced by buildChord() or
 // buildScale(), and `toneIdx` is tones.map(t => (rootIdx + t.interval) % 12)
 // — the pitch classes, used for membership checks and interval coloring.
-// Used by scales.html and progressions.html so the pages stay visually
+// Used by theory.html and progressions.html so the pages stay visually
 // consistent and a fix here applies everywhere at once.
 
 // ---------- Shared chord-builder control wiring ----------
 // Powers the compositional chord builder (quality -> size -> 7th type ->
 // 9th/11th/13th alterations, plus an independent 5th override) — used both
-// by the Chords page's own builder and the Scales page's "overlay a chord"
+// by the Chords page's own builder and the Theory page's "overlay a chord"
 // builder, which are the exact same five dependent <select>s under
 // different id prefixes ("" for Chords' plain ids like "quality", "chord"
 // for Scales' prefixed ones like "chordQuality"). Handles: populating the
@@ -23,14 +23,14 @@ function wireChordBuilder(prefix, onChange, storageKey) {
   const field = (name) => document.getElementById(id(name));
 
   // Lets the current chord selection survive navigating to another page
-  // and back — scales.html and progressions.html are each their own document
+  // and back — theory.html and progressions.html are each their own document
   // (full page loads, not an SPA), so without this every field here would
   // silently reset to its default the moment you left and came back, the
   // same issue drive.js's token persistence fixes for the separate Drive
   // connection. One localStorage key per field (matching the existing
   // lyre-theme / lyre-lyric-size convention, not a single JSON blob) so a
   // stale/missing entry for one field can't break the others. Omitting
-  // storageKey skips all of this (no caller currently does; scales.html's
+  // storageKey skips all of this (no caller currently does; theory.html's
   // chord-OVERLAY builder used to, but now persists under its own key).
   const storageId = (name) => storageKey && `${storageKey}-${name.toLowerCase()}`;
   function restoreField(name) {
@@ -116,7 +116,7 @@ function wireChordBuilder(prefix, onChange, storageKey) {
 // ---------- Shared popup + key-circle picker ----------
 // The circular key picker first built for Progressions' transpose key,
 // now shared: Progressions (12 single-spelling wedges, via
-// openKeyCirclePopup) and the Scales page's root selectors (wedges for
+// openKeyCirclePopup) and the Theory page's root selectors (wedges for
 // the black keys split into sharp/flat halves, via mountRootPicker).
 // Only one popup is open at a time (openPopupEl / closePickerPopup).
 let openPopupEl = null;
@@ -864,7 +864,7 @@ function toneColor(toneIdx, i, overrideColors) {
   return intervalStyle(diff).color;
 }
 
-// ---------- Scale + chord overlay (Scales page) ----------
+// ---------- Scale + chord overlay (Theory page) ----------
 // With a chord overlaid on a scale, every pitch class is in one of three
 // marked states (in the scale only, the chord only, or both; "neither"
 // just isn't drawn). Same colours in light and dark mode: pink = chord,

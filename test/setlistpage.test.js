@@ -164,7 +164,7 @@ test("a row links to Progressions at that entry; an unmatched title is not a lin
 });
 
 test("every page links to the Setlist page, and Progressions loads the shared scripts instead of its own copies", () => {
-  for (const f of ["scales.html", "progressions.html", "setlist.html"]) assert.ok(read(f).includes('href="setlist.html"'), f);
+  for (const f of ["theory.html", "progressions.html", "setlist.html"]) assert.ok(read(f).includes('href="setlist.html"'), f);
   const prog = read("progressions.html");
   assert.ok(prog.includes('<script src="songsource.js">'));
   for (const gone of ["function activeSource", "function sourceNeedsReconnect", "function slugFor", "function sameSong", "function storedViewMode", "let driveFileId", "let localFileHandle"]) {
