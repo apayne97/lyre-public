@@ -7,7 +7,7 @@ const path = require("node:path");
 const { loadLyre, plain } = require("./helpers/load-lyre.js");
 const {
   parseSongText, parseSetlistText, resolveSetlist, transposeSong, semitonesBetween, pitchClassOf, noteInfoFromName,
-  setlistRowKey, formatRowKey, setlistStructure, setlistStructureItems, readSongBlocks, registerSong, viewModeFor,
+  setlistRowKey, formatRowKey, setlistStructure, setlistStructureItems, setlistShownSong, readSongBlocks, registerSong, viewModeFor,
 } = loadLyre();
 
 const root = path.join(__dirname, "..");
@@ -144,14 +144,14 @@ test("setlist.html: its ids exist, it loads the shared scripts, and no loading c
   // the 0025 control and the options bar
   assert.match(html, /data-view="rehearsal"/);
   assert.match(html, /data-view="live"/);
-  for (const c of ["key", "structure", "notes", "bpm", "time", "artist"]) assert.ok(html.includes(`data-col="${c}"`), c);
+  assert.ok(!html.includes("slOptions"), "the View options dropdown is gone (ADR 0033)");
   for (const n of [1, 2, 3, 4, 5]) assert.ok(html.includes(`data-level="${n}"`), `level ${n}`);
 });
 
-test("the view options are kept on the device and never written to the songs file; defaults per ADR 0032 and 0033", () => {
+test("the level is kept on the device and never written to the songs file; defaults per ADR 0033", () => {
   const html = read("setlist.html");
   assert.match(html, /localStorage\.setItem\(VIEW_KEY/);
-  assert.match(html, /cols: \{ key: true, structure: true, notes: true, bpm: false, time: false, artist: false \}, level: 3 }/);
+  assert.match(html, /cols: \{ key: true, structure: true, notes: true, bpm: false, time: false, artist: false \}, level: 3 \}/);
 });
 
 test("a row links to Progressions at that entry; an unmatched title is not a link", () => {
@@ -185,11 +185,31 @@ test("a minor key name (Am, Cm) is read as its root, not as a flat", () => {
   assert.deepEqual(plain(noteInfoFromName("F#m")), { letter: "F", acc: 1 });
 });
 
-test("ADR 0033: structure is shown with the nav's abbreviations; levels 1-4 are on the page and 5 waits", () => {
+test("ADR 0033: structure is shown with the nav's abbreviations; levels 1-5 are on the page", () => {
   const [autumn] = songs();
   assert.deepEqual(plain(setlistStructureItems(autumn, "rehearsal").map(o => [o.name, o.label])),
     [["Intro", "I"], ["A", "A1"], ["B", "B"], ["A", "A2"], ["Coda", "C"]]);
   const html = read("setlist.html");
-  assert.match(html, /data-level="5"[^>]*disabled/);
+  assert.match(html, /data-level="5"/);
+  assert.ok(!/data-level="5"[^>]*disabled/.test(html));
   assert.match(html, /an old saved Compact \/ Roomy maps to level 2 \/ 3/);
+});
+
+test("level 5 draws the entry as Progressions would: the entry's key, then the mode", () => {
+  const [autumn, bossa] = songs();
+  const entry = (text) => parseSetlistText(`Setlist: S\n\nX | ${text}`).entries[0];
+  const rootOf = (s) => s.measures.find(m => m.some(x => !x.rest)).find(x => !x.rest).root;
+  assert.equal(pc(rootOf(setlistShownSong(autumn, entry("Gm"), "rehearsal"))), pc("G"));
+  assert.equal(rootOf(setlistShownSong(bossa, entry("F#"), "rehearsal")), "F#"); // sharp target: sharp spelling
+  assert.equal(rootOf(setlistShownSong(bossa, entry("Gb"), "rehearsal")), "F#"); // Progressions' key circle spells it F#
+  assert.equal(rootOf(setlistShownSong(autumn, { key: null }, "rehearsal")), "A"); // no entry key: untouched
+  assert.deepEqual(plain(setlistShownSong(bossa, entry("Cm"), "live").sections.map(s => s.name)), ["A", "B"]);
+});
+
+test("chart.js holds the chart code and both pages load it; Progressions no longer defines it", () => {
+  const chart = read("chart.js");
+  for (const f of ["function renderLeadsheet", "function renderStructureNav", "function buildChordEventEl", "function getWrapBars"]) assert.ok(chart.includes(f), f);
+  for (const page of ["progressions.html", "setlist.html"]) assert.ok(read(page).includes('<script src="chart.js">'), page);
+  for (const f of ["function renderLeadsheet", "function renderStructureNav", "function buildChordEventEl", "function getWrapBars"]) assert.ok(!read("progressions.html").includes(f), f);
+  assert.ok(!read("setlist.html").includes("function renderLeadsheet"));
 });

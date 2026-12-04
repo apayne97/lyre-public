@@ -53,28 +53,40 @@
       <button type="button" data-level="2" aria-pressed="false" title="2: table with the structure">2</button>
       <button type="button" data-level="3" aria-pressed="true" title="3: a card per song">3</button>
       <button type="button" data-level="4" aria-pressed="false" title="4: card with the structure listed by section">4</button>
-      <button type="button" data-level="5" aria-pressed="false" disabled title="5: the chart on this page (not built yet)">5</button>
+      <button type="button" data-level="5" aria-pressed="false" title="5: the chart on this page, with Prev / Next and the set outline">5</button>
     </div>
   </div>
-
-  <details class="sl-options" id="slOptions">
-    <summary>View options <span class="sl-caret">&#9662;</span></summary>
-    <div class="sl-opt-panel">
-    <div class="sl-opt-grid">
-      <label><input type="checkbox" data-col="key"> Key</label>
-      <label><input type="checkbox" data-col="structure"> Structure</label>
-      <label><input type="checkbox" data-col="notes"> Notes</label>
-      <label><input type="checkbox" data-col="bpm"> BPM</label>
-      <label><input type="checkbox" data-col="time"> Time</label>
-      <label><input type="checkbox" data-col="artist"> Artist</label>
-    </div>
-    </div>
-  </details>
 
   <div class="set-warning hidden" id="slWarning"></div>
   <p class="sl-empty hidden" id="slEmpty"></p>
   <h2 class="sl-print-title" id="slPrintTitle"></h2>
   <ol class="sl-list" id="slList"></ol>
+
+  <section class="sl-chart hidden" id="slChart" aria-label="Chart (level 5)">
+    <aside class="sl-outline" aria-label="Set outline"><ol id="slOutline"></ol></aside>
+    <div class="sl-chart-main">
+      <div class="sl-chart-bar">
+        <button type="button" id="chartPrev">&lsaquo; Prev</button>
+        <div class="sl-chart-title"><b id="chartTitle"></b> <span id="chartMeta"></span></div>
+        <button type="button" id="chartNext">Next &rsaquo;</button>
+      </div>
+      <div class="set-note hidden" id="chartNote"></div>
+      <div class="song-warning hidden" id="songWarning"></div>
+      <nav id="structureNav" class="structure-nav" aria-label="Song structure"></nav>
+      <div class="notation-blocks-row hidden" id="notationBlocksRow"></div>
+      <div class="lyrics-blocks-row hidden" id="lyricsBlocksRow"></div>
+      <div class="leadsheet" id="leadsheet"></div>
+    </div>
+    <!-- chart.js reads these; level 5 sets them per song and never shows them -->
+    <div class="hidden" aria-hidden="true">
+      <select id="song"></select>
+      <input type="range" id="beatWidth" min="20" max="160" step="2" value="56">
+      <input type="range" id="bpm" min="60" max="200" step="5" value="100">
+      <input type="checkbox" id="showLyrics" checked>
+      <select id="wrapSel"><option value="0">Off</option><option value="4">4</option><option value="8">8</option><option value="custom">Custom</option></select>
+      <input type="number" id="wrapCustom" value="6">
+    </div>
+  </section>
 </div>
 <button type="button" class="theme-toggle" id="themeToggle" title="Toggle light/dark"></button>
 
@@ -86,6 +98,7 @@
 <script src="drive.js"></script>
 <script src="localfile.js"></script>
 <script src="songsource.js"></script>
+<script src="chart.js"></script>
 <script>
 // ADR 0032: a setlist as a page. Read-only: nothing here writes to the songs file.
 const SETLISTS = {};
@@ -98,9 +111,9 @@ function loadOpts() {
   let saved = null;
   try { saved = JSON.parse(localStorage.getItem(VIEW_KEY)); } catch (e) {}
   return {
-    cols: { ...DEFAULT_OPTS.cols, ...((saved && saved.cols) || {}) },
+    cols: DEFAULT_OPTS.cols, // fixed: the level decides what shows (ADR 0033)
     // ADR 0033: an old saved Compact / Roomy maps to level 2 / 3
-    level: saved && saved.level >= 1 && saved.level <= 4 ? saved.level : saved && saved.density === "compact" ? 2 : 3,
+    level: saved && saved.level >= 1 && saved.level <= 5 ? saved.level : saved && saved.density === "compact" ? 2 : 3,
   };
 }
 function saveOpts() { try { localStorage.setItem(VIEW_KEY, JSON.stringify(opts)); } catch (e) {} }
@@ -110,11 +123,11 @@ const setDefault = () => { const r = SETLISTS[currentSetKey()]; return r ? r.set
 const modeOf = (e) => viewModeFor(e.songKey, SONGS[e.songKey], setDefault());
 
 function paintOptions() {
-  document.querySelectorAll("#slOptions [data-col]").forEach(cb => { cb.checked = !!opts.cols[cb.dataset.col]; });
   document.querySelectorAll("#levelPill [data-level]").forEach(b => b.setAttribute("aria-pressed", String(Number(b.dataset.level) === opts.level)));
   const l = document.getElementById("slList");
   l.classList.toggle("compact", opts.level <= 2);
   l.classList.toggle("vertical", opts.level === 4);
+  document.querySelector(".sl-page").classList.toggle("wrap-wide", opts.level === 5);
 }
 
 // The page's Rehearsal | Live control: pressed when every song in the set is in that mode
@@ -143,7 +156,7 @@ function compactRow(li, e, i, song, rec, showArtist, cols) {
   const title = document.createElement(song ? "a" : "span");
   title.className = "sl-title";
   title.textContent = song ? song.title : e.text;
-  if (song) title.href = `progressions.html#set=${encodeURIComponent(rec.set.name)}&i=${i}`;
+  if (song) { title.href = `progressions.html#set=${encodeURIComponent(rec.set.name)}&i=${i}`; title.addEventListener("click", (ev) => { ev.preventDefault(); openChart(i); }); }
   li.appendChild(title);
   if (showArtist) li.appendChild(cell("sl-artist", song && song.artist ? song.artist : ""));
   if (!song) { li.appendChild(cell("sl-warn", `\u26A0 ${e.warning}`)); return; }
@@ -185,7 +198,7 @@ function structureCell(items, vertical) {
     } else {
       span.textContent = it.label;
       d.appendChild(span);
-      if (n < items.length - 1) d.append(", ");
+      if (n < items.length - 1) d.append(" ");
     }
   });
   return d;
@@ -205,6 +218,15 @@ function paintList() {
   list.replaceChildren();
   const rec = SETLISTS[currentSetKey()];
   document.getElementById("slEmpty").classList.toggle("hidden", !!rec);
+  const chartOn = opts.level === 5 && !!rec;
+  document.getElementById("slChart").classList.toggle("hidden", !chartOn);
+  list.classList.toggle("hidden", chartOn);
+  if (chartOn) {
+    if (chartIndex === null || !setEntries[chartIndex] || !setEntries[chartIndex].songKey) chartIndex = firstPlayable();
+    if (chartIndex >= 0) drawChart();
+    paintModeControl();
+    return;
+  }
   if (!rec) { paintModeControl(); return; }
   document.getElementById("slPrintTitle").textContent = rec.set.name;
   const titleCount = new Map();
@@ -230,7 +252,7 @@ function paintList() {
     const title = document.createElement(song ? "a" : "span");
     title.className = "sl-title";
     title.textContent = song ? song.title : e.text;
-    if (song) title.href = `progressions.html#set=${encodeURIComponent(rec.set.name)}&i=${i}`;
+    if (song) { title.href = `progressions.html#set=${encodeURIComponent(rec.set.name)}&i=${i}`; title.addEventListener("click", (ev) => { ev.preventDefault(); openChart(i); }); }
     head.appendChild(title);
     const showArtist = opts.cols.artist || (song && titleCount.get(song.title.toLowerCase()) > 1);
     if (song && showArtist && song.artist) head.appendChild(cell("sl-artist", song.artist));
@@ -258,6 +280,79 @@ function paintList() {
     list.appendChild(li);
   });
   paintModeControl();
+}
+
+// ---- Level 5 (ADR 0033): the chart on this page, drawn by chart.js ----
+// chart.js expects these from the page; this page only reads the chart, so they do nothing.
+let currentChord = null, loop = null, seekStartUnit = null, viewMode = "rehearsal";
+function selectSeekPoint() {}
+function showChordOnInstrument() {}
+let chartIndex = null; // the entry level 5 shows
+const chartEntry = () => (chartIndex !== null ? setEntries[chartIndex] : null);
+// chart.js asks for "the song as shown": the entry's key and mode, as Progressions does.
+function applyTranspose(song) { return setlistShownSong(song, chartEntry(), viewMode); }
+
+function firstPlayable(from = 0) { return setEntries.findIndex((e, i) => i >= from && e.songKey); }
+
+function drawChart() {
+  const e = chartEntry();
+  if (!e || !e.songKey) return;
+  const song = SONGS[e.songKey];
+  viewMode = modeOf(e);
+  selectedOccurrence = null;
+  const sel = document.getElementById("song");
+  if (![...sel.options].some(o => o.value === e.songKey)) {
+    Object.keys(SONGS).forEach(k => { const o = document.createElement("option"); o.value = k; sel.appendChild(o); });
+  }
+  sel.value = e.songKey;
+  document.getElementById("beatWidth").value = song.beatWidth || 56;
+  document.getElementById("bpm").value = song.bpm || 100;
+  let size = "17";
+  try { size = localStorage.getItem("lyre-lyric-size") || "17"; } catch (err) {}
+  document.documentElement.style.setProperty("--lyric-size", `${song.lyricSize || size}px`);
+  applyWrapForSong(song, e.songKey);
+  const shown = applyTranspose(song);
+  const k = setlistRowKey(song, e);
+  document.getElementById("chartTitle").textContent = song.title;
+  document.getElementById("chartMeta").textContent = [formatRowKey(k), song.bpm ? `${song.bpm} bpm` : null].filter(Boolean).join(" \u00b7 ");
+  const note = document.getElementById("chartNote");
+  note.textContent = e.note || "";
+  note.classList.toggle("hidden", !e.note);
+  const warn = warningsForView(shown, viewMode);
+  const w = document.getElementById("songWarning");
+  w.textContent = warn.join(" ");
+  w.classList.toggle("hidden", warn.length === 0);
+  renderLeadsheet(shown);
+  renderNotationBlocksFor(shown);
+  renderLyricsBlocks(document.getElementById("lyricsBlocksRow"), shown.lyricsBlocks);
+  document.getElementById("chartPrev").disabled = stepSetlist(setEntries, chartIndex, -1) === null;
+  document.getElementById("chartNext").disabled = stepSetlist(setEntries, chartIndex, 1) === null;
+  const out = document.getElementById("slOutline");
+  out.replaceChildren();
+  setEntries.forEach((en, i) => {
+    const li = document.createElement("li");
+    li.className = (i === chartIndex ? "current" : "") + (en.songKey ? "" : " missing");
+    const b = document.createElement("button");
+    b.type = "button";
+    b.disabled = !en.songKey;
+    const kk = en.songKey ? formatRowKey(setlistRowKey(SONGS[en.songKey], en)) : "";
+    b.textContent = `${i + 1}  ${en.songKey ? SONGS[en.songKey].title : en.text}${kk ? "  \u00b7 " + kk : ""}`;
+    b.addEventListener("click", () => openChart(i));
+    li.appendChild(b);
+    out.appendChild(li);
+  });
+  window.scrollTo({ top: 0 });
+}
+function openChart(i) {
+  if (!setEntries[i] || !setEntries[i].songKey) return;
+  chartIndex = i;
+  if (opts.level !== 5) { opts.level = 5; saveOpts(); }
+  paintOptions();
+  paintList();
+}
+function stepChart(dir) {
+  const to = stepSetlist(setEntries, chartIndex, dir);
+  if (to !== null) openChart(to);
 }
 
 function resolveCurrent() {
@@ -307,12 +402,35 @@ document.querySelectorAll("#viewMode .view-seg").forEach(b => b.addEventListener
   setEntries.filter(e => e.songKey).forEach(e => setStoredViewMode(e.songKey, b.dataset.view));
   paintList();
 }));
-document.querySelectorAll("#slOptions [data-col]").forEach(cb => cb.addEventListener("change", () => {
-  opts.cols[cb.dataset.col] = cb.checked; saveOpts(); paintList();
-}));
 document.querySelectorAll("#levelPill [data-level]").forEach(b => b.addEventListener("click", () => {
   opts.level = Number(b.dataset.level); saveOpts(); paintOptions(); paintList();
 }));
+document.getElementById("chartPrev").addEventListener("click", () => stepChart(-1));
+document.getElementById("chartNext").addEventListener("click", () => stepChart(1));
+document.addEventListener("keydown", (ev) => {
+  if (opts.level !== 5 || ev.target.closest("input, select, textarea")) return;
+  if (ev.key === "ArrowRight") stepChart(1); else if (ev.key === "ArrowLeft") stepChart(-1);
+});
+// Swipe, as on Progressions (swipeDecision in songs.js): a deliberate horizontal drag.
+{
+  let t0 = null;
+  const inHScroller = (el) => {
+    for (; el && el !== document.body; el = el.parentElement) if (el.scrollWidth > el.clientWidth + 1 && /(auto|scroll)/.test(getComputedStyle(el).overflowX)) return true;
+    return false;
+  };
+  document.addEventListener("touchstart", (ev) => {
+    if (opts.level !== 5 || ev.touches.length !== 1) { t0 = null; return; }
+    const t = ev.touches[0];
+    t0 = { x: t.clientX, y: t.clientY, scroller: inHScroller(ev.target) };
+  }, { passive: true });
+  document.addEventListener("touchend", (ev) => {
+    const s = t0; t0 = null;
+    if (!s || opts.level !== 5) return;
+    const t = ev.changedTouches[0];
+    const dir = swipeDecision({ dx: t.clientX - s.x, dy: t.clientY - s.y, width: window.innerWidth, startedInScroller: s.scroller, blocked: false });
+    if (dir) stepChart(dir);
+  }, { passive: true });
+}
 // A signed-out source: the chip is how to sign back in (the other changes are on Progressions).
 document.getElementById("sourceChipBtn").addEventListener("click", async () => {
   if (!sourceNeedsReconnect()) return;
@@ -322,9 +440,6 @@ document.getElementById("sourceChipBtn").addEventListener("click", async () => {
     await load();
   } catch (e) { console.error("Couldn't reconnect:", e); }
 });
-// The options open as a dropdown: a click outside or Escape closes it.
-document.addEventListener("click", (e) => { const d = document.getElementById("slOptions"); if (d.open && !d.contains(e.target)) d.open = false; });
-document.addEventListener("keydown", (e) => { if (e.key === "Escape") document.getElementById("slOptions").open = false; });
 window.addEventListener("hashchange", () => { paintSetChoices(); showSet(); });
 
 paintOptions();

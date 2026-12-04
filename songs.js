@@ -2254,6 +2254,16 @@ function formatRowKey(k) {
   return `${k.played}  (${k.own}, ${k.shift > 0 ? "+" : "\u2212"}${Math.abs(k.shift)})`;
 }
 
+// ADR 0033: the song as level 5 draws it for one entry: transposed the way Progressions
+// does it (to the entry's key, else to the song's own "Transposed Key:", else not at all;
+// sharps when the target is C#/F#) and cut down to one mode. Chart.js draws the result.
+function setlistShownSong(song, entry, mode) {
+  const target = entry && entry.key ? entry.key.root : song.transposedKey;
+  if (!target || !song.originalKey) return songForView(song, mode);
+  const info = noteInfoFromName(target), pc = pitchClassOf(info.letter, info.acc);
+  return songForView(transposeSong(song, semitonesBetween(song.originalKey, target), pc === 1 || pc === 6), mode);
+}
+
 // ADR 0032/0033: the structure the page lists, for one mode: the Structure: header, or the
 // section names in file order, without sections the mode hides (songForView does it),
 // with the abbreviations of the Progressions structure nav.
