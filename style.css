@@ -22,6 +22,14 @@
   --coral: #F74598;
   --coral-light: #F590BF;
   --terracotta: #e59572;
+  /* Shared control tokens: every button/pill/toggle takes its size from
+     these (see .btn-primary / .btn-secondary / .btn-toggle). */
+  --ctl-h: 44px;
+  --ctl-pad: 0 16px;
+  --ctl-radius: 999px;
+  --ctl-border: 2px;
+  --fill-teal: #1d7f96;
+  --fill-coral: #d92b7c;
 }
 /* The light palette is defined on :root AND .notation-block, so a notation
    block keeps these values under [data-theme="dark"] too (the block's own
@@ -41,7 +49,7 @@
   --text: #0a3552;
   --border: #b4d0de;
   --ink: #0a3552;
-  --ink-muted: #9fc3d6;
+  --ink-muted: #4f7891;
   --ink-faint: #3d6a85;
   --paper: #fff;
   --paper-key-off: #0a3552;
@@ -60,7 +68,7 @@
   --text: #eaf4f8;
   --border: #2d5770;
   --ink: #eaf4f8;
-  --ink-muted: #4a7690;
+  --ink-muted: #6f9bb3;
   --ink-faint: #7fa8bd;
   --paper: #cfe3ec;
   --paper-key-off: #0c1f2e;
@@ -1035,21 +1043,36 @@ h1 {
   text-align: center;
   margin: 8px 0 16px;
 }
+/* One header on every page: logo | title | actions, nav pills underneath. */
+.app-header { margin: 0 0 4px; }
+.app-header .ah-row { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.app-header h1 { flex: 1; min-width: 0; margin: 0; text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.app-header .ah-actions { display: flex; align-items: center; gap: 8px; flex: none; }
+.app-header .page-switch { flex-wrap: wrap; }
+@media (max-width: 480px) { .app-header .brand-text { display: none; } .app-header .page-switch a { padding: 0 14px; } }
 .page-switch {
   display: flex;
   justify-content: center;
   gap: 8px;
-  margin: -4px 0 20px;
+  margin: 0 0 12px;
 }
+/* Shared control styles. Size comes only from the --ctl-* tokens.
+   primary = filled, secondary = outline, toggle = on/off (aria-pressed). */
+.btn-primary, .btn-secondary, .btn-toggle, .page-switch a {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-height: var(--ctl-h); padding: var(--ctl-pad);
+  border: var(--ctl-border) solid var(--text); border-radius: var(--ctl-radius);
+  font: inherit; font-size: 0.9rem; font-weight: 700; text-decoration: none;
+  color: var(--text); background: var(--bg-elevated); cursor: pointer;
+  box-sizing: border-box; white-space: nowrap;
+}
+.btn-secondary:hover:not(:disabled), .btn-toggle:hover:not(:disabled), .page-switch a:hover { background: var(--bg-hover); }
+.btn-primary { background: var(--fill-teal); border-color: var(--ocean-light); color: #fff; }
+.btn-primary:hover:not(:disabled) { background: var(--ocean-deep); }
+.btn-toggle[aria-pressed="true"], .btn-toggle.is-on { background: var(--fill-teal); border-color: var(--ocean-light); color: #fff; }
+.btn-primary:disabled, .btn-secondary:disabled, .btn-toggle:disabled { opacity: 0.35; cursor: default; }
 .page-switch a {
-  padding: 6px 20px;
-  border: 2px solid var(--text);
-  border-radius: 999px;
-  font-size: 0.85rem;
-  font-weight: 700;
-  text-decoration: none;
-  color: var(--text);
-  background: var(--bg-elevated);
+  padding: 0 20px;
 }
 .page-switch a:hover {
   background: var(--bg-hover);
@@ -1129,8 +1152,8 @@ button.delete-song-btn:hover {
 /* Progressions' own Play button — coral fill as the page's one clear
    call-to-action, scoped so Chords/Theory keep the plain outline style. */
 .wrap-wide .play-btn {
-  background: var(--coral);
-  border-color: var(--coral);
+  background: var(--fill-coral);
+  border-color: var(--fill-coral);
   color: #fff;
 }
 .wrap-wide .play-btn:hover {
@@ -1148,14 +1171,11 @@ button.delete-song-btn:hover {
    16px from the edge) on the opposite corner, so neither competes with
    each page's own centered h1/nav for space. */
 .brand {
-  position: absolute;
-  top: 16px;
-  left: 16px;
   display: flex;
   align-items: center;
   gap: 6px;
-  z-index: 50;
   text-decoration: none;
+  min-height: var(--ctl-h);
 }
 .brand-mark {
   width: 30px;
@@ -1168,23 +1188,19 @@ button.delete-song-btn:hover {
   font-size: 20px;
   color: var(--text);
 }
+/* Round icon button in the header actions (theme). */
 .theme-toggle {
-  position: absolute;
-  top: 16px;
-  right: 16px;
-  width: 40px;
-  height: 40px;
+  width: var(--ctl-h);
+  height: var(--ctl-h);
+  flex: none;
   border-radius: 50%;
-  border: 2px solid var(--text);
+  border: var(--ctl-border) solid var(--text);
   background: var(--bg-elevated);
   color: var(--text);
   font-size: 1.1rem;
   cursor: pointer;
-  z-index: 50;
 }
-.theme-toggle:hover {
-  background: var(--bg-hover);
-}
+.theme-toggle:hover { background: var(--bg-hover); }
 /* A round icon-only toggle — the metronome button, sitting right next to
    Play instead of a labeled pill (the icon alone reads fine at that
    size, and it keeps the row from getting crowded with text). */
@@ -1654,14 +1670,9 @@ svg .lit { filter: brightness(1.4) drop-shadow(0 0 5px var(--ink)); stroke: var(
 .mode-switch button.on { background: var(--ink); color: var(--bg); border-color: var(--ink); }
 
 /* Scales: header/rail restructure */
-.share-icon {
-  position: absolute; top: 16px; right: 64px; height: 40px; border-radius: 999px; padding: 0 14px; gap: 6px;
-  border: 2px solid var(--text); background: var(--bg-elevated); color: var(--text);
-  font: inherit; font-size: 0.85rem; font-weight: 600;
-  cursor: pointer; z-index: 50; display: inline-flex; align-items: center; justify-content: center;
-}
+.share-icon { gap: 6px; font-size: 0.85rem; font-weight: 600; }
 .share-icon span { white-space: nowrap; }
-@media (max-width: 480px) { .share-icon span { display: none; } .share-icon { padding: 0; width: 40px; } }
+@media (max-width: 480px) { .share-icon span { display: none; } .share-icon { padding: 0; width: var(--ctl-h); } }
 .share-icon:hover { background: var(--bg-hover); }
 .name-block { margin: 4px 0 8px; }
 .name-scale { font-size: 1.05rem; font-weight: 800; line-height: 1.2; }
@@ -1698,12 +1709,10 @@ input.name-chord.invalid { border-color: #b00020; }
 .key-circle-slice.disabled:hover { fill: var(--bg-hover); }
 .key-circle-label.disabled { opacity: 0.4; }
 #enharmonicPicker .tp-empty { display: none; }
-.back-btn {
-  position: absolute; top: 16px; left: 120px; height: 40px; padding: 0 18px;
-  font: inherit; font-size: 1rem; font-weight: 700; z-index: 50;
-  border: 2px solid var(--text); border-radius: 999px; background: var(--bg-elevated); color: var(--text); cursor: pointer;
-}
+/* Back: arrow-only on narrow screens so it never crowds the title. */
 .back-btn:disabled { opacity: 0.35; cursor: default; }
+
+@media (max-width: 600px) { .back-btn { width: var(--ctl-h); padding: 0; } .back-btn .back-label { display: none; } }
 
 /* Scales: split-circle scale/chord toggle, play row, chord head */
 .split-toggle { display: flex; align-items: center; justify-content: center; gap: 8px; margin-bottom: 10px; }
@@ -1883,7 +1892,7 @@ a.sl-title:hover { text-decoration: underline; }
   .sl-list.compact .sl-key { grid-column: 3; grid-row: 1; }
 }
 @media print {
-  .brand, .theme-toggle, .page-switch, .sl-top, .sl-controls, h1 { display: none !important; }
+  .app-header, .brand, .theme-toggle, .page-switch, .sl-top, .sl-controls, h1 { display: none !important; }
   body { background: #fff; color: #000; }
   .sl-print-title { display: block; margin: 0 0 8px; }
   .sl-row { background: none; border-color: #999; break-inside: avoid; color: #000; opacity: 1; }
@@ -2046,9 +2055,6 @@ dialog.editor-dialog { border-radius: 16px; box-shadow: 0 20px 60px rgba(0, 0, 0
   margin: 0 -16px 12px; padding: 6px 16px 8px;
   background: var(--bg); border-bottom: 1px solid var(--border);
 }
-.theory-header .th-title { display: flex; justify-content: center; }
-.theory-header .page-switch { margin: 0; }
-.theory-header .page-switch a { padding: 4px 16px; }
 .theory-header .th-controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 20px; margin-top: 6px; }
 .theory-header .split-toggle { margin: 0; gap: 6px; }
 .theory-header .split-toggle svg { width: 36px; height: 36px; }
@@ -2059,7 +2065,6 @@ dialog.editor-dialog { border-radius: 16px; box-shadow: 0 20px 60px rgba(0, 0, 0
 @media (max-width: 900px) {
   .theory-wrap .sidebar { top: auto; max-height: none; }
   .theory-header { padding-bottom: 6px; }
-  .theory-header .page-switch a { padding: 3px 12px; }
   .theory-header .th-controls { margin-top: 4px; gap: 2px 12px; }
   .theory-header .play-row { gap: 4px 6px; }
   .theory-header .play-btn { padding: 4px 12px; font-size: 0.85rem; }
