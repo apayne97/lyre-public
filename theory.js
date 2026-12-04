@@ -1272,3 +1272,15 @@ function camelotCode(tonic, scaleKey) {
   const relMajor = (((pc - CAMELOT_MODE_OFFSET[key]) % 12) + 12) % 12;
   return CAMELOT_NUMBER_BY_MAJOR_PC[relMajor] + (key === "minor" ? "A" : "B");
 }
+
+// ---- Theory page: folded panels (this device only) ----
+// Whether a panel (chord options, Progression) is folded away is a per-device
+// view preference, like lyre-theme: one localStorage key per panel, "1" =
+// hidden. Missing, unreadable or any other value means shown (the default).
+// `storage` is passed in so the tests can hand over a plain object.
+function readFoldState(storage, key) {
+  try { return storage.getItem(key) === "1"; } catch (e) { return false; }
+}
+function writeFoldState(storage, key, hidden) {
+  try { storage.setItem(key, hidden ? "1" : "0"); } catch (e) {}
+}

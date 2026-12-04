@@ -2037,3 +2037,37 @@ dialog.editor-dialog { border-radius: 16px; box-shadow: 0 20px 60px rgba(0, 0, 0
   body.editor-open .prog-toolbar { position: static; }
 }
 .sl-sticky .sl-transport { margin: 6px 0 4px; font-size: 1rem; }
+
+/* ===== Theory page: sticky header + foldable panels (worker 0082) ===== */
+/* The header (title/tabs, then Scale | Chord with Play and Speed) stays on screen.
+   z-index 40 matches .prog-toolbar: below the key-circle popup (100) and any dialog (90+). */
+.theory-header {
+  position: sticky; top: 0; z-index: 40;
+  margin: 0 -16px 12px; padding: 6px 16px 8px;
+  background: var(--bg); border-bottom: 1px solid var(--border);
+}
+.theory-header .th-title { display: flex; justify-content: center; }
+.theory-header .page-switch { margin: 0; }
+.theory-header .page-switch a { padding: 4px 16px; }
+.theory-header .th-controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 20px; margin-top: 6px; }
+.theory-header .split-toggle { margin: 0; gap: 6px; }
+.theory-header .split-toggle svg { width: 36px; height: 36px; }
+.theory-header .split-label { font-size: 1rem; }
+.theory-header .play-row { margin: 0; }
+/* The rail sits below the header while it scrolls with the page. */
+.theory-wrap .sidebar { top: calc(var(--theory-header-h, 0px) + 12px); max-height: calc(100vh - var(--theory-header-h, 0px) - 24px); }
+@media (max-width: 900px) {
+  .theory-wrap .sidebar { top: auto; max-height: none; }
+  .theory-header { padding-bottom: 6px; }
+  .theory-header .page-switch a { padding: 3px 12px; }
+  .theory-header .th-controls { margin-top: 4px; gap: 2px 12px; }
+  .theory-header .play-row { gap: 4px 6px; }
+  .theory-header .play-btn { padding: 4px 12px; font-size: 0.85rem; }
+  .theory-header .play-row .tempo input { width: 70px; }
+}
+/* Fold buttons (chord options, Progression) */
+.rail-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.rail-head .rail-title { margin: 0; }
+.fold-btn { padding: 2px 10px; font-size: 0.75rem; border-radius: 999px; white-space: nowrap; }
+.fold-caret { display: inline-block; font-size: 0.7rem; transition: transform 0.12s; }
+.fold-btn.folded .fold-caret { transform: rotate(-90deg); }
