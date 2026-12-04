@@ -500,6 +500,7 @@ function renderLeadsheet(song) {
         badge.textContent = occ.label;
         label.appendChild(badge);
       }
+      if (typeof pickSectionView === "function") label.appendChild(makeViewPill(section.name, section.view));
       sectionEl.appendChild(label);
     }
     const rowsEl = document.createElement("div");
@@ -821,4 +822,57 @@ function renderNotationBlocksFor(shownSong) {
     () => Number(document.getElementById("bpm").value) || 100,
     getWrapBars(), shownSong.bpm,
   );
+  addNotationViewPills(document.getElementById("notationBlocksRow"), shownSong.notationBlocks || []);
 }
+
+// ---- Rehearsal | Live pills on each section and notation block, and the notation zoom ----
+// A pill saves the section's `-[Tag]` line into the song file through the page's
+// pickSectionView(name, view) (Progressions only: a page without it shows no pills) (view = "rehearsal", "live" or null to clear). It shows only for a
+// section the current mode draws, so a rehearsal-only section is untagged from Rehearsal mode.
+function makeViewPill(name, current) {
+  const pill = document.createElement("span");
+  pill.className = "sec-view-pill";
+  pill.setAttribute("role", "group");
+  pill.setAttribute("aria-label", `Show "${name}" in`);
+  [["rehearsal", "Rehearsal"], ["live", "Live"]].forEach(([v, label]) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.dataset.v = v;
+    b.textContent = label;
+    b.setAttribute("aria-pressed", String(current === v));
+    b.title = current === v ? `Shown only in ${label}: click to show in both` : `Show "${name}" only in ${label}`;
+    b.addEventListener("click", (ev) => { ev.stopPropagation(); pickSectionView(name, current === v ? null : v); });
+    pill.appendChild(b);
+  });
+  return pill;
+}
+
+// The notation blocks are drawn in song order, so the pills line up with shownSong.notationBlocks.
+function addNotationViewPills(row, blocks) {
+  if (typeof pickSectionView !== "function") return;
+  [...row.children].forEach((el, i) => {
+    const block = blocks[i], header = el.querySelector(".notation-block-header");
+    if (block && block.name && header) header.appendChild(makeViewPill(block.name, block.view));
+  });
+}
+
+const NOTATION_ZOOM_KEY = "lyre-notation-zoom";
+function initNotationZoom() {
+  // The size is set on Progressions (the slider lives there); other pages just follow it.
+  const input = document.getElementById("notationZoom");
+  let pct = 80;
+  try { const v = Number(localStorage.getItem(NOTATION_ZOOM_KEY)); if (v >= 40 && v <= 160) pct = v; } catch (e) {}
+  const apply = (v) => {
+    document.documentElement.style.setProperty("--notation-zoom", String(v / 100));
+    const label = document.getElementById("notationZoomLabel");
+    if (label) label.textContent = String(v);
+  };
+  apply(pct);
+  if (!input) return;
+  input.value = String(pct);
+  input.addEventListener("input", () => {
+    apply(Number(input.value));
+    try { localStorage.setItem(NOTATION_ZOOM_KEY, input.value); } catch (e) {}
+  });
+}
+initNotationZoom();

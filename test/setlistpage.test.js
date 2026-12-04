@@ -227,3 +227,52 @@ test("Prev / Next cycle through the matched entries and wrap round; unmatched on
   assert.equal(cycleSetlist([e(null)], 0, 1), null);
   assert.equal(cycleSetlist([], null, 1), null);
 });
+
+test("the setlist editor dialog has form controls and a text toggle (ADR 0034)", () => {
+  const html = require("node:fs").readFileSync(require("node:path").join(__dirname, "..", "setlist.html"), "utf8");
+  for (const id of ["setEditor", "sfName", "sfView", "sfSongs", "sfAddSel", "setEditorText", "setEditorMode", "setEditorSave", "setEditorDelete"]) {
+    assert.match(html, new RegExp(`id="${id}"`), id);
+  }
+});
+
+test("level 5 plays the chart with the shared playback.js and has Play, metronome and BPM", () => {
+  const fs = require("node:fs"), path = require("node:path");
+  const read = (f) => fs.readFileSync(path.join(__dirname, "..", f), "utf8");
+  const setlist = read("setlist.html"), prog = read("progressions.html"), playback = read("playback.js");
+  for (const html of [setlist, prog]) assert.match(html, /<script src="playback\.js">/);
+  for (const id of ["playBtn", "metronome", "bpm", "bpmLabel"]) assert.match(setlist, new RegExp(`id="${id}"`), id);
+  assert.match(playback, /function playProgression\(/);
+  assert.match(playback, /function startPlayback\(/);
+  assert.doesNotMatch(prog, /function playProgression\(/); // one copy, shared
+});
+
+test("the Rehearsal | Live section pills are Progressions-only", () => {
+  const fs = require("node:fs"), path = require("node:path");
+  const read = (f) => fs.readFileSync(path.join(__dirname, "..", f), "utf8");
+  assert.match(read("progressions.html"), /window\.pickSectionView = async/);
+  assert.doesNotMatch(read("setlist.html"), /pickSectionView/); // chart.js draws pills only where this exists
+});
+
+test("the notation size slider is on Progressions only; the Setlist page follows its saved value", () => {
+  const fs = require("node:fs"), path = require("node:path");
+  const read = (f) => fs.readFileSync(path.join(__dirname, "..", f), "utf8");
+  assert.match(read("progressions.html"), /id="notationZoom"/);
+  assert.doesNotMatch(read("setlist.html"), /id="notationZoom"/);
+  assert.match(read("chart.js"), /NOTATION_ZOOM_KEY/);
+});
+
+test("Progressions' toolbar and transport are sticky, and level 5's transport sits in the sticky header", () => {
+  const fs = require("node:fs"), path = require("node:path");
+  const read = (f) => fs.readFileSync(path.join(__dirname, "..", f), "utf8");
+  const css = read("style.css");
+  assert.match(css, /\.prog-toolbar \{ position: sticky/);
+  assert.match(css, /main > \.chord-name \{ position: sticky/);
+  const setlist = read("setlist.html");
+  assert.ok(setlist.indexOf('id="slTransport"') > setlist.indexOf('class="sl-sticky"') && setlist.indexOf('id="slTransport"') < setlist.indexOf('id="slWarning"'));
+});
+
+test("the set outline sticks below the sticky header", () => {
+  const fs = require("node:fs"), path = require("node:path");
+  assert.match(fs.readFileSync(path.join(__dirname, "..", "style.css"), "utf8"), /\.sl-outline \{[^}]*position: sticky; top: calc\(var\(--sl-sticky-top/);
+  assert.match(fs.readFileSync(path.join(__dirname, "..", "setlist.html"), "utf8"), /--sl-sticky-top/);
+});

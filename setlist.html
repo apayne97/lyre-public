@@ -29,19 +29,39 @@
       <h2 id="setEditorTitle">Edit setlist</h2>
       <button type="button" class="editor-close" id="setEditorClose" aria-label="Close">&#10005;</button>
     </div>
-    <p class="editor-hint">A <code>Setlist:</code> block: one song per line, <code>Title | Key | Note</code>. Key and Note are optional. <code>Title - Artist</code> picks between songs with one title.</p>
-    <textarea id="setEditorText" rows="16" spellcheck="false" aria-label="Setlist text"></textarea>
+    <div id="setEditorForm2">
+      <div class="sf-row">
+        <label for="sfName">Name</label>
+        <input type="text" id="sfName" placeholder="Friday gig" autocomplete="off">
+      </div>
+      <div class="sf-row">
+        <label>Opens in</label>
+        <div class="view-mode" id="sfView" role="group" aria-label="Default view">
+          <button type="button" class="view-seg" data-v="" aria-pressed="true">Page's mode</button>
+          <button type="button" class="view-seg" data-v="rehearsal" aria-pressed="false">Rehearsal</button>
+          <button type="button" class="view-seg" data-v="live" aria-pressed="false">Live</button>
+        </div>
+      </div>
+      <ol class="sf-songs" id="sfSongs"></ol>
+      <div class="sf-add">
+        <select id="sfAddSel" aria-label="Song to add"></select>
+        <button type="button" id="sfAddBtn">Add song</button>
+      </div>
+    </div>
+    <textarea id="setEditorText" class="hidden" rows="16" spellcheck="false" aria-label="Setlist text"></textarea>
+    <p class="editor-hint hidden" id="setEditorHint">A <code>Setlist:</code> block: one song per line, <code>Title | Key | Note</code>. Key and Note are optional. <code>Title - Artist</code> picks between songs with one title.</p>
     <div class="set-warning hidden" id="setEditorWarn"></div>
     <div class="song-error hidden" id="setEditorError"></div>
     <div class="editor-dialog-actions">
       <button type="button" id="setEditorSave" class="primary">Save</button>
       <button type="button" id="setEditorCancel">Cancel</button>
+      <button type="button" id="setEditorMode" title="Switch between the form and the setlist as text">Edit as text</button>
       <button type="button" id="setEditorDelete" class="delete-song-btn">Delete</button>
     </div>
   </form>
 </dialog>
 <button type="button" class="theme-toggle" id="themeToggle" title="Toggle light/dark"></button>
-<div class="wrap sl-page">
+<div class="wrap wrap-wide sl-page">
   <h1>Setlist</h1>
   <nav class="page-switch">
     <a href="scales.html">Scales</a>
@@ -88,6 +108,21 @@
     </div>
     <button type="button" class="step-btn" id="stepNext" title="Next song (wraps round)">Next &rsaquo;</button>
   </div>
+    <div class="chord-name sl-transport hidden" id="slTransport">
+      <button id="playBtn" class="play-btn" type="button">&#9654; Play</button>
+      <label class="icon-toggle" id="metronomeToggle" title="Metronome">
+        <input type="checkbox" id="metronome" checked>
+        <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+          <path d="M12 3 L18 20 L6 20 Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>
+          <line x1="12" y1="17" x2="15" y2="6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+          <circle cx="12" cy="3" r="1.4" fill="currentColor"/>
+        </svg>
+      </label>
+      <span class="tempo">
+        <label for="bpm"><span id="bpmLabel">100</span> BPM</label>
+        <input type="range" id="bpm" min="60" max="200" step="5" value="100">
+      </span>
+    </div>
   </div>
 
   <div class="set-warning hidden" id="slWarning"></div>
@@ -98,9 +133,6 @@
   <section class="sl-chart hidden" id="slChart" aria-label="Chart (level 5)">
     <aside class="sl-outline" aria-label="Set outline"><ol id="slOutline"></ol></aside>
     <div class="sl-chart-main">
-      <div class="sl-chart-bar">
-        <div class="sl-chart-title"><b id="chartTitle"></b> <span id="chartMeta"></span></div>
-      </div>
       <div class="set-note hidden" id="chartNote"></div>
       <div class="song-warning hidden" id="songWarning"></div>
       <nav id="structureNav" class="structure-nav" aria-label="Song structure"></nav>
@@ -112,7 +144,6 @@
     <div class="hidden" aria-hidden="true">
       <select id="song"></select>
       <input type="range" id="beatWidth" min="20" max="160" step="2" value="56">
-      <input type="range" id="bpm" min="60" max="200" step="5" value="100">
       <input type="checkbox" id="showLyrics" checked>
       <select id="wrapSel"><option value="0">Off</option><option value="4">4</option><option value="8">8</option><option value="custom">Custom</option></select>
       <input type="number" id="wrapCustom" value="6">
@@ -131,6 +162,7 @@
 <script src="songsource.js"></script>
 <script src="songstore.js"></script>
 <script src="chart.js"></script>
+<script src="playback.js"></script>
 <script>
 // ADR 0032: a setlist as a page. Read-only: nothing here writes to the songs file.
 const SETLISTS = {};
@@ -159,7 +191,6 @@ function paintOptions() {
   const l = document.getElementById("slList");
   l.classList.toggle("compact", opts.level <= 2);
   l.classList.toggle("vertical", opts.level === 4);
-  document.querySelector(".sl-page").classList.toggle("wrap-wide", opts.level === 5);
 }
 
 // The page's Rehearsal | Live control: pressed when every song in the set is in that mode
@@ -275,6 +306,7 @@ function paintList() {
   document.getElementById("slEmpty").classList.toggle("hidden", !!rec);
   const chartOn = opts.level === 5 && !!rec;
   document.getElementById("slChart").classList.toggle("hidden", !chartOn);
+  document.getElementById("slTransport").classList.toggle("hidden", !chartOn);
   list.classList.toggle("hidden", chartOn);
   if (chartOn) {
     if (chartIndex === null || !setEntries[chartIndex] || !setEntries[chartIndex].songKey) chartIndex = firstPlayable();
@@ -341,9 +373,18 @@ function paintList() {
 
 // ---- Level 5 (ADR 0033): the chart on this page, drawn by chart.js ----
 // chart.js expects these from the page; this page only reads the chart, so they do nothing.
+// Playback comes from playback.js; there is no instrument panel here, so a chord is only sounded.
 let currentChord = null, loop = null, seekStartUnit = null, viewMode = "rehearsal";
-function selectSeekPoint() {}
 function showChordOnInstrument() {}
+function voicedFor(root, chordParams) { return voiceChord(buildChord(chordParams).tones, stackedRootMidi(root), { voicing: "root" }); }
+// Stops playback and clears the start point: the chart is about to be redrawn or replaced.
+function resetTransport() {
+  if (loop) loop.stop();
+  document.getElementById("playBtn").textContent = "\u25B6 Play";
+  document.querySelectorAll(".chord-event").forEach(c => c.classList.remove("playing"));
+  document.querySelectorAll(".beat-marker").forEach(c => c.classList.remove("beat-flash"));
+  clearSeekPoint();
+}
 let chartIndex = null; // the entry level 5 shows
 const chartEntry = () => (chartIndex !== null ? setEntries[chartIndex] : null);
 // chart.js asks for "the song as shown": the entry's key and mode, as Progressions does.
@@ -354,6 +395,7 @@ function firstPlayable(from = 0) { return setEntries.findIndex((e, i) => i >= fr
 function drawChart() {
   const e = chartEntry();
   if (!e || !e.songKey) return;
+  resetTransport();
   const song = SONGS[e.songKey];
   viewMode = modeOf(e);
   selectedOccurrence = null;
@@ -364,14 +406,12 @@ function drawChart() {
   sel.value = e.songKey;
   document.getElementById("beatWidth").value = song.beatWidth || 56;
   document.getElementById("bpm").value = song.bpm || 100;
+  document.getElementById("bpmLabel").textContent = document.getElementById("bpm").value;
   let size = "17";
   try { size = localStorage.getItem("lyre-lyric-size") || "17"; } catch (err) {}
   document.documentElement.style.setProperty("--lyric-size", `${song.lyricSize || size}px`);
   applyWrapForSong(song, e.songKey);
   const shown = applyTranspose(song);
-  const k = setlistRowKey(song, e);
-  document.getElementById("chartTitle").textContent = song.title;
-  document.getElementById("chartMeta").replaceChildren(keyEl(k), ...(song.bpm ? [` \u00b7 ${song.bpm} bpm`] : []));
   const note = document.getElementById("chartNote");
   note.textContent = e.note || "";
   note.classList.toggle("hidden", !e.note);
@@ -485,8 +525,13 @@ document.querySelectorAll("#viewMode .view-seg").forEach(b => b.addEventListener
   paintList();
 }));
 document.querySelectorAll("#levelPill [data-level]").forEach(b => b.addEventListener("click", () => {
-  opts.level = Number(b.dataset.level); saveOpts(); paintOptions(); paintList();
+  resetTransport(); opts.level = Number(b.dataset.level); saveOpts(); paintOptions(); paintList();
 }));
+loop = makeLoopController((song, bpm, startUnit) => playProgression(song, bpm, startUnit));
+document.getElementById("playBtn").addEventListener("click", () => {
+  if (loop.isPlaying()) resetTransport(); else startPlayback();
+});
+document.getElementById("bpm").addEventListener("input", () => { document.getElementById("bpmLabel").textContent = document.getElementById("bpm").value; });
 document.getElementById("stepPrev").addEventListener("click", () => stepChart(-1));
 document.getElementById("stepNext").addEventListener("click", () => stepChart(1));
 document.addEventListener("keydown", (ev) => {
@@ -524,30 +569,124 @@ document.getElementById("sourceChipBtn").addEventListener("click", async () => {
 });
 
 // ---- Setlist editor dialog (ADR 0034) ----
-const NEW_SET_TEXT = "Setlist: \nDefaultView: \n\n# One song per line: Title | Key | Note\n# Key and Note are optional. Title - Artist picks between songs with one title.\n";
 let editingKey = null; // the key of the setlist being edited; null for a new one
 const ed = (id) => document.getElementById(id);
+
+// The form's model: { name, defaultView, rows: [{ text, key, note }] }; the textarea is the same
+// setlist as text. `textMode` says which one is showing (and is the truth for Save).
+let model = { name: "", defaultView: "", rows: [] }, textMode = false;
+
+function songLabel(k) {
+  const same = Object.keys(SONGS).filter(o => SONGS[o].title.trim().toLowerCase() === SONGS[k].title.trim().toLowerCase());
+  return same.length > 1 && SONGS[k].artist ? `${SONGS[k].title} - ${SONGS[k].artist}` : SONGS[k].title;
+}
+const songLabels = () => Object.keys(SONGS).map(songLabel).sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base" }));
+
+const rootOf = (k) => (k && (/^([A-G][#b]?)/.exec(k) || [])[1]) || null;
+// The song a row's text names: its label ("Title" or "Title - Artist"), else the title alone.
+function ownKeyOf(text) {
+  const t = (text || "").trim().toLowerCase();
+  const k = Object.keys(SONGS).find(x => songLabel(x).toLowerCase() === t) || Object.keys(SONGS).find(x => SONGS[x].title.trim().toLowerCase() === t);
+  return k ? SONGS[k].originalKey : null;
+}
+
+function modelFromRaw(raw) {
+  const set = parseSetlistText(raw);
+  return set.error
+    ? { name: "", defaultView: "", rows: [] }
+    : { name: set.name, defaultView: set.defaultView || "", rows: set.entries.map(e => ({ text: e.text, key: e.key ? e.key.text : "", note: e.note || "" })) };
+}
+function rawFromModel(m) {
+  const lines = m.rows.map(r => {
+    const parts = [r.text.trim()];
+    if (r.key || r.note) parts.push(r.key || "-");
+    if (r.note) parts.push(r.note.trim());
+    return parts.join(" | ");
+  });
+  return `Setlist: ${m.name.trim()}\n` + (m.defaultView ? `DefaultView: ${m.defaultView}\n` : "") + "\n" + lines.join("\n") + "\n";
+}
+const currentRaw = () => textMode ? ed("setEditorText").value : rawFromModel(model);
+
+function fillSelect(sel, values, current, firstLabel) {
+  sel.replaceChildren();
+  if (firstLabel !== undefined) { const o = document.createElement("option"); o.value = ""; o.textContent = firstLabel; sel.appendChild(o); }
+  const all = values.includes(current) || !current ? values : [...values, current];
+  all.forEach(v => { const o = document.createElement("option"); o.value = v; o.textContent = values.includes(v) ? v : `${v} (not loaded)`; sel.appendChild(o); });
+  sel.value = current || "";
+}
+
+function paintForm() {
+  ed("sfName").value = model.name;
+  ed("sfView").querySelectorAll("[data-v]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.v === model.defaultView)));
+  const labels = songLabels();
+  const ol = ed("sfSongs");
+  ol.replaceChildren();
+  model.rows.forEach((r, i) => {
+    const li = document.createElement("li");
+    li.className = "sf-song";
+    const num = document.createElement("span"); num.className = "sf-num"; num.textContent = i + 1;
+    const song = document.createElement("select"); song.setAttribute("aria-label", "Song");
+    fillSelect(song, labels, r.text);
+    song.addEventListener("change", () => { r.text = song.value; checkSetEditor(); });
+    // The same circle picker as Progressions' key button; a trailing "m" on the old key is kept.
+    const key = document.createElement("button"); key.type = "button"; key.className = "sf-key"; key.setAttribute("aria-label", "Key");
+    key.textContent = r.key ? prettyKey(r.key) : "Song's key";
+    key.addEventListener("click", () => {
+      const footer = document.createElement("button");
+      footer.type = "button"; footer.className = "picker-popup-footer"; footer.textContent = "Use the song's key";
+      footer.addEventListener("click", () => { r.key = ""; closePickerPopup(); paintForm(); checkSetEditor(); });
+      openKeyCirclePopup({
+        anchorEl: key, title: "Play in", dual: true, footer,
+        selectedKey: rootOf(r.key) || rootOf(ownKeyOf(r.text)) || null, // the chosen key, else the song's own
+        onSelect: (note) => { r.key = note + (/(m|min|-)$/.test(r.key) ? "m" : ""); paintForm(); checkSetEditor(); },
+      });
+    });
+    const note = document.createElement("input"); note.type = "text"; note.className = "sf-note"; note.placeholder = "Note"; note.value = r.note; note.setAttribute("aria-label", "Note");
+    note.addEventListener("input", () => { r.note = note.value; checkSetEditor(); });
+    const mk = (label, title, fn, disabled) => { const b = document.createElement("button"); b.type = "button"; b.textContent = label; b.title = title; b.disabled = !!disabled; b.addEventListener("click", fn); return b; };
+    const move = (d) => () => { const j = i + d; [model.rows[i], model.rows[j]] = [model.rows[j], model.rows[i]]; paintForm(); checkSetEditor(); };
+    li.append(num, song, key, note,
+      mk("↑", "Move up", move(-1), i === 0), mk("↓", "Move down", move(1), i === model.rows.length - 1),
+      mk("✕", "Remove", () => { model.rows.splice(i, 1); paintForm(); checkSetEditor(); }));
+    ol.appendChild(li);
+  });
+  fillSelect(ed("sfAddSel"), labels, "", "Add a song…");
+}
+
+function showMode(text) {
+  textMode = text;
+  ed("setEditorForm2").classList.toggle("hidden", text);
+  ed("setEditorText").classList.toggle("hidden", !text);
+  ed("setEditorHint").classList.toggle("hidden", !text);
+  ed("setEditorMode").textContent = text ? "Edit as form" : "Edit as text";
+}
+function toggleMode() {
+  if (textMode) { model = modelFromRaw(ed("setEditorText").value); paintForm(); }
+  else ed("setEditorText").value = rawFromModel(model);
+  showMode(!textMode);
+  checkSetEditor();
+}
 
 function openSetEditor(key) {
   editingKey = key;
   ed("setEditorTitle").textContent = key ? "Edit setlist" : "New setlist";
-  ed("setEditorText").value = key ? SETLISTS[key].raw : NEW_SET_TEXT;
+  model = key ? modelFromRaw(SETLISTS[key].raw) : { name: "", defaultView: "", rows: [] };
+  paintForm();
+  showMode(false);
   ed("setEditorDelete").classList.toggle("hidden", !key);
   ed("setEditorError").classList.add("hidden");
   checkSetEditor();
   ed("setEditor").showModal();
-  const ta = ed("setEditorText");
-  ta.focus();
-  if (!key) { const at = "Setlist:".length + 1; ta.setSelectionRange(at, at); }
+  if (!key) ed("sfName").focus();
 }
 
-// Live notes while typing: the parser's warnings and any titles that match no loaded song.
+// Live notes while editing: the parser's warnings and any titles that match no loaded song.
 function checkSetEditor() {
   const warn = ed("setEditorWarn");
-  const set = parseSetlistText(ed("setEditorText").value);
+  const set = parseSetlistText(currentRaw());
   const lines = [];
-  if (set.error) lines.push(set.error);
-  else {
+  if (set.error && !(!textMode && !model.name.trim())) lines.push(set.error);
+  else if (!set.error) {
     lines.push(...set.warnings);
     const songs = Object.keys(SONGS).map(k => ({ key: k, title: SONGS[k].title, artist: SONGS[k].artist }));
     resolveSetlist(set, songs).forEach(e => { if (e.warning) lines.push(e.warning); });
@@ -560,9 +699,10 @@ function closeSetEditor() { ed("setEditor").close(); }
 
 async function saveSetEditor() {
   const errorEl = ed("setEditorError");
-  const raw = ed("setEditorText").value;
+  const raw = currentRaw();
   const set = parseSetlistText(raw);
   const fail = (msg) => { errorEl.textContent = msg; errorEl.classList.remove("hidden"); };
+  if (!textMode && !model.name.trim()) return fail("Give the setlist a name.");
   if (!isSetlistBlock(raw)) return fail('Start with "Setlist: <name>".');
   if (set.error) return fail(set.error);
   const key = set.name.toLowerCase();
@@ -608,6 +748,11 @@ async function deleteSetFromEditor() {
 ed("setEditBtn").addEventListener("click", () => { if (SETLISTS[currentSetKey()]) openSetEditor(currentSetKey()); });
 ed("setNewBtn").addEventListener("click", () => openSetEditor(null));
 ed("setEditorText").addEventListener("input", checkSetEditor);
+ed("setEditorMode").addEventListener("click", toggleMode);
+ed("sfName").addEventListener("input", () => { model.name = ed("sfName").value; checkSetEditor(); });
+ed("sfView").querySelectorAll("[data-v]").forEach(b => b.addEventListener("click", () => { model.defaultView = b.dataset.v; paintForm(); }));
+ed("sfAddSel").addEventListener("change", () => { const v = ed("sfAddSel").value; if (!v) return; model.rows.push({ text: v, key: "", note: "" }); paintForm(); checkSetEditor(); ed("sfSongs").lastElementChild.scrollIntoView({ block: "nearest" }); });
+ed("sfAddBtn").classList.add("hidden");
 ed("setEditorSave").addEventListener("click", saveSetEditor);
 ed("setEditorCancel").addEventListener("click", closeSetEditor);
 ed("setEditorClose").addEventListener("click", closeSetEditor);
@@ -616,6 +761,13 @@ ed("setEditor").addEventListener("click", (ev) => { if (ev.target === ed("setEdi
 
 window.addEventListener("hashchange", () => { paintSetChoices(); showSet(); });
 
+// The set outline sticks just under the sticky header, whatever height that has.
+{
+  const header = document.querySelector(".sl-sticky");
+  const setTop = () => document.documentElement.style.setProperty("--sl-sticky-top", `${header.offsetHeight}px`);
+  setTop();
+  if (window.ResizeObserver) new ResizeObserver(setTop).observe(header);
+}
 paintOptions();
 restoreLocalSource().then(load);
 </script>

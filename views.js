@@ -133,20 +133,26 @@ function closePickerPopup() {
 // `popup` to <body>, anchors it under `anchorEl`, and registers it with
 // the openPopupEl/closePickerPopup bookkeeping above.
 function mountPopup(anchorEl, popup, { above = false } = {}) {
-  document.body.appendChild(popup);
+  // A modal <dialog> sits in the browser's top layer, above anything appended to <body>, so a
+  // popup opened from inside one is mounted inside it (the dialog is its containing block).
+  const host = anchorEl.closest("dialog[open]");
+  (host || document.body).appendChild(popup);
   const rect = anchorEl.getBoundingClientRect();
-  popup.style.top = `${window.scrollY + rect.bottom + 8}px`;
-  popup.style.left = `${window.scrollX + rect.left}px`;
+  const hostRect = host ? host.getBoundingClientRect() : null;
+  const originY = host ? host.scrollTop - hostRect.top - host.clientTop : window.scrollY;
+  const originX = host ? host.scrollLeft - hostRect.left - host.clientLeft : window.scrollX;
+  popup.style.top = `${originY + rect.bottom + 8}px`;
+  popup.style.left = `${originX + rect.left}px`;
   // Opens above the anchor when asked, or when it would run off the bottom
   // of the window and there is more room above.
   const h = popup.offsetHeight;
   const roomBelow = window.innerHeight - rect.bottom, roomAbove = rect.top;
   if (above || (h + 16 > roomBelow && roomAbove > roomBelow)) {
-    popup.style.top = `${window.scrollY + Math.max(8, rect.top - h - 8)}px`;
+    popup.style.top = `${originY + Math.max(8, rect.top - h - 8)}px`;
   }
   // Keep it on-screen if the anchor is near the right edge.
   const overflowRight = rect.left + popup.offsetWidth - window.innerWidth + 16;
-  if (overflowRight > 0) popup.style.left = `${window.scrollX + rect.left - overflowRight}px`;
+  if (overflowRight > 0) popup.style.left = `${originX + rect.left - overflowRight}px`;
 
   function onDocMouseDown(e) {
     if (!popup.contains(e.target) && e.target !== anchorEl && !anchorEl.contains(e.target)) closePickerPopup();
@@ -2216,6 +2222,9 @@ function buildNotationBlockEl(block, songMeter, getBpm, wrapBars = 0, headerBpm 
   svg.setAttribute("viewBox", `0 0 ${maxX} ${totalHeight}`);
   svg.setAttribute("width", maxX);
   svg.setAttribute("height", totalHeight);
+  // Every block is drawn at the same scale (the page's notation zoom), not squeezed or stretched
+  // to its card, so a block with fewer notes is a smaller card.
+  svg.style.width = `calc(${maxX}px * var(--notation-zoom, 0.8))`;
   wrap.appendChild(svg);
   fitBarNumbers(svg, maxX, nums);
   return wrap;

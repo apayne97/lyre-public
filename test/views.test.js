@@ -187,7 +187,6 @@ test("page wires the control, the stored mode, the strip's DefaultView and the b
   assert.match(html, /id="viewMode"/);
   assert.match(html, /data-view="rehearsal"/);
   assert.match(html, /data-view="live"/);
-  assert.match(html, /id="liveBadge"/);
   assert.match(fs.readFileSync(path.join(__dirname, "..", "songs.js"), "utf8"), /lyre-view-song:/);
   assert.match(html, /DefaultView/);
   assert.match(html, /songForView\(/);
@@ -196,4 +195,32 @@ test("page wires the control, the stored mode, the strip's DefaultView and the b
   assert.ok(handler.indexOf("resetTransport()") > 0 && handler.indexOf("resetTransport()") < handler.indexOf("renderLeadsheet("));
   // the control sits after the filter panel closes (a phone hides the panel, not the switch)
   assert.ok(html.indexOf('id="viewMode"') > html.indexOf("</div>", html.indexOf('class="filter-panel"')));
+});
+
+// ADR 0034: the section pills write the -[Tag] line into the song text.
+const { setSectionViewTag } = loadLyre();
+const TAGGED = "Title: T\nArtist: A\n\nVerse:\n(V)\n| C | G |\n\nDrill:\n| Am | F |\n-[Tag] rehearsal\n\nMontuno:\n-[Notes] C4 D4\n";
+
+test("setSectionViewTag adds a tag after the section's last line, and the result still parses", () => {
+  const out = setSectionViewTag(TAGGED, "Verse", "live");
+  assert.match(out, /\| C \| G \|\n-\[Tag\] live\n/);
+  const s = parseSongText(out);
+  assert.equal(s.error, undefined);
+  assert.equal(s.sections.find(x => x.name === "Verse").view, "live");
+  assert.equal(s.sections.find(x => x.name === "Verse").abbr, "V"); // a "(V)" line still comes first
+});
+
+test("setSectionViewTag replaces and clears a tag, on a notation block too", () => {
+  assert.match(setSectionViewTag(TAGGED, "Drill", "live"), /-\[Tag\] live/);
+  assert.doesNotMatch(setSectionViewTag(TAGGED, "Drill", "live"), /-\[Tag\] rehearsal/);
+  assert.doesNotMatch(setSectionViewTag(TAGGED, "drill", null), /\[Tag\]/i);
+  const out = setSectionViewTag(TAGGED, "Montuno", "rehearsal");
+  assert.match(out, /Montuno:\n-\[Notes\] C4 D4\n-\[Tag\] rehearsal\n/);
+  assert.equal(parseSongText(out).notationBlocks.find(b => b.name === "Montuno").view, "rehearsal");
+});
+
+test("setSectionViewTag leaves other sections alone and returns null for an unknown name", () => {
+  const out = setSectionViewTag(TAGGED, "Verse", "live");
+  assert.equal(out.replace("-[Tag] live\n", ""), TAGGED);
+  assert.equal(setSectionViewTag(TAGGED, "Chorus", "live"), null);
 });

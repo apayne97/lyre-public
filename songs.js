@@ -2178,6 +2178,35 @@ function stepSetlist(entries, from, dir) {
   return null;
 }
 
+
+// ADR 0025 / 0034: set (view = "rehearsal" | "live") or clear (view = null) the `-[Tag]` line of
+// every section named `name` in a song's text. Returns the new text, or null if no section has
+// that name. A tag goes after the section's last line, so it never sits before a bare "(Abbr)",
+// "Key:" or "-[Time]" line, which must come first.
+function setSectionViewTag(raw, name, view) {
+  const lines = raw.split("\n");
+  const want = name.trim().toLowerCase();
+  const isHeading = (l) => { const t = l.trim(); return !t.includes("|") && !t.startsWith(">") && /^(.+):$/.test(t); };
+  const heads = [];
+  lines.forEach((l, i) => { if (isHeading(l)) heads.push(i); });
+  const bounds = heads.map((h, k) => ({ h, end: k + 1 < heads.length ? heads[k + 1] : lines.length, name: lines[h].trim().slice(0, -1).trim().toLowerCase() }));
+  const hit = bounds.filter(b => b.name === want);
+  if (!hit.length) return null;
+  // bottom-up, so earlier indexes stay valid while lines are inserted or removed
+  for (const b of hit.reverse()) {
+    let tagAt = -1;
+    for (let i = b.h + 1; i < b.end; i++) if (/^\s*-\s*\[tag\]/i.test(lines[i])) { tagAt = i; break; }
+    if (tagAt >= 0) {
+      if (view) lines[tagAt] = `-[Tag] ${view}`; else lines.splice(tagAt, 1);
+    } else if (view) {
+      let last = b.end - 1;
+      while (last > b.h && lines[last].trim() === "") last--;
+      lines.splice(last + 1, 0, `-[Tag] ${view}`);
+    }
+  }
+  return lines.join("\n");
+}
+
 // ---------- Shared by the Progressions and Setlist pages (ADR 0032) ----------
 function slugFor(title) {
   const s = "custom-" + title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "");
