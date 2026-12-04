@@ -126,10 +126,6 @@
     <div class="set-warning hidden" id="setWarning"></div>
     <div class="set-drawer hidden" id="setDrawer">
       <ol class="set-list" id="setList"></ol>
-      <div class="set-drawer-actions editor-desktop">
-        <button type="button" id="setEditBtn">Edit set text</button>
-        <button type="button" id="setDeleteBtn" class="delete-song-btn">Delete set</button>
-      </div>
     </div>
   </div>
   <div class="set-nav hidden" id="setNav">
@@ -143,8 +139,9 @@
     <button type="button" id="noticeUsePublicBtn" class="src-btn">Use public songs for now</button>
   </div>
 
-  <div class="enharmonic-row prog-editor-panel hidden" id="addSongRow">
-    <span class="label">Editor</span>
+  <div class="editor-backdrop" id="editorBackdrop"></div>
+  <div class="enharmonic-row prog-editor-panel hidden" id="addSongRow" role="dialog" aria-modal="true" aria-label="Song editor">
+    <span class="label">Editor <button type="button" class="editor-close" id="editorCloseBtn" aria-label="Close the editor" title="Close (Esc)">&#10005;</button></span>
     <div class="options">
       <div class="editor-target">
         <span id="editorTarget">Saves to&hellip;</span>
@@ -186,7 +183,6 @@ F | G | Em7 | A7"></textarea>
       </div>
       <div class="song-btn-row">
         <button type="button" id="newSongBtn">New Song</button>
-        <button type="button" id="newSetlistBtn" title="Start a setlist: a Setlist: block listing songs, keys and notes">New Setlist</button>
         <button type="button" id="loadSongBtn">Load</button>
         <button type="button" id="previewSongBtn">Preview</button>
         <button type="button" id="saveSongBtn">Save &amp; overwrite</button>
@@ -310,6 +306,7 @@ F | G | Em7 | A7"></textarea>
 <script src="drive.js"></script>
 <script src="localfile.js"></script>
 <script src="songsource.js"></script>
+<script src="songstore.js"></script>
 <script src="chart.js"></script>
 <script>
 let currentChord = null; // {root, chord} — whatever's shown on the instrument
@@ -928,6 +925,7 @@ function render() {
 // (or programmatically, e.g. to show a load/connect error).
 function setEditorOpen(open) {
   document.getElementById("addSongRow").classList.toggle("hidden", !open);
+  document.body.classList.toggle("editor-open", open); // ADR 0034: the editor is a dialog over the page
   document.getElementById("editSongBtn").setAttribute("aria-pressed", String(open));
 }
 
@@ -1057,27 +1055,11 @@ function openSongLoadErrorInEditor(id) {
 async function deleteSongLoadError(id) {
   const entry = SONG_LOAD_ERRORS.find(e => e.id === id);
   if (!entry) return false;
-  const deleteTarget = localFileHandle
-    ? `your local file "${localFileName}"`
-    : driveFileId ? `your Google Drive file "${driveFileName || driveFileId}"` : "songs-data.txt";
+  const deleteTarget = storeTargetText();
   const label = entry.title && entry.title !== "Untitled" ? entry.title : "this entry";
   if (!confirm(`Delete "${label}"? This removes it from ${deleteTarget} too.`)) return false;
   try {
-    if (localFileHandle) {
-      await ensureLocalFileConnected();
-      await deleteSongFromLocalFile(localFileHandle, entry.title, entry.artist);
-    } else if (driveFileId) {
-      await ensureDriveConnected();
-      await deleteSongFromDrive(driveFileId, entry.title, entry.artist);
-      updateStorageStatusUI();
-    } else {
-      const r = await fetch("/api/songs", {
-        method: "DELETE",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ title: entry.title, artist: entry.artist }),
-      });
-      if (!r.ok) throw new Error("delete failed");
-    }
+    await storeDelete({ title: entry.title, artist: entry.artist });
   } catch (e) {
     console.error("Failed to delete broken saved entry:", e);
     alert(`Couldn't delete "${label}": ${e.message}`);
@@ -1329,19 +1311,6 @@ function showDriveUnavailable(err) {
   errorEl.appendChild(btn);
   errorEl.classList.remove("hidden");
   return true;
-}
-
-async function ensureDriveConnected() {
-  if (driveAccessToken) return;
-  await connectDrive();
-  updateStorageStatusUI();
-}
-
-async function ensureLocalFileConnected() {
-  if (localFilePermissionGranted) return;
-  localFilePermissionGranted = await ensureLocalFilePermission(localFileHandle);
-  updateStorageStatusUI();
-  if (!localFilePermissionGranted) throw new Error("Permission to access that file was denied.");
 }
 
 // ---- Song editor (ADR 0024): highlighted textarea, outline, view strip, buttons ----
@@ -1765,16 +1734,6 @@ async function init() {
     currentSet.index = at >= 0 ? at : currentSet.entries.findIndex(e => e.songKey);
     paintSetStrip();
   }
-  // Preview/Save of a "Setlist:" block: store it, then show it (or re-match it if it is open).
-  // Returns { error } or { key }.
-  function applySetlistText(rawText) {
-    const set = parseSetlistText(rawText);
-    if (set.error) return { error: set.error };
-    const key = set.name.toLowerCase();
-    SETLISTS[key] = { set, raw: rawText };
-    if (currentSet && currentSet.key === key) refreshSetlists(); else startSet(key);
-    return { key };
-  }
   window.exitSet = exitSet;
   window.refreshSetlists = refreshSetlists;
   const stepSet = (dir) => {
@@ -1785,36 +1744,14 @@ async function init() {
   };
   document.getElementById("setPrevBtn").addEventListener("click", () => stepSet(-1));
   document.getElementById("setNextBtn").addEventListener("click", () => stepSet(1));
+  // The song editor dialog: the close button, Esc, and a click on the backdrop shut it.
+  document.getElementById("editorCloseBtn").addEventListener("click", () => setEditorOpen(false));
+  document.addEventListener("keydown", (ev) => {
+    if (ev.key === "Escape" && document.body.classList.contains("editor-open") && !document.querySelector(".picker-popup, #sourcePopover:not(.hidden)")) setEditorOpen(false);
+  });
+  document.getElementById("editorBackdrop").addEventListener("click", () => setEditorOpen(false));
   document.getElementById("setDrawerBtn").addEventListener("click", () => toggleSetDrawer(document.getElementById("setDrawer").classList.contains("hidden")));
   document.getElementById("setExitBtn").addEventListener("click", exitSet);
-  document.getElementById("setEditBtn").addEventListener("click", () => {
-    if (!currentSet) return;
-    setEditorOpen(true);
-    document.getElementById("songError").classList.add("hidden");
-    fixingLoadErrorId = null;
-    document.getElementById("songText").value = SETLISTS[currentSet.key].raw;
-  });
-  document.getElementById("setDeleteBtn").addEventListener("click", async () => {
-    if (!currentSet) return;
-    const key = currentSet.key, name = SETLISTS[key].set.name;
-    const deleteTarget = localFileHandle
-      ? `your local file "${localFileName}"`
-      : driveFileId ? `your Google Drive file "${driveFileName || driveFileId}"` : "songs-data.txt";
-    if (!confirm(`Delete the setlist "${name}"? This removes it from ${deleteTarget} too. The songs stay.`)) return;
-    delete SETLISTS[key];
-    exitSet();
-    try {
-      if (localFileHandle) { await ensureLocalFileConnected(); await deleteSongFromLocalFile(localFileHandle, name, "", true); }
-      else if (driveFileId) { await ensureDriveConnected(); await deleteSongFromDrive(driveFileId, name, "", true); updateStorageStatusUI(); }
-      else {
-        const r = await fetch("/api/songs", { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ title: name, setlist: true }) });
-        if (!r.ok) throw new Error("delete failed");
-      }
-    } catch (e) {
-      showDriveUnavailable(e);
-      console.error("Failed to delete the setlist:", e);
-    }
-  });
   // Swipe: only a deliberate, mostly horizontal drag (see swipeDecision in songs.js).
   {
     let t0 = null;
@@ -2456,17 +2393,6 @@ async function init() {
     textarea.setSelectionRange(titleLineEnd, titleLineEnd);
   });
 
-  // New Setlist (ADR 0028): a Setlist: block to fill in, one "Title | Key | Note" per line.
-  document.getElementById("newSetlistBtn").addEventListener("click", () => {
-    document.getElementById("songError").classList.add("hidden");
-    fixingLoadErrorId = null;
-    const textarea = document.getElementById("songText");
-    textarea.value = "Setlist: \nDefaultView: \n\n# One song per line: Title | Key | Note\n# Key and Note are optional. Title - Artist picks between songs with one title.\n";
-    const nameEnd = "Setlist:".length + 1;
-    textarea.focus();
-    textarea.setSelectionRange(nameEnd, nameEnd);
-  });
-
   // Import MusicXML: reads a .musicxml/.mxl file into TEXT in the songs
   // grammar (see musicxml.js, ADR 0003) — shown here with every warning about
   // what the grammar couldn't carry over. Nothing is stored; "Add to editor"
@@ -2549,9 +2475,8 @@ async function init() {
     const errorEl = document.getElementById("songError");
     const rawText = document.getElementById("songText").value;
     if (isSetlistBlock(rawText)) {
-      const r = applySetlistText(rawText);
-      errorEl.textContent = r.error || "";
-      errorEl.classList.toggle("hidden", !r.error);
+      errorEl.textContent = "Setlists are edited on the Setlist page.";
+      errorEl.classList.remove("hidden");
       return;
     }
     const parsed = parseSongText(rawText);
@@ -2573,46 +2498,26 @@ async function init() {
     const errorEl = document.getElementById("songError");
     const rawText = document.getElementById("songText").value;
     if (isSetlistBlock(rawText)) {
-      const r = applySetlistText(rawText); // ADR 0028: a set is saved under its name, not Title+Artist
-      errorEl.textContent = r.error || "";
-      errorEl.classList.toggle("hidden", !r.error);
-      if (r.error) return;
-    } else {
-      const parsed = parseSongText(rawText);
-      if (parsed.error) {
-        errorEl.textContent = parsed.error;
-        errorEl.classList.remove("hidden");
-        return;
-      }
-      errorEl.classList.add("hidden");
-      exitSet();
-      const key = saveSongOption(songSel, parsed);
-      SONG_RAW_TEXT[key] = rawText;
-      songSel.value = key;
-      resetTransport();
-      render();
+      errorEl.textContent = "Setlists are edited on the Setlist page.";
+      errorEl.classList.remove("hidden");
+      return;
     }
+    const parsed = parseSongText(rawText);
+    if (parsed.error) {
+      errorEl.textContent = parsed.error;
+      errorEl.classList.remove("hidden");
+      return;
+    }
+    errorEl.classList.add("hidden");
+    exitSet();
+    const key = saveSongOption(songSel, parsed);
+    SONG_RAW_TEXT[key] = rawText;
+    songSel.value = key;
+    resetTransport();
+    render();
 
     try {
-      if (localFileHandle) {
-        await ensureLocalFileConnected();
-        await saveSongToLocalFile(localFileHandle, rawText);
-      } else if (driveFileId) {
-        await ensureDriveConnected();
-        await saveSongToDrive(driveFileId, rawText);
-        updateStorageStatusUI();
-      } else {
-        const res = await fetch("/api/songs", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ text: rawText }),
-        });
-        if (!res.ok) {
-          // 403 = devserver.py is read-only (LYRE_READONLY); surface its reason.
-          const body = await res.json().catch(() => ({}));
-          throw new Error(res.status === 403 && body.error ? body.error : "save failed");
-        }
-      }
+      await storeSave(rawText);
       // Only drop the entry once the fix is actually persisted — if this
       // was reached via "Fix" on a failed load, the broken block just got
       // overwritten in place (same Title+Artist), so it won't reappear as
@@ -2625,15 +2530,7 @@ async function init() {
       }
     } catch (e) {
       if (showDriveUnavailable(e)) return;
-      errorEl.textContent = localFileHandle
-        ? `Updated here, but couldn't save to "${localFileName}": ${e.message}`
-        : driveFileId
-          ? `Updated here, but couldn't save to Google Drive: ${e.message}`
-          : localApiAvailable === false
-            ? "Updated here, but not saved anywhere permanently — connect Google Drive (or a local file) to save your songs."
-            : /read-only/.test(e.message)
-              ? "Updated here, but not saved. " + e.message
-              : "Updated here, but couldn't save to songs-data.txt — is devserver.py running?";
+      errorEl.textContent = storeSaveErrorText(e);
       errorEl.classList.remove("hidden");
     }
   });
@@ -2642,9 +2539,7 @@ async function init() {
     const key = songSel.value;
     const song = SONGS[key];
     if (!song) return;
-    const deleteTarget = localFileHandle
-      ? `your local file "${localFileName}"`
-      : driveFileId ? `your Google Drive file "${driveFileName || driveFileId}"` : "songs-data.txt";
+    const deleteTarget = storeTargetText();
     if (!confirm(`Delete "${song.title}"? This removes it from ${deleteTarget} too.`)) return;
 
     delete SONGS[key];
@@ -2658,21 +2553,7 @@ async function init() {
     }
 
     try {
-      if (localFileHandle) {
-        await ensureLocalFileConnected();
-        await deleteSongFromLocalFile(localFileHandle, song.title, song.artist);
-      } else if (driveFileId) {
-        await ensureDriveConnected();
-        await deleteSongFromDrive(driveFileId, song.title, song.artist);
-        updateStorageStatusUI();
-      } else {
-        const r = await fetch("/api/songs", {
-          method: "DELETE",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ title: song.title, artist: song.artist }),
-        });
-        if (!r.ok) throw new Error("delete failed");
-      }
+      await storeDelete({ title: song.title, artist: song.artist });
     } catch (e) {
       showDriveUnavailable(e);
       console.error(localFileHandle ? "Failed to delete from local file:" : driveFileId ? "Failed to delete from Google Drive:" : "Failed to delete from songs-data.txt:", e);

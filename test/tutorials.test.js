@@ -66,6 +66,7 @@ const SECTION_FEATURES = {
   "lyrics: last-beat pin": [T2, anyLine(lyricLines, /@4\s*(\||$)/)],
   "lyrics: shrink to fit (crowded bar)": [T2, crowded],
   "lyrics: (B1)/(B2) verse tags": [T2, anyLine(lyricLines, /^>\s*\(\w+\)/)],
+  "view: -[Tag] hides a section in the other mode (Rehearsal | Live, ADR 0025)": [T2, anyLine(sec => sec.lines, /^-\[Tag\]\s+(rehearsal|live)\s*$/i)],
   "notation: sticky :N durations": [T3, anyLine(noteLines, /\w:\d/)],
   "notation: -[Key] signature": [T3, anyLine(sec => sec.lines, /^-\[Key\]\s+[A-G][#b]?m?\s*$/)],
   "notation: -[Key] from a scale": [T3, anyLine(sec => sec.lines, /^-\[Key\]\s+[A-G][#b]?\s+[a-z]/)],

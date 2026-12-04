@@ -1923,8 +1923,66 @@ a.sl-title:hover { text-decoration: underline; }
 .sl-chart-main { min-width: 0; }
 @media (min-width: 900px) {
   .sl-chart { flex-direction: row; align-items: flex-start; }
-  .sl-outline { flex: 0 0 240px; position: sticky; top: 8px; max-height: calc(100vh - 16px); overflow-y: auto; order: 2; }
+  .sl-outline { flex: 0 0 320px; position: sticky; top: 8px; max-height: calc(100vh - 16px); overflow-y: auto; order: 2; }
   .sl-outline ol { flex-direction: column; overflow: visible; }
-  .sl-outline li button { width: 100%; text-align: left; white-space: normal; }
+  .sl-outline li button { width: 100%; text-align: left; }
   .sl-chart-main { flex: 1; order: 1; }
 }
+
+/* Prev / Next beside the mode and level pills (ADR 0033) */
+.step-btn { min-height: 44px; min-width: 130px; padding: 0 18px; border: 2px solid var(--ocean-deep); border-radius: 12px; background: var(--ocean-deep); color: #fff; font: inherit; font-size: 1.05rem; font-weight: 800; cursor: pointer; }
+.sl-controls { gap: 8px 12px; }
+.sl-row.current { border-color: var(--ocean-deep); box-shadow: 0 0 0 2px var(--ocean-deep); }
+.sl-list.compact .sl-row.current { box-shadow: none; background: var(--bg-hover); }
+@media (max-width: 620px) {
+  .step-btn { flex: 1 1 40%; order: 5; min-width: 0; }
+}
+
+.sl-cell .key-tag, .sl-outline .key-tag { font-size: 0.85rem; white-space: nowrap; display: inline-block; }
+.sl-list.compact .sl-key { overflow: visible; }
+.sl-head .sl-key { margin-left: auto; font-weight: 700; align-self: center; }
+
+/* The picker and the controls stay in view while the list scrolls (wide screens). */
+@media (min-width: 700px) {
+  .sl-sticky { position: sticky; top: 0; z-index: 30; background: var(--bg); padding: 8px 0 4px; margin-bottom: 8px; border-bottom: 1px solid var(--border); }
+}
+
+/* Editor dialogs (ADR 0034): the setlist editor on the Setlist page, the song editor on Progressions. */
+dialog.editor-dialog {
+  width: min(720px, calc(100vw - 24px));
+  max-height: calc(100vh - 24px);
+  padding: 0;
+  color: var(--text);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow: auto;
+}
+dialog.editor-dialog::backdrop { background: rgba(0, 0, 0, 0.55); }
+.editor-dialog-body { padding: 16px 18px; display: flex; flex-direction: column; gap: 10px; }
+.editor-dialog-head { display: flex; align-items: center; justify-content: space-between; }
+.editor-dialog-head h2 { margin: 0; font-size: 1.1rem; }
+.editor-close { background: none; border: 0; color: var(--text-muted, inherit); font-size: 1.1rem; cursor: pointer; padding: 4px 8px; }
+.editor-hint { margin: 0; font-size: 0.85rem; opacity: 0.8; }
+.editor-dialog textarea { width: 100%; box-sizing: border-box; min-height: 40vh; font-family: ui-monospace, Menlo, monospace; font-size: 0.9rem; }
+.editor-dialog-actions { display: flex; gap: 8px; }
+.editor-dialog-actions .delete-song-btn { margin-left: auto; }
+.set-warning { white-space: pre-line; }
+.sl-edit-btn { white-space: nowrap; }
+
+/* Set outline rows: coral number, title cropped to one line, key at the right edge. */
+.sl-outline li button { display: flex; align-items: center; gap: 8px; max-width: 100%; }
+.sl-outline .ol-num { color: var(--coral); font-weight: 700; flex: none; }
+.sl-outline li.current .ol-num { color: var(--coral-light); }
+.sl-outline .ol-title { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
+.sl-outline .ol-key { flex: none; margin-left: auto; }
+
+/* Progressions' song editor as a dialog (ADR 0034): the panel floats over a dimmed page. */
+.editor-backdrop { display: none; }
+body.editor-open .editor-backdrop { display: block; position: fixed; inset: 0; z-index: 90; background: rgba(0, 0, 0, 0.55); }
+body.editor-open #addSongRow {
+  position: fixed; z-index: 95; top: 12px; left: 50%; transform: translateX(-50%);
+  width: min(960px, calc(100vw - 24px)); max-height: calc(100vh - 24px); overflow: auto; margin: 0;
+}
+body.editor-open .picker-popup, body.editor-open #sourcePopover { z-index: 300; }
+#addSongRow .editor-close { float: right; background: none; border: 0; color: inherit; font-size: 1.1rem; cursor: pointer; padding: 2px 8px; }

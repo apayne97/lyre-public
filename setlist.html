@@ -22,6 +22,24 @@
   </svg>
   <span class="brand-text">Lyre</span>
 </a>
+
+<dialog class="editor-dialog" id="setEditor" aria-labelledby="setEditorTitle">
+  <form method="dialog" id="setEditorForm" class="editor-dialog-body">
+    <div class="editor-dialog-head">
+      <h2 id="setEditorTitle">Edit setlist</h2>
+      <button type="button" class="editor-close" id="setEditorClose" aria-label="Close">&#10005;</button>
+    </div>
+    <p class="editor-hint">A <code>Setlist:</code> block: one song per line, <code>Title | Key | Note</code>. Key and Note are optional. <code>Title - Artist</code> picks between songs with one title.</p>
+    <textarea id="setEditorText" rows="16" spellcheck="false" aria-label="Setlist text"></textarea>
+    <div class="set-warning hidden" id="setEditorWarn"></div>
+    <div class="song-error hidden" id="setEditorError"></div>
+    <div class="editor-dialog-actions">
+      <button type="button" id="setEditorSave" class="primary">Save</button>
+      <button type="button" id="setEditorCancel">Cancel</button>
+      <button type="button" id="setEditorDelete" class="delete-song-btn">Delete</button>
+    </div>
+  </form>
+</dialog>
 <button type="button" class="theme-toggle" id="themeToggle" title="Toggle light/dark"></button>
 <div class="wrap sl-page">
   <h1>Setlist</h1>
@@ -31,6 +49,7 @@
     <a href="setlist.html" class="active">Setlist</a>
   </nav>
 
+  <div class="sl-sticky">
   <div class="sl-top">
     <div class="source-wrap">
       <button type="button" class="source-chip" id="sourceChipBtn" title="Where your songs come from. Change it on the Progressions page.">
@@ -49,10 +68,13 @@
         <span class="picker-edit-icon" title="Choose a setlist"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg></span>
       </button>
     </div>
+    <button type="button" class="step-btn sl-edit-btn" id="setEditBtn" title="Edit this setlist's text">Edit</button>
+    <button type="button" class="step-btn sl-edit-btn" id="setNewBtn" title="Start a new setlist">New setlist</button>
     <select id="setSel" class="hidden" aria-label="Setlist"></select>
   </div>
 
   <div class="sl-controls">
+    <button type="button" class="step-btn" id="stepPrev" title="Previous song (wraps round)">&lsaquo; Prev</button>
     <div class="view-mode" id="viewMode" role="group" aria-label="View mode (ADR 0025)">
       <button type="button" class="view-seg" data-view="rehearsal" aria-pressed="true" title="Rehearsal: show everything">Rehearsal</button>
       <button type="button" class="view-seg" data-view="live" aria-pressed="false" title="Live: leave out the sections tagged (rehearsal)">Live</button>
@@ -64,6 +86,8 @@
       <button type="button" data-level="4" aria-pressed="false" title="4: card with the structure listed by section">4</button>
       <button type="button" data-level="5" aria-pressed="false" title="5: the chart on this page, with Prev / Next and the set outline">5</button>
     </div>
+    <button type="button" class="step-btn" id="stepNext" title="Next song (wraps round)">Next &rsaquo;</button>
+  </div>
   </div>
 
   <div class="set-warning hidden" id="slWarning"></div>
@@ -75,9 +99,7 @@
     <aside class="sl-outline" aria-label="Set outline"><ol id="slOutline"></ol></aside>
     <div class="sl-chart-main">
       <div class="sl-chart-bar">
-        <button type="button" id="chartPrev">&lsaquo; Prev</button>
         <div class="sl-chart-title"><b id="chartTitle"></b> <span id="chartMeta"></span></div>
-        <button type="button" id="chartNext">Next &rsaquo;</button>
       </div>
       <div class="set-note hidden" id="chartNote"></div>
       <div class="song-warning hidden" id="songWarning"></div>
@@ -107,6 +129,7 @@
 <script src="drive.js"></script>
 <script src="localfile.js"></script>
 <script src="songsource.js"></script>
+<script src="songstore.js"></script>
 <script src="chart.js"></script>
 <script>
 // ADR 0032: a setlist as a page. Read-only: nothing here writes to the songs file.
@@ -147,6 +170,29 @@ function paintModeControl() {
   document.querySelectorAll("#viewMode .view-seg").forEach(b => b.setAttribute("aria-pressed", String(modes.size === 1 && modes.has(b.dataset.view))));
 }
 
+// The key as the Progressions key tag draws it: "C +3\u2192 E\u266D" in a pill when the key
+// changes, and the key alone in the same pill when it does not (ADR 0033 amends the 0032 text form).
+function keyEl(k) {
+  const el = document.createElement("span");
+  if (!k.played) { el.textContent = "\u2013"; return el; }
+  if (!k.own) { el.className = "key-tag moved"; el.textContent = prettyKey(k.played); return el; } // same pill, no move
+  el.className = "key-tag moved";
+  const arrow = document.createElement("span");
+  arrow.className = "key-arrow";
+  const shift = document.createElement("span");
+  shift.className = "key-shift";
+  shift.textContent = (k.shift > 0 ? "+" : "") + k.shift;
+  arrow.append(shift, "\u2192");
+  el.append(prettyKey(k.own), " ", arrow, " ", prettyKey(k.played));
+  return el;
+}
+function keyCell(cls, k) {
+  const d = document.createElement("div");
+  d.className = "sl-cell " + cls;
+  d.appendChild(keyEl(k));
+  return d;
+}
+
 function cell(cls, text) {
   const d = document.createElement("div");
   d.className = "sl-cell " + cls;
@@ -171,7 +217,7 @@ function compactRow(li, e, i, song, rec, showArtist, cols) {
   if (!song) { li.appendChild(cell("sl-warn", `\u26A0 ${e.warning}`)); return; }
   const mode = modeOf(e);
   for (const c of cols) {
-    if (c === "key") li.appendChild(cell("sl-key", formatRowKey(setlistRowKey(song, e))));
+    if (c === "key") li.appendChild(keyCell("sl-key", setlistRowKey(song, e)));
     else if (c === "bpm") li.appendChild(cell("sl-bpm", song.bpm ? String(song.bpm) : ""));
     else if (c === "time") li.appendChild(cell("sl-time", song.meter ? `${song.meter.beats}/${song.meter.unit}` : ""));
     else if (c === "structure") li.appendChild(structureCell(setlistStructureItems(song, mode), false));
@@ -247,13 +293,15 @@ function paintList() {
 
   const compact = opts.level <= 2, ccols = compactColumns();
   const anyArtist = opts.cols.artist || setEntries.some(e => e.songKey && titleCount.get(SONGS[e.songKey].title.toLowerCase()) > 1);
-  const tmpl = ["var(--sl-num)", "minmax(0,1.7fr)", ...(anyArtist ? ["minmax(0,.8fr)"] : []), ...ccols.map(c => ({ key: "8em", bpm: "3.5em", time: "3em", structure: "minmax(0,1.6fr)", notes: "minmax(0,1fr)" }[c]))];
+  const tmpl = ["var(--sl-num)", "minmax(0,1.7fr)", ...(anyArtist ? ["minmax(0,.8fr)"] : []), ...ccols.map(c => ({ key: "9.5em", bpm: "3.5em", time: "3em", structure: "minmax(0,1.6fr)", notes: "minmax(0,1fr)" }[c]))];
   list.style.setProperty("--sl-cols", tmpl.join(" "));
   if (compact) list.appendChild(compactHeader(anyArtist, ccols));
   setEntries.forEach((e, i) => {
     const li = document.createElement("li");
-    li.className = "sl-row" + (e.songKey ? "" : " missing");
+    li.className = "sl-row" + (e.songKey ? "" : " missing") + (i === chartIndex ? " current" : "");
     const song = e.songKey ? SONGS[e.songKey] : null;
+    // tapping a row (not its link or note) highlights it, so Prev / Next continue from there
+    li.addEventListener("click", (ev) => { if (!song || ev.target.closest("a, button")) return; chartIndex = i; paintList(); });
     if (compact) { compactRow(li, e, i, song, rec, anyArtist, ccols); list.appendChild(li); return; }
     const head = document.createElement("div");
     head.className = "sl-head";
@@ -274,7 +322,7 @@ function paintList() {
     const mode = modeOf(e);
     const meta = document.createElement("div");
     meta.className = "sl-meta";
-    if (opts.cols.key) meta.appendChild(cell("sl-key", formatRowKey(setlistRowKey(song, e))));
+    if (opts.cols.key) head.appendChild(keyCell("sl-key", setlistRowKey(song, e))); // top right of the card
     if (opts.cols.bpm && song.bpm) meta.appendChild(cell("sl-bpm", `${song.bpm} bpm`));
     if (opts.cols.time && song.meter) meta.appendChild(cell("sl-time", `${song.meter.beats}/${song.meter.unit}`));
     if (meta.childElementCount) li.appendChild(meta);
@@ -323,7 +371,7 @@ function drawChart() {
   const shown = applyTranspose(song);
   const k = setlistRowKey(song, e);
   document.getElementById("chartTitle").textContent = song.title;
-  document.getElementById("chartMeta").textContent = [formatRowKey(k), song.bpm ? `${song.bpm} bpm` : null].filter(Boolean).join(" \u00b7 ");
+  document.getElementById("chartMeta").replaceChildren(keyEl(k), ...(song.bpm ? [` \u00b7 ${song.bpm} bpm`] : []));
   const note = document.getElementById("chartNote");
   note.textContent = e.note || "";
   note.classList.toggle("hidden", !e.note);
@@ -334,8 +382,6 @@ function drawChart() {
   renderLeadsheet(shown);
   renderNotationBlocksFor(shown);
   renderLyricsBlocks(document.getElementById("lyricsBlocksRow"), shown.lyricsBlocks);
-  document.getElementById("chartPrev").disabled = stepSetlist(setEntries, chartIndex, -1) === null;
-  document.getElementById("chartNext").disabled = stepSetlist(setEntries, chartIndex, 1) === null;
   const out = document.getElementById("slOutline");
   out.replaceChildren();
   setEntries.forEach((en, i) => {
@@ -344,8 +390,10 @@ function drawChart() {
     const b = document.createElement("button");
     b.type = "button";
     b.disabled = !en.songKey;
-    const kk = en.songKey ? formatRowKey(setlistRowKey(SONGS[en.songKey], en)) : "";
-    b.textContent = `${i + 1}  ${en.songKey ? SONGS[en.songKey].title : en.text}${kk ? "  \u00b7 " + kk : ""}`;
+    const num = document.createElement("span"); num.className = "ol-num"; num.textContent = i + 1;
+    const name = document.createElement("span"); name.className = "ol-title"; name.textContent = en.songKey ? SONGS[en.songKey].title : en.text;
+    b.append(num, name);
+    if (en.songKey) { const k = keyEl(setlistRowKey(SONGS[en.songKey], en)); k.classList.add("ol-key"); b.append(k); }
     b.addEventListener("click", () => openChart(i));
     li.appendChild(b);
     out.appendChild(li);
@@ -359,9 +407,15 @@ function openChart(i) {
   paintOptions();
   paintList();
 }
+// Prev / Next move the highlighted song (at every level; at level 5 that is the chart shown).
 function stepChart(dir) {
-  const to = stepSetlist(setEntries, chartIndex, dir);
-  if (to !== null) openChart(to);
+  const to = cycleSetlist(setEntries, chartIndex, dir);
+  if (to === null) return;
+  if (opts.level === 5) { openChart(to); return; }
+  chartIndex = to;
+  paintList();
+  const row = document.querySelector("#slList .sl-row.current");
+  if (row) row.scrollIntoView({ block: "nearest" });
 }
 
 function resolveCurrent() {
@@ -381,7 +435,7 @@ function paintSetChoices() {
   sel.disabled = keys.length === 0;
   if (keys.length === 0) {
     const none = document.createElement("option"); none.textContent = "No setlists"; sel.appendChild(none);
-    document.getElementById("slEmpty").textContent = "This songs file has no \"Setlist:\" block. Add one on the Progressions page (New Setlist).";
+    document.getElementById("slEmpty").textContent = "This songs file has no \"Setlist:\" block. Use \"New setlist\" to start one.";
   }
   if (want && SETLISTS[want]) sel.value = want;
 }
@@ -433,10 +487,10 @@ document.querySelectorAll("#viewMode .view-seg").forEach(b => b.addEventListener
 document.querySelectorAll("#levelPill [data-level]").forEach(b => b.addEventListener("click", () => {
   opts.level = Number(b.dataset.level); saveOpts(); paintOptions(); paintList();
 }));
-document.getElementById("chartPrev").addEventListener("click", () => stepChart(-1));
-document.getElementById("chartNext").addEventListener("click", () => stepChart(1));
+document.getElementById("stepPrev").addEventListener("click", () => stepChart(-1));
+document.getElementById("stepNext").addEventListener("click", () => stepChart(1));
 document.addEventListener("keydown", (ev) => {
-  if (opts.level !== 5 || ev.target.closest("input, select, textarea")) return;
+  if (ev.target.closest("input, select, textarea")) return;
   if (ev.key === "ArrowRight") stepChart(1); else if (ev.key === "ArrowLeft") stepChart(-1);
 });
 // Swipe, as on Progressions (swipeDecision in songs.js): a deliberate horizontal drag.
@@ -468,6 +522,98 @@ document.getElementById("sourceChipBtn").addEventListener("click", async () => {
     await load();
   } catch (e) { console.error("Couldn't reconnect:", e); }
 });
+
+// ---- Setlist editor dialog (ADR 0034) ----
+const NEW_SET_TEXT = "Setlist: \nDefaultView: \n\n# One song per line: Title | Key | Note\n# Key and Note are optional. Title - Artist picks between songs with one title.\n";
+let editingKey = null; // the key of the setlist being edited; null for a new one
+const ed = (id) => document.getElementById(id);
+
+function openSetEditor(key) {
+  editingKey = key;
+  ed("setEditorTitle").textContent = key ? "Edit setlist" : "New setlist";
+  ed("setEditorText").value = key ? SETLISTS[key].raw : NEW_SET_TEXT;
+  ed("setEditorDelete").classList.toggle("hidden", !key);
+  ed("setEditorError").classList.add("hidden");
+  checkSetEditor();
+  ed("setEditor").showModal();
+  const ta = ed("setEditorText");
+  ta.focus();
+  if (!key) { const at = "Setlist:".length + 1; ta.setSelectionRange(at, at); }
+}
+
+// Live notes while typing: the parser's warnings and any titles that match no loaded song.
+function checkSetEditor() {
+  const warn = ed("setEditorWarn");
+  const set = parseSetlistText(ed("setEditorText").value);
+  const lines = [];
+  if (set.error) lines.push(set.error);
+  else {
+    lines.push(...set.warnings);
+    const songs = Object.keys(SONGS).map(k => ({ key: k, title: SONGS[k].title, artist: SONGS[k].artist }));
+    resolveSetlist(set, songs).forEach(e => { if (e.warning) lines.push(e.warning); });
+  }
+  warn.textContent = lines.join("\n");
+  warn.classList.toggle("hidden", lines.length === 0);
+}
+
+function closeSetEditor() { ed("setEditor").close(); }
+
+async function saveSetEditor() {
+  const errorEl = ed("setEditorError");
+  const raw = ed("setEditorText").value;
+  const set = parseSetlistText(raw);
+  const fail = (msg) => { errorEl.textContent = msg; errorEl.classList.remove("hidden"); };
+  if (!isSetlistBlock(raw)) return fail('Start with "Setlist: <name>".');
+  if (set.error) return fail(set.error);
+  const key = set.name.toLowerCase();
+  if (SETLISTS[key] && key !== editingKey) return fail(`There is already a setlist named "${SETLISTS[key].set.name}". Pick another name.`);
+  const oldKey = editingKey, oldName = oldKey ? SETLISTS[oldKey].set.name : null;
+  SETLISTS[key] = { set, raw };
+  const renamed = oldKey && oldKey !== key;
+  if (renamed) delete SETLISTS[oldKey];
+  history.replaceState(null, "", "#set=" + encodeURIComponent(set.name));
+  paintSetChoices();
+  showSet();
+  closeSetEditor();
+  try {
+    await storeSave(raw);
+    if (renamed) await storeDelete({ title: oldName, setlist: true });
+  } catch (e) {
+    const w = ed("slWarning");
+    w.textContent = storeSaveErrorText(e);
+    w.classList.remove("hidden");
+    console.error("Failed to save the setlist:", e);
+  }
+}
+
+async function deleteSetFromEditor() {
+  if (!editingKey) return;
+  const name = SETLISTS[editingKey].set.name;
+  if (!confirm(`Delete the setlist "${name}"? This removes it from ${storeTargetText()} too. The songs stay.`)) return;
+  delete SETLISTS[editingKey];
+  history.replaceState(null, "", location.pathname);
+  try { localStorage.removeItem(LAST_SET_KEY); } catch (e) {}
+  paintSetChoices();
+  showSet();
+  closeSetEditor();
+  try { await storeDelete({ title: name, setlist: true }); }
+  catch (e) {
+    const w = ed("slWarning");
+    w.textContent = `Removed here, but couldn't remove it from the file: ${e.message}`;
+    w.classList.remove("hidden");
+    console.error("Failed to delete the setlist:", e);
+  }
+}
+
+ed("setEditBtn").addEventListener("click", () => { if (SETLISTS[currentSetKey()]) openSetEditor(currentSetKey()); });
+ed("setNewBtn").addEventListener("click", () => openSetEditor(null));
+ed("setEditorText").addEventListener("input", checkSetEditor);
+ed("setEditorSave").addEventListener("click", saveSetEditor);
+ed("setEditorCancel").addEventListener("click", closeSetEditor);
+ed("setEditorClose").addEventListener("click", closeSetEditor);
+ed("setEditorDelete").addEventListener("click", deleteSetFromEditor);
+ed("setEditor").addEventListener("click", (ev) => { if (ev.target === ed("setEditor")) closeSetEditor(); }); // the backdrop
+
 window.addEventListener("hashchange", () => { paintSetChoices(); showSet(); });
 
 paintOptions();

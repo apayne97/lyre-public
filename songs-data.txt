@@ -19,6 +19,7 @@ Beats: 4
 BPM: 90
 BeatWidth: 70
 Original Key: C
+Transposed Key: G
 
 Basics:
 Cmaj7 | Dm7 G7 | Em7 A7@3 | Dm7@1 G7@3.3
@@ -45,7 +46,11 @@ Beats: 4
 BPM: 90
 BeatWidth: 46
 Original Key: C
-Structure: Verse, Pins, Passes (one line per pass and a pickup), Blank bars (empty segments), Bridge, Bridge
+Structure: Drill, Verse, Pins, Passes (one line per pass and a pickup), Blank bars (empty segments), Bridge, Bridge, Encore
+
+Drill:
+-[Tag] rehearsal
+Cmaj7 | Am7 | Dm7 | G7
 
 Verse:
 Cmaj7 | Am7 | Dm7 | G7
@@ -75,6 +80,10 @@ Bridge:
 Fmaj7 | G7
 > (B1) first time through the bridge, these words
 > (B2) second time through, entirely different words
+
+Encore:
+-[Tag] live
+Cmaj7 | Fmaj7 | Cmaj7 | Cmaj7
 
 ---
 Title: Tutorial 3: Notation
@@ -251,5 +260,5 @@ DefaultView: Rehearsal
 Start here
 Tutorial 1: Chart basics
 Tutorial 2: Lyrics | - | the words under the bars
-Tutorial 3: Notation | C
+Tutorial 3: Notation | Eb | played a minor third up
 Tutorial 4: Rhythm and playback | - | press Play

@@ -7,7 +7,7 @@ const path = require("node:path");
 const { loadLyre, plain } = require("./helpers/load-lyre.js");
 const {
   parseSongText, parseSetlistText, resolveSetlist, transposeSong, semitonesBetween, pitchClassOf, noteInfoFromName,
-  setlistRowKey, formatRowKey, setlistStructure, setlistStructureItems, setlistShownSong, readSongBlocks, registerSong, viewModeFor,
+  setlistRowKey, formatRowKey, setlistStructure, setlistStructureItems, setlistShownSong, cycleSetlist, readSongBlocks, registerSong, viewModeFor,
 } = loadLyre();
 
 const root = path.join(__dirname, "..");
@@ -83,18 +83,19 @@ test("the key shown for each entry is the key the song's own transpose ends up i
 test("the key text: played key alone, or played key with own key and signed shift", () => {
   const [autumn, bossa, nokey] = songs();
   const entry = (text) => parseSetlistText(`Setlist: S\n\nX | ${text}`).entries[0];
-  assert.equal(formatRowKey(setlistRowKey(autumn, entry("Gm"))), "Gm  (Am, −2)");
-  assert.equal(formatRowKey(setlistRowKey(autumn, entry("Cm"))), "Cm  (Am, +3)");
+  assert.equal(formatRowKey(setlistRowKey(autumn, entry("Gm"))), "Am -2\u2192 Gm");
+  assert.equal(formatRowKey(setlistRowKey(autumn, entry("Cm"))), "Am +3\u2192 Cm");
   assert.equal(formatRowKey(setlistRowKey(autumn, entry("Am"))), "Am");
-  assert.equal(formatRowKey(setlistRowKey(bossa, entry("F#"))), "F#  (C, +6)");
+  assert.equal(formatRowKey(setlistRowKey(bossa, entry("F#"))), "C +6\u2192 F\u266F");
   assert.equal(formatRowKey(setlistRowKey(autumn, { key: null, note: null })), "Am");
   assert.equal(formatRowKey(setlistRowKey(nokey, { key: null, note: null })), "–");
-  assert.equal(formatRowKey(setlistRowKey(nokey, entry("Bb"))), "Bb");
+  assert.equal(formatRowKey(setlistRowKey(nokey, entry("Bb"))), "B\u266D");
 });
 
 test("with no entry key the song's own opening key (Transposed Key: if set) is shown", () => {
   const s = parseSongText("Title: T\nArtist: A\nOriginal Key: C\nTransposed Key: D\n\nA:\n| C | G");
   assert.equal(setlistRowKey(s, null).played, "D");
+  assert.equal(formatRowKey(setlistRowKey(s, null)), "C +2\u2192 D"); // the song-level key shows as a move too
 });
 
 test("structure: the Structure: header, or the section names in file order", () => {
@@ -212,4 +213,17 @@ test("chart.js holds the chart code and both pages load it; Progressions no long
   for (const page of ["progressions.html", "setlist.html"]) assert.ok(read(page).includes('<script src="chart.js">'), page);
   for (const f of ["function renderLeadsheet", "function renderStructureNav", "function buildChordEventEl", "function getWrapBars"]) assert.ok(!read("progressions.html").includes(f), f);
   assert.ok(!read("setlist.html").includes("function renderLeadsheet"));
+});
+
+test("Prev / Next cycle through the matched entries and wrap round; unmatched ones are skipped", () => {
+  const e = (k) => ({ songKey: k });
+  const list = [e("a"), e(null), e("c"), e("d")];
+  assert.equal(cycleSetlist(list, 0, 1), 2);
+  assert.equal(cycleSetlist(list, 3, 1), 0); // wraps to the first
+  assert.equal(cycleSetlist(list, 0, -1), 3); // and back to the last
+  assert.equal(cycleSetlist(list, 2, -1), 0); // skips the unmatched one
+  assert.equal(cycleSetlist(list, null, 1), 0);
+  assert.equal(cycleSetlist(list, null, -1), 3);
+  assert.equal(cycleSetlist([e(null)], 0, 1), null);
+  assert.equal(cycleSetlist([], null, 1), null);
 });
