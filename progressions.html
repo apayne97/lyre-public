@@ -148,6 +148,7 @@
         <button type="button" id="edClean" title="In this section, drop octave digits and note lengths that the previous note already gives">Clean syntax</button>
         <button type="button" id="edFixSpacing" title="Put a space on each side of every bar line and repeat sign in the whole song (a glued &quot;|Bb-7&quot; becomes &quot;| Bb-7&quot;)">Fix bar spacing</button>
         <button type="button" id="edMigrateNotes" title="Rename the deprecated -[Notes] lines of the whole song to -[Notation]">Notes &rarr; Notation</button>
+        <button type="button" id="edNotes" title="Write a note for each entry of the Structure: header (shown beside that section's title)">Section notes&hellip;</button>
         <button type="button" id="edAdd" title="Add a section or line: each choice says what goes in it and shows the syntax">Add&hellip;</button>
         <button type="button" id="edOrigKey" class="ed-key-btn" title="Set the song's Original Key: header on the key circle"><span class="ed-key-wheel" id="edOrigKeyWheel"></span><span id="edOrigKeyText">Original key</span></button>
       </div>
@@ -168,6 +169,12 @@ Chorus:
 F | G | Em7 | A7"></textarea>
         </div>
       </div>
+      <dialog id="notesDialog" class="add-dialog" aria-label="Section notes">
+        <div class="add-dialog-head"><strong>Section notes</strong><button type="button" id="notesDialogClose" aria-label="Close">&#10005;</button></div>
+        <div class="add-dialog-hint">One note per entry of the Structure: header, shown beside that section's title. Leave blank for none; brackets are removed.</div>
+        <div id="notesDialogList" class="add-dialog-list"></div>
+        <div class="add-dialog-head"><span id="notesDialogMsg"></span><button type="button" id="notesDialogSave">Apply</button></div>
+      </dialog>
       <dialog id="addDialog" class="add-dialog" aria-label="Add to the song">
         <div class="add-dialog-head"><strong>Add to the song</strong><button type="button" id="addDialogClose" aria-label="Close">&#10005;</button></div>
         <div class="add-dialog-hint" id="addDialogHint"></div>
@@ -1261,6 +1268,27 @@ function initSongEditor() {
     hint.textContent = sec ? `The cursor is in "${sec.name}". Lines go there.` : "The cursor is above the first section; click inside a section to add lines to it.";
     addDialog.showModal();
   });
+  // ---- Section notes... dialog (ADR 0039): one field per Structure: entry ----
+  const notesDialog = document.getElementById("notesDialog"), notesList = document.getElementById("notesDialogList");
+  document.getElementById("edNotes").addEventListener("click", () => {
+    const entries = readStructureNotes(ta.value);
+    notesList.innerHTML = "";
+    document.getElementById("notesDialogMsg").textContent = entries.length ? "" : "This song has no Structure: header yet; add one first.";
+    entries.forEach((e, i) => {
+      const row = document.createElement("label"); row.className = "add-row";
+      const name = document.createElement("strong"); name.textContent = e.entry;
+      const input = document.createElement("input"); input.type = "text"; input.value = e.note; input.placeholder = "note";
+      input.dataset.i = i; input.style.flex = "1";
+      row.append(name, input); notesList.appendChild(row);
+    });
+    notesDialog.showModal();
+  });
+  document.getElementById("notesDialogSave").addEventListener("click", () => {
+    const notes = [...notesList.querySelectorAll("input")].map(x => x.value);
+    notesDialog.close(); // closed first: the textarea is inert while the modal is open
+    if (notes.length) applyNewText(setStructureNotes(ta.value, notes));
+  });
+  document.getElementById("notesDialogClose").addEventListener("click", () => notesDialog.close());
   document.getElementById("addDialogClose").addEventListener("click", () => addDialog.close());
   addDialog.addEventListener("click", (ev) => { if (ev.target === addDialog) addDialog.close(); });
   function addEntry(e) {

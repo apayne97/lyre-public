@@ -46,7 +46,7 @@ Beats: 4
 BPM: 90
 BeatWidth: 46
 Original Key: C
-Structure: Drill, Verse, Pins, Passes (one line per pass and a pickup), Blank bars (empty segments), Bridge, Bridge, Encore
+Structure: Drill, Verse [a note after the entry shows beside its title], Pins, Passes (one line per pass and a pickup), Blank bars (empty segments), Bridge, Bridge [second time: softer], Encore
 
 Drill:
 -[Tag] rehearsal

@@ -10,7 +10,7 @@ const sigText = sig => {
   return [...order.filter(l => a[l] < 0).map(l => l + "b"), ...sharps.filter(l => a[l] > 0).map(l => l + "#")].join(" ");
 };
 const {
-  parseSongText, parseMelodyVoiceLine, parsePercussionVoiceLine,
+  parseSongText, parseMelodyVoiceLine, parsePercussionVoiceLine, readStructureNotes, setStructureNotes,
   parseKeySignature, abbreviateSectionName, resolveStructureEntry, occurrenceIndexForTag, structureOccurrences, sectionAbbreviationWarnings,
   expandNotationRepeats, notationBarCount, notationPlayedBars, notationPlayPlan,
   isSetlistBlock, parseSetlistText,
@@ -1447,4 +1447,27 @@ test("highlightSongText paints marked ranges red without adding or losing text",
   const errText = [...html.matchAll(/<span class="hl-err">(.*?)<\/span>/g)].map(m => strip(m[1])).join("");
   assert.equal(errText, "|Bb-7");
   assert.ok(!highlightSongText("Verse:\n| C | G\n", null, findGluedBars("Verse:\n| C | G\n")).includes("hl-err"));
+});
+
+// ADR 0039: a Structure: entry can carry a note in square brackets.
+test("Structure entries carry notes; commas inside a note do not split entries", () => {
+  const p = parseSongText("Title: T\nStructure: Verse [light, fingerpicked], Chorus, Verse [last time]\n\nVerse:\nC | G\n\nChorus:\nF | C");
+  assert.deepEqual(plain(p.structure.map(e => [e.name, e.note || ""])), [["Verse", "light, fingerpicked"], ["Chorus", ""], ["Verse", "last time"]]);
+  assert.deepEqual(plain(structureOccurrences(p).map(o => [o.label, o.note || ""])), [["V1", "light, fingerpicked"], ["C", ""], ["V2", "last time"]]);
+});
+
+test("a Structure: note keeps a pinned label and an unclosed bracket is an unknown section", () => {
+  const p = parseSongText("Title: T\nStructure: B2 [x], B1\n\nBridge:\nC\n\nBridge:\nG");
+  assert.equal(p.structure[0].label, "B2");
+  assert.equal(p.structure[0].note, "x");
+  assert.match(parseSongText("Title: T\nStructure: Verse [oops\n\nVerse:\nC").error, /unknown section/);
+});
+
+test("Structure notes are read and rewritten in the header", () => {
+  const text = "Title: T\nStructure: Verse, Chorus [big]\n\nVerse:\nC\n\nChorus:\nF";
+  assert.deepEqual(plain(readStructureNotes(text).map(e => e.note)), ["", "big"]);
+  const next = setStructureNotes(text, ["soft, low", "", ]);
+  assert.match(next, /^Structure: Verse \[soft, low\], Chorus$/m);
+  assert.equal(setStructureNotes(next, ["a]b[", ""]).includes("a b"), true);
+  assert.equal(setStructureNotes("Title: T\n\nVerse:\nC", ["x"]), "Title: T\n\nVerse:\nC");
 });
