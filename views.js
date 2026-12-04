@@ -393,7 +393,8 @@ function mountChordButtons(container, prefix) {
       const b = make("cb-btn" + (o.key === s.seventhKey ? " on" : ""), o.qualityWord, () => setSel("Seventh", o.key));
       seventhRow.appendChild(b);
     }
-    seventhWrap.classList.toggle("hidden", SIZE_ORDER.indexOf(s.size) < 1);
+    // Dimmed, not removed, for triads: the panel must not change height as chords change.
+    seventhWrap.classList.toggle("cb-unused", SIZE_ORDER.indexOf(s.size) < 1);
   }
   ["Quality", "Size", "Alt5", "Seventh", "Alt9", "Alt11", "Alt13"].forEach(n => sel(n).addEventListener("change", refresh));
   refresh();

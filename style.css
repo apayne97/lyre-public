@@ -1599,7 +1599,12 @@ svg .lit { filter: brightness(1.4) drop-shadow(0 0 5px var(--ink)); stroke: var(
 .cb-col .cb-btn { border-radius: 6px; padding: 2px 0; font-size: 0.78rem; text-align: center; }
 .cb-col .cb-alt { border-color: var(--border); color: var(--ink-faint); }
 .cb-col .cb-alt.on { color: var(--bg); border-color: var(--ink); }
-.cb-seventh { display: flex; flex-wrap: wrap; gap: 4px; }
+.cb-seventh { display: flex; flex-wrap: nowrap; gap: 4px; }
+.cb-seventh .cb-btn { font-size: 0.78rem; padding: 3px 7px; white-space: nowrap; }
+.cb-row.cb-unused { opacity: 0.35; pointer-events: none; }
+/* Keep the rail the same width whether or not it scrolls, so buttons do not re-wrap. */
+.sidebar { scrollbar-gutter: stable; }
+.chord-set .cs-step button { white-space: nowrap; }
 
 /* Substitution wheels (renderSubWheels in views.js) */
 .sub-wheels { display: flex; gap: 6px; justify-content: space-between; margin-top: 6px; }
