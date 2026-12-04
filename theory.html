@@ -25,16 +25,17 @@
 <button type="button" class="back-btn" id="backBtn" disabled title="Back to where you were before the last jump">&#8592; Back</button>
 <button type="button" class="share-icon" id="shareBtn" title="Copy a link to this view" aria-label="Share"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3M7.5 7.5 12 3l4.5 4.5"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg><span>Shareable link</span></button>
 <button type="button" class="theme-toggle" id="themeToggle" title="Toggle light/dark"></button>
-<div class="wrap">
+<div class="wrap theory-wrap">
   <h1>Theory</h1>
-  <nav class="page-switch">
-    <a href="theory.html" class="active">Theory</a>
-    <a href="progressions.html">Progressions</a>
-    <a href="setlist.html">Setlist</a>
-  </nav>
-
-  <div class="app-shell">
-    <aside class="sidebar">
+  <header class="theory-header" id="theoryHeader">
+    <div class="th-title">
+      <nav class="page-switch">
+        <a href="theory.html" class="active">Theory</a>
+        <a href="progressions.html">Progressions</a>
+        <a href="setlist.html">Setlist</a>
+      </nav>
+    </div>
+    <div class="th-controls">
       <div class="split-toggle" id="modeSwitch" role="group" aria-label="What to show: scale, chord, or both">
         <button type="button" class="split-label" data-side="scale">Scale</button>
         <svg viewBox="0 0 100 100" width="64" height="64" aria-hidden="false">
@@ -55,6 +56,11 @@
         <button id="playChordBtn" class="play-btn hidden" type="button">&#9654; Play chord</button>
         <span class="tempo"><label for="tempo">Speed</label><input type="range" id="tempo" min="0.5" max="2" step="0.25" value="1"></span>
       </div>
+    </div>
+  </header>
+
+  <div class="app-shell">
+    <aside class="sidebar">
       <div class="scale-panel">
       <div class="name-block">
         <div class="name-scale" id="scaleName"></div>
@@ -66,7 +72,10 @@
       </div>
       </div>
       <div class="chord-panel hidden" id="overlayControls">
-        <h3 class="rail-title">Chord</h3>
+        <div class="rail-head">
+          <h3 class="rail-title">Chord</h3>
+          <button type="button" class="cb-btn fold-btn" id="chordOptionsToggle" aria-controls="chordButtons" aria-expanded="true" title="Show or hide Quality, Size and 7th type">Options <span class="fold-caret" aria-hidden="true">&#9662;</span></button>
+        </div>
       <div class="rail-row chord-head">
         <select id="chordRoot"></select>
         <input type="text" class="name-chord" id="chordName" aria-label="Chord symbol: type one, e.g. Dm7, then press Enter" title="Type a chord, e.g. Dm7 or Bb7#9, then press Enter" autocomplete="off" autocapitalize="off" spellcheck="false">
@@ -114,7 +123,11 @@
       </div>
       <div class="sub-wheels" id="subWheels"></div>
       <div class="chord-set" id="chordSetTray">
-        <h3 class="rail-title">Progression</h3>
+        <div class="rail-head">
+          <h3 class="rail-title">Progression</h3>
+          <button type="button" class="cb-btn fold-btn" id="chordSetToggle" aria-controls="chordSetBody" aria-expanded="true" title="Show or hide the progression controls"><span class="fold-label">Hide</span> <span class="fold-caret" aria-hidden="true">&#9662;</span></button>
+        </div>
+        <div id="chordSetBody">
         <div class="rail-row">
           <select id="chordSetSelect" aria-label="Progression"></select>
           <button type="button" id="chordSetRename" class="cb-btn cs-icon" title="Rename this progression" aria-label="Rename progression">&#9998;</button>
@@ -130,6 +143,7 @@
         <input type="text" id="chordSetEdit" class="cs-edit" placeholder="Type chords: Dm7 G7 Cmaj7" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Edit the progression as text (Enter to apply)" title="The chords as text. Edit or paste, then press Enter.">
         <button type="button" id="chordSetCopy" class="src-btn cs-copy" title="Copy the progression as text: Name: Dm7 G7 Cmaj7">Copy progression</button>
         <div class="hint" id="chordSetMsg" role="status"></div>
+        </div>
       </div>
       </div>
     </aside>
@@ -519,6 +533,31 @@ function init() {
   mountRootPicker(rootSel, { title: "Scale root", size: 36 });
   mountRootPicker(document.getElementById("chordRoot"), { title: "Chord root", size: 36 });
   refreshChordButtons = mountChordButtons(document.getElementById("chordButtons"), "chord");
+
+  // Fold buttons: Quality / Size / 7th type, and the Progression body, can be
+  // hidden to declutter the rail. Remembered on this device only.
+  function mountFold(toggleId, bodyId, key, shownText, hiddenText) {
+    const btn = document.getElementById(toggleId), body = document.getElementById(bodyId);
+    const label = btn.querySelector(".fold-label");
+    const apply = (hidden) => {
+      body.classList.toggle("hidden", hidden);
+      btn.setAttribute("aria-expanded", String(!hidden));
+      btn.classList.toggle("folded", hidden);
+      if (label) label.textContent = hidden ? hiddenText : shownText;
+    };
+    let hidden = readFoldState(localStorage, key);
+    apply(hidden);
+    btn.addEventListener("click", () => { hidden = !hidden; writeFoldState(localStorage, key, hidden); apply(hidden); });
+  }
+  mountFold("chordOptionsToggle", "chordButtons", "lyre-theory-chord-options-hidden");
+  mountFold("chordSetToggle", "chordSetBody", "lyre-theory-progression-hidden", "Hide", "Show");
+
+  // The sticky header's height, so the sticky rail sits just below it.
+  const headerEl = document.getElementById("theoryHeader");
+  const setHeaderH = () => document.documentElement.style.setProperty("--theory-header-h", headerEl.offsetHeight + "px");
+  setHeaderH();
+  window.addEventListener("resize", setHeaderH);
+  if (window.ResizeObserver) new ResizeObserver(setHeaderH).observe(headerEl);
 
   // The mode persists too, otherwise a restored chord would sit hidden.
   // Older visits stored only an on/off flag ("lyre-scale-overlay-on"), so
