@@ -752,6 +752,20 @@ function playTones(rootName, tones, rate) {
   return tones.length * arpGap + 0.2 + chordLen + 0.4;
 }
 
+// The Progression panel's playback: just the block chord, no arpeggio, so a
+// progression sounds like a progression. Same voicing, level and glow as the
+// block at the end of playTones. Returns the duration scheduled (seconds).
+function playChordBlock(rootName, tones, rate) {
+  const ctx = getAudioCtx();
+  const freqs = chordFreqsFor(rootName, tones);
+  const lowToHigh = voiceChord(tones, stackedRootMidi(rootName)).map(v => tones[v.toneIndex]);
+  const chordLen = 2.2 / rate;
+  const pcs = lowToHigh.map(t => (pitchClassOfName(rootName) + t.interval) % 12);
+  schedulePlaybackLights([{ at: 0, len: chordLen, pcs }]);
+  freqs.forEach(freq => playNote(ctx, freq, ctx.currentTime, chordLen, 0.12));
+  return chordLen + 0.2;
+}
+
 // Scales: run up through the tones then back down (skipping the repeated
 // top note) — no block chord, that's just noise for a 6-15 note scale.
 // Returns the total duration scheduled (seconds).

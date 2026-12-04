@@ -720,7 +720,7 @@ function init() {
     if (!set || !set.chords.length) return 0.5;
     loadChip((setPos + 1) % set.chords.length);
     renderChordSets();
-    return playTones(currentChordRootName, currentChordTones, tempo());
+    return playChordBlock(currentChordRootName, currentChordTones, tempo());
   });
   const setPlayBtn = $("chordSetPlay");
   const stopSetPlay = () => { if (setLoop.isPlaying()) { setLoop.stop(); } setPlayBtn.textContent = "\u25b6 Play"; };
