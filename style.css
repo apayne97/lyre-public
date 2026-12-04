@@ -2082,7 +2082,10 @@ dialog.editor-dialog { border-radius: 16px; box-shadow: 0 20px 60px rgba(0, 0, 0
 @media (min-width: 700px) {
   .prog-toolbar { position: sticky; top: 0; z-index: 40; background: var(--bg); padding-top: 8px; }
   .wrap-wide main > .chord-name { position: sticky; top: var(--prog-sticky-top, 0px); z-index: 35; background: var(--bg); padding: 8px 0; border-bottom: 1px solid var(--border); }
-  /* the editor dialog and its source popover sit above the sticky bars */
-  body.editor-open .prog-toolbar { z-index: 96; }
+  /* The editor dialog sits above the sticky bars. The toolbar holds #sourcePopover, which must
+     stay above the dialog; a sticky element is its own stacking context, so the toolbar went
+     static while the editor is open (it used to be raised to z-index 96, which painted the whole
+     toolbar over the dialog). */
+  body.editor-open .prog-toolbar { position: static; }
 }
 .sl-sticky .sl-transport { margin: 6px 0 4px; font-size: 1rem; }
