@@ -1,4 +1,4 @@
-// Saved chord sets for the Scales page (ADR 0019): a named, ordered list of
+// Saved chord sets for the Theory page (ADR 0019): a named, ordered list of
 // chord symbols, kept in the browser. Pure logic (no DOM) so the tests can
 // load it next to theory.js + songs.js, which it needs for parseChordSymbol
 // and buildChord. Chips are written in the chart grammar, so the same

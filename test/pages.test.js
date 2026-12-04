@@ -1,5 +1,5 @@
 // Static checks on the page HTML (there's no browser in CI): the merged
-// Scales page must reference only element ids that exist, and nothing may
+// Theory page must reference only element ids that exist, and nothing may
 // still link to the removed Chords page.
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
@@ -11,13 +11,13 @@ const read = (f) => fs.readFileSync(path.join(root, f), "utf8");
 
 test("chords.html is gone and no page links to it", () => {
   assert.equal(fs.existsSync(path.join(root, "chords.html")), false);
-  for (const f of ["scales.html", "progressions.html", "index.html"]) {
+  for (const f of ["theory.html", "progressions.html", "index.html"]) {
     assert.ok(!read(f).includes("chords.html"), `${f} still links to chords.html`);
   }
 });
 
-test("scales.html only looks up ids that exist in the page", () => {
-  const html = read("scales.html");
+test("theory.html only looks up ids that exist in the page", () => {
+  const html = read("theory.html");
   const ids = new Set([...html.matchAll(/\bid="([^"]+)"/g)].map(m => m[1]));
   const script = html.slice(html.indexOf("<script>", html.indexOf("views.js")));
   const wanted = new Set();
@@ -32,8 +32,8 @@ test("scales.html only looks up ids that exist in the page", () => {
   assert.deepEqual(missing, []);
 });
 
-test("scales.html offers the chord controls the old Chords page had", () => {
-  const html = read("scales.html");
+test("theory.html offers the chord controls the old Chords page had", () => {
+  const html = read("theory.html");
   for (const id of ["viewMode", "chordRoot", "subWheels", "playChordBtn"]) {
     assert.ok(html.includes(`id="${id}"`), id);
   }
@@ -92,7 +92,7 @@ test("progressions.html: song source, song picker and editor are separate pieces
 });
 
 test("scale and chord roots use the shared circle picker; progressions reuses the same helpers", () => {
-  const scales = read("scales.html"), prog = read("progressions.html"), views = read("views.js");
+  const scales = read("theory.html"), prog = read("progressions.html"), views = read("views.js");
   assert.match(scales, /mountRootPicker\(rootSel/);
   assert.match(scales, /mountRootPicker\(document\.getElementById\("chordRoot"\)/);
   for (const fn of ["mountPopup", "closePickerPopup", "buildKeyCircleSvg", "openKeyCirclePopup", "mountRootPicker"]) {
@@ -111,8 +111,8 @@ test("wheel pickers share one wheel icon; the pencil stays for Edit", () => {
   assert.ok(prog.includes('id="editSongBtn"') && prog.slice(prog.indexOf('id="editSongBtn"')).includes("&#9998; Edit"));
 });
 
-test("scales.html has the chord set tray and loads the scripts it needs", () => {
-  const html = read("scales.html");
+test("theory.html has the chord set tray and loads the scripts it needs", () => {
+  const html = read("theory.html");
   for (const id of ["chordSetTray", "chordSetSelect", "chordSetChips", "chordSetAdd", "chordSetPrev", "chordSetNext", "chordSetPlay", "chordSetCopy", "chordSetPaste"]) {
     assert.ok(html.includes(`id="${id}"`), id);
   }
@@ -125,4 +125,16 @@ test("progressions.html has the voicing dropdown and Smooth switch next to the i
   for (const id of ["voicing", "smoothVoicing", "voicingControls"]) assert.ok(html.includes(`id="${id}"`), id);
   const ids = new Set([...html.matchAll(/\bid="([^"]+)"/g)].map(m => m[1]));
   for (const m of html.matchAll(/getElementById\(\s*"(voicing\w*|smoothVoicing)"/g)) assert.ok(ids.has(m[1]), m[1]);
+});
+
+test("the Scales page is now Theory: nav on every page, old scales.html redirects", () => {
+  for (const f of ["theory.html", "progressions.html", "setlist.html"]) {
+    assert.ok(read(f).includes('<a href="theory.html"'), `${f} nav links to theory.html`);
+    assert.ok(!read(f).includes('href="scales.html"'), `${f} still links to scales.html`);
+  }
+  assert.match(read("theory.html"), /<title>Theory<\/title>/);
+  assert.match(read("theory.html"), /<h1>Theory<\/h1>/);
+  const stub = read("scales.html");
+  assert.match(stub, /location\.replace\("theory\.html" \+ location\.search \+ location\.hash\)/);
+  assert.match(stub, /http-equiv="refresh"/);
 });

@@ -226,7 +226,7 @@ function chordPickerPress(s, col, row) {
   return n;
 }
 
-// The Scales page's three modes: the scale alone, the chord overlaid on the
+// The Theory page's three modes: the scale alone, the chord overlaid on the
 // scale, or the chord by itself (no scale context).
 const VIEW_MODES = ["scale", "both", "chord"];
 function viewModeFlags(mode) {
@@ -790,7 +790,7 @@ function stackedRootMidi(rootName) {
 // Returns [{ toneIndex, midi, interval, letterStep }] in strictly ascending
 // pitch, so the Progressions piano, the sound and the playback highlight all
 // read the same notes. `options.voicing` names the voicing (see VOICINGS).
-// With none (the Scales page), or an unknown name, the chord is in root
+// With none (the Theory page), or an unknown name, the chord is in root
 // position with its root at `rootMidi`; the named voicings, "root" included,
 // are all placed by one rule (see `place` in voicingNotes): the right hand
 // centred near VOICING_CENTER, so a progression stays in one register.
@@ -987,7 +987,7 @@ function chordPlaybackSteps(rootName, tones, options = {}) {
 }
 
 // Scale: the shown tones ascending, one at a time, closing on the octave.
-// Root sits at C4..B4 (60 + pitch class), matching the Scales page's audio.
+// Root sits at C4..B4 (60 + pitch class), matching the Theory page's audio.
 function scalePlaybackSteps(rootName, tones) {
   const info = noteInfoFromName(rootName);
   const rootMidi = 60 + pitchClassOf(info.letter, info.acc);

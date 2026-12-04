@@ -30,6 +30,6 @@ test("version badge: error or missing info shows nothing", () => {
 });
 
 test("pages load version.js", () => {
-  for (const p of ["progressions.html", "scales.html"])
+  for (const p of ["progressions.html", "theory.html"])
     assert.ok(fs.readFileSync(path.join(__dirname, "..", p), "utf8").includes('<script src="version.js"></script>'));
 });

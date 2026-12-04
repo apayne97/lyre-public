@@ -15,7 +15,7 @@
   --state-scale: #2694ab;
   /* Ocean/coral accent palette — used on Progressions' toolbar, pickers
      and controls (scoped under .wrap-wide, the class only that page's
-     <body> wrapper has) rather than app-wide, so Chords/Scales keep
+     <body> wrapper has) rather than app-wide, so Chords/Theory keep
      their original black/white chrome. */
   --ocean-deep: #2694ab;
   --ocean-light: #4dbedf;
@@ -105,7 +105,7 @@ select optgroup {
 /* Progressions opts into this — bars have their own intrinsic width (the
    px/beat setting), so a wider page just fits more of them per row before
    wrapping, instead of leaving a capped-width column of unused space on
-   a wide monitor. Chords/Scales stay at the normal cap since their
+   a wide monitor. Chords/Theory stay at the normal cap since their
    circle/fretboard/piano views don't benefit from extra width the same
    way. */
 .wrap.wrap-wide {
@@ -486,7 +486,7 @@ select optgroup {
 }
 
 /* The "Add your own" editor — an .enharmonic-row (shared styling with the
-   Scales page's enharmonic picker) but standing on its own as a
+   Theory page's enharmonic picker) but standing on its own as a
    full-width panel now, rather than nested in a narrow sidebar. */
 .prog-editor-panel {
   margin: 0 0 20px;
@@ -499,7 +499,7 @@ select optgroup {
   max-width: 860px;
 }
 
-/* Desktop: sidebar (controls) + main grid (views) — used by Chords/Scales.
+/* Desktop: sidebar (controls) + main grid (views) — used by Chords/Theory.
    Mobile media query below switches this to a stacked, single-focus
    tabbed layout. Progressions uses its own full-width .prog-toolbar
    instead (see below), since its "Add your own" editor panel needs to be
@@ -511,7 +511,7 @@ select optgroup {
   gap: 28px;
   align-items: start;
 }
-/* Scales page: one left rail (mode switch, scale controls, chord builder);
+/* Theory page: one left rail (mode switch, scale controls, chord builder);
    the view pills and colour legends sit in a toolbar above the views. */
 .sidebar {
   position: sticky;
@@ -1125,7 +1125,7 @@ button.delete-song-btn:hover {
   transform: scale(0.96);
 }
 /* Progressions' own Play button — coral fill as the page's one clear
-   call-to-action, scoped so Chords/Scales keep the plain outline style. */
+   call-to-action, scoped so Chords/Theory keep the plain outline style. */
 .wrap-wide .play-btn {
   background: var(--coral);
   border-color: var(--coral);
@@ -1310,7 +1310,7 @@ svg {
   outline: 2px solid #4a90d9;
   outline-offset: 2px;
 }
-/* Progressions' ocean/coral accent — scoped to .wrap-wide so Chords/Scales
+/* Progressions' ocean/coral accent — scoped to .wrap-wide so Chords/Theory
    keep the original black-on-white pills. */
 .wrap-wide .filter-panel label:has(input:checked),
 .wrap-wide .chord-name label.pill-toggle:has(input:checked) {
@@ -1546,7 +1546,7 @@ svg {
 .scale-tab.active { background: var(--ink); color: var(--bg); border-color: var(--ink); }
 .scale-empty { text-align: center; color: var(--ink-faint); }
 
-/* Scales page: the chord builder sits under the Scale controls in the rail. */
+/* Theory page: the chord builder sits under the Scale controls in the rail. */
 .chord-panel { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--border); }
 .chord-panel .controls { margin-top: 14px; }
 .rail-title { margin: 0 0 8px; font-size: 0.8rem; font-weight: 700; text-transform: uppercase; color: var(--ink-faint); }
@@ -1563,7 +1563,7 @@ svg {
 .edit-song-btn[aria-pressed="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
 .structure-mode-chip { border-style: dashed; }
 
-/* Root picker button (scales.html) — the Progressions key-picker look,
+/* Root picker button (theory.html) — the Progressions key-picker look,
    at control size, standing in for a Root <select>. */
 .root-picker-btn {
   align-self: flex-start;
@@ -1729,7 +1729,7 @@ svg .lit { filter: brightness(1.4) drop-shadow(0 0 5px var(--ink)); stroke: var(
 .fifths-code { font-size: 17px; font-weight: 700; opacity: 0.8; }
 .fifths-wedge.selected text { fill: #fff; opacity: 1; }
 
-/* Chord set tray on the Scales page (ADR 0019). */
+/* Chord set tray on the Theory page (ADR 0019). */
 .chord-set { margin-top: 14px; padding-top: 8px; border-top: 1px solid var(--border); }
 .chord-set .rail-row { flex-wrap: wrap; gap: 6px; }
 .chord-set-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; font-size: 13px; }
