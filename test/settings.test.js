@@ -234,3 +234,85 @@ test("a second miss stops with the message and writes nothing", async () => {
   await assert.rejects(c.api.saveSongToDrive("id", "Title: B\n\n| C |"), /The file changed while saving; try again\./);
   assert.ok(!c.calls.includes("write"));
 });
+
+// ---- precedence through the real readers, and the pages ----
+function pageCtx(local) {
+  const mk = (o) => ({ getItem: (k) => (k in o ? o[k] : null), setItem: (k, v) => { o[k] = String(v); }, removeItem: (k) => { delete o[k]; } });
+  const ctx = { localStorage: mk(local), sessionStorage: mk({}), JSON, Number, String, Object, Array, console };
+  vm.createContext(ctx);
+  for (const f of ["theory.js", "settings.js", "songs.js"]) vm.runInContext(fs.readFileSync(path.join(__dirname, "..", f), "utf8"), ctx);
+  vm.runInContext("this.api = { viewModeFor, parseSongText, setDeviceName, cacheSettingsFromBlocks };", ctx);
+  return ctx.api;
+}
+
+test("DefaultView: a song header beats the device block, the device block beats the shared one", () => {
+  const a = pageCtx({});
+  a.setDeviceName("iPad");
+  a.cacheSettingsFromBlocks(["Settings:\nDefaultView: Rehearsal", "Settings: iPad\nDefaultView: Live"]);
+  const plain1 = a.parseSongText("Title: A\n\n| C |");
+  const header = a.parseSongText("Title: B\nDefaultView: Rehearsal\n\n| C |");
+  assert.equal(a.viewModeFor("none", plain1, null), "live");          // device block
+  assert.equal(a.viewModeFor("none", header, null), "rehearsal");     // song header
+  assert.equal(a.viewModeFor("none", plain1, "rehearsal"), "rehearsal"); // a set's DefaultView
+  const b = pageCtx({});
+  b.cacheSettingsFromBlocks(["Settings:\nDefaultView: Live"]);
+  assert.equal(b.viewModeFor("none", b.parseSongText("Title: A\n\n| C |"), null), "live"); // shared
+  assert.equal(pageCtx({}).viewModeFor("none", plain1, null), "rehearsal"); // built-in
+});
+
+test("the Settings page exists, every page links to it, and none reads a preference key by itself", () => {
+  const read = (f) => fs.readFileSync(path.join(__dirname, "..", f), "utf8");
+  const page = read("settings.html");
+  const ids = new Set([...page.matchAll(/\bid="([^"]+)"/g)].map(m => m[1]));
+  for (const m of read("settingspage.js").matchAll(/\$\("([^"]+)"\)/g)) assert.ok(ids.has(m[1]), "settings.html lacks #" + m[1]);
+  for (const f of ["theory.html", "progressions.html", "setlist.html"]) {
+    const html = read(f);
+    assert.ok(html.includes('href="settings.html"'), f);
+    assert.ok(html.includes('<script src="themeboot.js">'), f);
+    assert.ok(html.indexOf('src="settings.js"') !== -1 && html.indexOf('src="settings.js"') < html.indexOf('src="theme.js"'), f + ": settings.js before theme.js");
+  }
+  const prefKeys = ["lyre-theme", "lyre-sound", "lyre-voicing", "lyre-lyric-size", "lyre-expand-structure", "lyre-notation-zoom", "lyre-editor-plain", "lyre-editor-softwrap"];
+  for (const f of ["theme.js", "views.js", "chart.js", "progressions.html", "setlist.html", "theory.html"]) {
+    for (const k of prefKeys) assert.ok(!read(f).includes(`localStorage.getItem("${k}")`) && !read(f).includes(`localStorage.setItem("${k}"`), `${f} still reads ${k} directly`);
+  }
+});
+
+test("Settings page: Save is disabled with a reason when it cannot write; the dev server writes through /api/settings", () => {
+  const js = fs.readFileSync(path.join(__dirname, "..", "settingspage.js"), "utf8");
+  for (const why of ["Viewing the public songs, which cannot be changed", "Sign in to save to My Drive", "Connect a songs file to keep settings"]) assert.ok(js.includes(why), why);
+  assert.match(fs.readFileSync(path.join(__dirname, "..", "songstore.js"), "utf8"), /fetch\("\/api\/settings"/);
+  assert.match(js, /fileRead && !fileHasSettings/); // first load asks, writes nothing until a click
+});
+
+test("settingsModelChanges: only what differs is written; rename, new device, delete and Reset all", () => {
+  const orig = { shared: { BPM: 90 }, devices: [{ name: "iPad", from: "iPad", values: { Theme: "light" } }, { name: "phone", from: "phone", values: { LyricSize: 20 } }] };
+  const clone = (o) => JSON.parse(JSON.stringify(o));
+  assert.deepEqual(plain(L.settingsModelChanges(orig, clone(orig))), { changes: [], count: 0 });
+  const w = clone(orig);
+  w.shared.BPM = 100; w.devices[0].name = "tablet"; w.devices.splice(1, 1); w.devices.push({ name: "laptop", from: null, values: { Theme: "dark" } });
+  const r = plain(L.settingsModelChanges(orig, w));
+  assert.deepEqual(r.changes.map(c => [c.device, c.from, Object.keys(c.values).length]), [[null, undefined, 1], ["tablet", "iPad", 1], ["laptop", "laptop", 1], ["phone", undefined, 0]]);
+  assert.equal(r.count, 1 + 1 + 1 + 1);
+  const reset = clone(orig); reset.shared = {};
+  assert.deepEqual(plain(L.settingsModelChanges(orig, reset)).changes, [{ device: null, values: {} }]);
+  const empty = clone(orig); empty.devices.push({ name: "x", from: null, values: {} });
+  assert.equal(L.settingsModelChanges(orig, empty).changes.length, 0); // a new device with nothing set writes nothing
+});
+
+test("devserver.py applies settings changes the way settings.js does", () => {
+  const { execFileSync } = require("node:child_process");
+  const blocks = ["Title: A\n\n| C |", "Setlist: S\n\nA"];
+  const changes = [
+    { device: "iPad", from: "iPad", text: "Settings: iPad\nTheme: light" },
+    { device: null, from: null, text: "Settings:\nBPM: 90" },
+    { device: "laptop", from: "laptop", text: "Settings: laptop\nTheme: dark" },
+    { device: "tablet", from: "iPad", text: "Settings: tablet\nTheme: light" },
+    { device: "laptop", from: "laptop", text: "" },
+  ];
+  const py = `import json,sys,importlib.util
+spec=importlib.util.spec_from_file_location("ds","devserver.py"); m=importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+a=json.load(sys.stdin); print(json.dumps(m.apply_settings_changes(a["blocks"], a["changes"])))`;
+  const out = JSON.parse(execFileSync("python3", ["-c", py], { cwd: path.join(__dirname, ".."), input: JSON.stringify({ blocks, changes }) }).toString());
+  assert.deepEqual(out.map(b => b.split("\n")[0]), ["Settings:", "Title: A", "Setlist: S", "Settings: tablet"]);
+  assert.equal(JSON.stringify(out), JSON.stringify(L.applySettingsChanges(blocks, changes.map(c => ({ device: c.device, from: c.from, text: c.text })))));
+});

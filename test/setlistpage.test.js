@@ -114,7 +114,8 @@ test("structure follows the mode: Live leaves out rehearsal sections, Rehearsal 
 
 test("a song's mode: saved, else the set's DefaultView, else the song's, else Rehearsal", () => {
   assert.equal(viewModeFor("none", { defaultView: "live" }, "rehearsal"), "rehearsal");
-  assert.equal(viewModeFor("none", { defaultView: "live" }, null), "live");
+  assert.equal(viewModeFor("none", { defaultView: "live", defaultViewSet: true }, null), "live");
+  assert.equal(viewModeFor("none", { defaultView: "rehearsal" }, null), "rehearsal"); // no header: not a choice
   assert.equal(viewModeFor("none", {}, null), "rehearsal");
   assert.equal(viewModeFor("none", undefined, "live"), "live");
 });
@@ -151,7 +152,8 @@ test("setlist.html: its ids exist, it loads the shared scripts, and no loading c
 
 test("the level is kept on the device and never written to the songs file; defaults per ADR 0033", () => {
   const html = read("setlist.html");
-  assert.match(html, /localStorage\.setItem\(VIEW_KEY/);
+  assert.match(html, /prefSet\("SetlistLevel", opts\.level\)/); // session memory; only the Settings page writes the file (ADR 0037)
+  assert.ok(!/storeSave/.test(html.slice(html.indexOf("function saveOpts"), html.indexOf("function saveOpts") + 120)));
   assert.match(html, /cols: \{ key: true, structure: true, notes: true, bpm: false, time: false, artist: false \}, level: 3 \}/);
 });
 
