@@ -1704,6 +1704,8 @@ input.name-chord.invalid { border-color: #b00020; }
   border: 2px solid var(--text); border-radius: 999px; background: var(--bg-elevated); color: var(--text); cursor: pointer;
 }
 .back-btn:disabled { opacity: 0.35; cursor: default; }
+/* Narrow screens: arrow only, so it never covers the centered page title */
+@media (max-width: 600px) { .back-btn { left: 96px; width: 40px; padding: 0; } .back-btn .back-label { display: none; } }
 
 /* Scales: split-circle scale/chord toggle, play row, chord head */
 .split-toggle { display: flex; align-items: center; justify-content: center; gap: 8px; margin-bottom: 10px; }
